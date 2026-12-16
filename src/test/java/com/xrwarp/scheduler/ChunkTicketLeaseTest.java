@@ -1,5 +1,6 @@
 package com.xrwarp.scheduler;
 
+import com.xrwarp.testutil.BukkitBootstrap;
 import org.bukkit.World;
 import org.junit.jupiter.api.Test;
 
@@ -13,6 +14,9 @@ class ChunkTicketLeaseTest {
 
     @Test
     void releaseOnceAndNoopWhenNotHeld() {
+        // JDK 17 的 Paper 1.20.4 API 中动态代理 World 会触发 Registry 静态初始化，必须先装引导桩，
+        // 否则测试执行顺序会让该初始化在 Bukkit.server 为空时失败并污染后续所有代理用例。
+        BukkitBootstrap.install();
         AtomicInteger holds = new AtomicInteger();
         AtomicInteger releases = new AtomicInteger();
         SchedulerAdapter scheduler = (SchedulerAdapter) Proxy.newProxyInstance(
