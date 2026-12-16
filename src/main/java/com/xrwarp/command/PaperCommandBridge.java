@@ -106,8 +106,15 @@ public final class PaperCommandBridge {
                 CommandSender sender = sender(sourceStackClass, getSender, args);
                 String[] commandArgs = args != null && args.length > 1 && args[1] instanceof String[] a
                         ? a : new String[0];
-                yield invokeExecutor(executor, "complete", sender, commandArgs);
+                Object result = invokeExecutor(executor, "complete", sender, commandArgs);
+                // BasicCommand#suggest 返回 Collection<String>，null 会被 Brigadier/Paper 当异常数据。
+                yield result instanceof java.util.Collection<?> ? result : List.of();
             }
+            // BasicCommand 默认 canUse 返回 true、permission 返回 null。动态代理不会执行接口
+            // 默认方法，必须显式补上；否则 Paper 异步命令构建器调用 canUse 时拆箱 null 直接 NPE，
+            // 客户端仍然看不到任何插件命令。
+            case "canUse" -> true;
+            case "permission" -> null;
             default -> objectMethod(proxy, method, args);
         };
         return Proxy.newProxyInstance(basicCommandClass.getClassLoader(),
@@ -145,7 +152,22 @@ public final class PaperCommandBridge {
             case "toString" -> "XrWarpBasicCommand@" + Integer.toHexString(System.identityHashCode(proxy));
             case "hashCode" -> System.identityHashCode(proxy);
             case "equals" -> proxy == (args == null || args.length == 0 ? null : args[0]);
-            default -> null;
+            default -> defaultValue(method.getReturnType());
         };
+    }
+
+    /** 代理方法可能被接口默认方法/框架拆箱调用，基元返回类型不能返回 null。 */
+    private static Object defaultValue(Class<?> type) {
+        if (!type.isPrimitive()) return null;
+        if (type == boolean.class) return false;
+        if (type == char.class) return '\0';
+        if (type == byte.class) return (byte) 0;
+        if (type == short.class) return (short) 0;
+        if (type == int.class) return 0;
+        if (type == long.class) return 0L;
+        if (type == float.class) return 0f;
+        if (type == double.class) return 0d;
+        if (type == void.class) return null;
+        return null;
     }
 }
