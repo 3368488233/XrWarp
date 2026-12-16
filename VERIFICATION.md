@@ -4,7 +4,7 @@
 
 ## 1. 本地构建与测试
 
-环境：Linux，Maven 3.9.16，离线本地仓库；JDK 17 使用 `1.20.4-R0.1-SNAPSHOT` 编译 API（Java 17 类文件），JDK 21 使用默认 `1.20.6-R0.1-SNAPSHOT` 编译 API；两者均输出 Java 17 字节码并把所有测试跑在对应 JDK 上。CI 在 `ubuntu-latest` 上用 Maven Central 与 PaperMC 仓库执行同一 `mvn -B verify`。
+环境：Linux，Maven 3.9.16，离线本地仓库；JDK 17 使用 `1.20.4-R0.1-SNAPSHOT` 编译 API（Java 17 类文件），JDK 21 使用默认 `1.20.6-R0.1-SNAPSHOT` 编译 API；两者均输出 Java 17 字节码并把所有测试跑在对应 JDK 上。CI 配置（JDK 17/21 矩阵）已准备在 `.github/workflows/ci.yml`，在 `ubuntu-latest` 上用 Maven Central 与 PaperMC 仓库执行同一 `mvn -B verify`；因当前凭据缺少 `workflow` scope，工作流尚未推送到 GitHub，尚无 Actions 运行记录。
 
 | 命令 | 结果 |
 | --- | --- |
@@ -89,4 +89,4 @@
 
 - **BungeeCord/Velocity 真实代理闭环**：仓库内没有代理端到端日志；已验证的是本地插件消息提交、Redis 协议请求/结果/拒绝/超时路径（单测）以及 Paper 21 / Paper 26.4 / Folia 26.3 的本服提交与拒绝路径。
 - **真实 MySQL/MariaDB 服务端、真实 Lands/Towny/WorldGuard 等领地插件**：未留存实机日志；SQL 方言和过滤逻辑由单元测试覆盖。
-- **GitHub Actions**：`.github/workflows/ci.yml` 与 `release.yml` 已加入工作区，但当前环境的 GitHub 凭据缺少 `workflow` scope，无法推送工作流文件，因此尚无 Actions 实际运行记录；本地已用 JDK 17/21 分别验证同一 `mvn -o -B verify` 命令。补授权推送后应以 Actions 运行结果更新本节。
+- **GitHub Actions**：`.github/workflows/ci.yml` 与 `release.yml` 已准备在本地提交（分支 `ci-workflows`），但当前环境的 GitHub 凭据缺少 `workflow` scope，`git push` 与 REST Contents API 均被 GitHub 拒绝，因此工作流文件尚未进入远端 `main`，也无 Actions 实际运行记录；本地已用 JDK 17/21 分别验证同一 `mvn -o -B verify` 命令。给现有凭据补充 `workflow` scope 或重新授权后推送该提交，才能触发 CI 并以真实运行结果更新本节。

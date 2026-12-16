@@ -15,7 +15,7 @@
 | --- | --- | --- |
 | Paper 1.20.6+（含 26.4） | 正式兼容范围；JDK 21 默认用 1.20.6 API 构建，产物为 Java 17 字节码 | Paper 21 截图归档 `verification/paper21/`；Paper 26.4 启动/首登/RTP/重进/跨服 send 脱敏日志见 `verification/logs/`（详见 `VERIFICATION.md`） |
 | Folia 26.3 | 正式兼容范围，保持区域线程语义与 `teleportAsync` | Folia 26.3 启动/首登/点池 RTP/重进/跨服 send/reload 实时搜索回退脱敏日志见 `verification/logs/`（详见 `VERIFICATION.md`） |
-| JDK 17 / JDK 21 构建 | CI 矩阵；JDK 17 自动切换 Java 17 类文件的 1.20.x 编译 API，JDK 21 使用 1.20.6 API | `.github/workflows/ci.yml`，`mvn -B verify` 含 23 个测试类 / 42 项 JUnit 5 单测与 4 个 JaCoCo ≥60% 行覆盖门槛；CI 实际运行记录待补（当前凭据缺 workflow scope） |
+| JDK 17 / JDK 21 构建 | CI 矩阵；JDK 17 自动切换 Java 17 类文件的 1.20.x 编译 API，JDK 21 使用 1.20.6 API | `.github/workflows/ci.yml`（已准备，尚未推送：当前 GitHub 凭据缺 `workflow` scope），`mvn -B verify` 含 23 个测试类 / 42 项 JUnit 5 单测与 4 个 JaCoCo ≥60% 行覆盖门槛；CI 实际运行记录待补 |
 
 完整证据、覆盖率实测和尚未验证项统一记录在 `VERIFICATION.md`；只以该文件引用的仓库内证据为准。
 
