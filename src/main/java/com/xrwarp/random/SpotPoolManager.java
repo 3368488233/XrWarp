@@ -125,9 +125,7 @@ public final class SpotPoolManager implements PoolHost {
                 recent.clear();
                 return;
             }
-            if (!ledgerReady) {
-                ledgerReady = ledger.load();
-            }
+            if (!ledgerReady) ledgerReady = ledger.load();
             buildPools();
             if (!pools.isEmpty()) ensureTimer();
             plugin.getLogger().info("预检点池已重建：" + pools.keySet());
@@ -346,9 +344,7 @@ public final class SpotPoolManager implements PoolHost {
         // 定时器启动失败/间隔很大时，玩家取点也触发一次补货与超时清理，避免池子彻底断流。
         // acquire 可能在 AsyncPlayerPreLogin 线程或点池回调线程被调用，不能在调用线程
         // 直接 tick/读 Bukkit 世界：统一切回全局线程，并合并同一时刻的多次触发。
-        if (pool.queued() == 0) {
-            scheduleRefill();
-        }
+        if (pool.queued() == 0) scheduleRefill();
         return pool.acquire(Math.max(1L, timeoutMs));
     }
 
@@ -365,9 +361,7 @@ public final class SpotPoolManager implements PoolHost {
                     XrConfig.PoolSettings settings = config.pool();
                     for (SpotPool pool : pools.values()) {
                         try {
-                            if (pool.queued() < pool.spec().targetSize()) {
-                                pool.tick(settings.spotTtlSeconds());
-                            }
+                            if (pool.queued() < pool.spec().targetSize()) pool.tick(settings.spotTtlSeconds());
                         } catch (Throwable t) {
                             warnTick("取点补货异常（区域 " + pool.spec().id() + "）", t);
                         }
@@ -453,9 +447,7 @@ public final class SpotPoolManager implements PoolHost {
         if (min > 0) {
             for (SpotPool pool : pools.values()) {
                 String poolWorld = pool.spec().world();
-                if (poolWorld != null && poolWorld.equalsIgnoreCase(spot.world())) {
-                    pool.removeNear(spot.x(), spot.z(), min);
-                }
+                if (poolWorld != null && poolWorld.equalsIgnoreCase(spot.world())) pool.removeNear(spot.x(), spot.z(), min);
             }
         }
     }
