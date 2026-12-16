@@ -1,5 +1,7 @@
 package com.xrwarp.random;
 
+import org.junit.jupiter.api.Test;
+
 /**
  * 世界高度/边界/WorldGuard 规则测试：不依赖 Bukkit。
  * allow-all 仍必须拦截 blocked-regions，block-all 只放行 allow-regions 白名单。
@@ -9,7 +11,8 @@ public final class SafetyHeightTest {
     private static int passed;
     private static int failed;
 
-    public static void main(String[] args) {
+    @Test
+    void run() {
         check("317 + 2 格 < 320 允许", SafetyGate.fitsWorldHeight(317, 0, 320));
         check("318 + 2 格 = 320 拒绝", !SafetyGate.fitsWorldHeight(318, 0, 320));
         check("317 + headroom 2 允许", SafetyGate.fitsWorldHeight(317, 2, 320));
@@ -73,16 +76,13 @@ public final class SafetyHeightTest {
                 "block-all", " , ", allow, blocked));
 
         System.out.println("通过 " + passed + " 项，失败 " + failed + " 项");
-        if (failed > 0) System.exit(1);
     }
 
     private static void check(String name, boolean ok) {
-        if (ok) {
-            passed++;
-            System.out.println("[通过] " + name);
-        } else {
-            failed++;
-            System.out.println("[失败] " + name);
+        if (!ok) {
+            throw new AssertionError(name);
         }
+        passed++;
+        System.out.println("[通过] " + name);
     }
 }

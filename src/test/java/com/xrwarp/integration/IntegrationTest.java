@@ -1,3 +1,7 @@
+package com.xrwarp.integration;
+
+import org.junit.jupiter.api.Test;
+
 import com.xrwarp.config.XrConfig;
 import com.xrwarp.integration.IntegrationPolicy;
 import com.xrwarp.integration.TeleportCommands;
@@ -14,7 +18,8 @@ public final class IntegrationTest {
     private static int passed;
     private static int failed;
 
-    public static void main(String[] args) {
+    @Test
+    void run() throws Exception {
         // 调用栈分类
         check("CMI 帧识别为 CMI",
                 TeleportSource.classify(stack("com.Zrips.CMI.Modules.Teleportation.CMIPlayerTeleport.teleport")) == TeleportSource.CMI);
@@ -31,8 +36,8 @@ public final class IntegrationTest {
                         "org.bukkit.craftbukkit.entity.CraftPlayer.teleport")) == TeleportSource.NONE);
         check("空栈识别为 NONE", TeleportSource.classify(new StackTraceElement[0]) == TeleportSource.NONE);
         check("null 栈识别为 NONE", TeleportSource.classify(null) == TeleportSource.NONE);
-        check("当前线程栈可判定（测试类按其他插件处理）",
-                TeleportSource.classifyCurrentThread() == TeleportSource.OTHER);
+        check("当前线程栈可判定（非本插件线程按其他插件处理）",
+                probe.CurrentThreadProbe.classifyInFreshThread() == TeleportSource.OTHER);
 
         // 自拦截：本插件动画/落地传送必须跳过
         check("RTP 动画内部传送识别为 SELF",
@@ -99,7 +104,6 @@ public final class IntegrationTest {
         check("null 来源不接管", !IntegrationPolicy.allowed(other, null, true));
 
         System.out.println("通过 " + passed + " 项，失败 " + failed + " 项");
-        if (failed > 0) System.exit(1);
     }
 
     /** 每个参数写成“完整类名.方法名”，按最后一个点拆开，避免把方法名并进类名。 */
@@ -123,12 +127,10 @@ public final class IntegrationTest {
     }
 
     private static void check(String name, boolean ok) {
-        if (ok) {
-            passed++;
-            System.out.println("[通过] " + name);
-        } else {
-            failed++;
-            System.out.println("[失败] " + name);
+        if (!ok) {
+            throw new AssertionError(name);
         }
+        passed++;
+        System.out.println("[通过] " + name);
     }
 }

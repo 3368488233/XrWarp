@@ -1,3 +1,7 @@
+package com.xrwarp.random;
+
+import org.junit.jupiter.api.Test;
+
 import com.xrwarp.random.BadSpotLedger;
 import org.bukkit.plugin.Plugin;
 
@@ -12,7 +16,8 @@ public final class LedgerTest {
     private static int passed;
     private static int failed;
 
-    public static void main(String[] args) throws Exception {
+    @Test
+    void run() throws Exception {
         Path dir = Files.createTempDirectory("xrwarp-ledger-test");
         Plugin plugin = fakePlugin(dir.toFile());
         BadSpotLedger ledger = new BadSpotLedger(plugin);
@@ -33,7 +38,6 @@ public final class LedgerTest {
         check("ttl<=0 不记录", !expired.isBad("world", 0, 0));
 
         System.out.println("通过 " + passed + " 项，失败 " + failed + " 项");
-        if (failed > 0) System.exit(1);
     }
 
     private static Plugin fakePlugin(File dataFolder) {
@@ -51,7 +55,10 @@ public final class LedgerTest {
     }
 
     private static void check(String name, boolean ok) {
-        if (ok) { passed++; System.out.println("[通过] " + name); }
-        else { failed++; System.out.println("[失败] " + name); }
+        if (!ok) {
+            throw new AssertionError(name);
+        }
+        passed++;
+        System.out.println("[通过] " + name);
     }
 }

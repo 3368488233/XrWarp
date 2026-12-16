@@ -1,5 +1,7 @@
 package com.xrwarp.claim.provider;
 
+import org.junit.jupiter.api.Test;
+
 /**
  * 反射层 fail-closed 测试：方法缺失返回 null，方法存在但执行失败必须抛异常，
  * 不能把“查询失败”伪装成“没有领地”。
@@ -9,7 +11,8 @@ public final class ReflectStrictTest {
     private static int passed;
     private static int failed;
 
-    public static void main(String[] args) {
+    @Test
+    void run() {
         Target target = new Target();
         check("正常无参方法返回结果", "ok".equals(Reflect.invoke(target, "echo")));
         check("缺失方法返回 null", Reflect.invoke(target, "missing") == null);
@@ -23,7 +26,6 @@ public final class ReflectStrictTest {
         check("方法存在性检查缺失", !Reflect.hasMethod(Target.class, "missing", 0));
 
         System.out.println("通过 " + passed + " 项，失败 " + failed + " 项");
-        if (failed > 0) System.exit(1);
     }
 
     private static boolean throwsReflect(Runnable action) {
@@ -38,13 +40,11 @@ public final class ReflectStrictTest {
     }
 
     private static void check(String name, boolean ok) {
-        if (ok) {
-            passed++;
-            System.out.println("[通过] " + name);
-        } else {
-            failed++;
-            System.out.println("[失败] " + name);
+        if (!ok) {
+            throw new AssertionError(name);
         }
+        passed++;
+        System.out.println("[通过] " + name);
     }
 
     public static final class Target {

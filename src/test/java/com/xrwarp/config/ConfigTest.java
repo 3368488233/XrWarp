@@ -1,3 +1,7 @@
+package com.xrwarp.config;
+
+import org.junit.jupiter.api.Test;
+
 import com.xrwarp.config.XrConfig;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.Plugin;
@@ -17,7 +21,8 @@ public final class ConfigTest {
     private static int passed;
     private static int failed;
 
-    public static void main(String[] args) throws Exception {
+    @Test
+    void run() throws Exception {
         File configFile = new File("src/main/resources/config.yml");
         YamlConfiguration yaml = YamlConfiguration.loadConfiguration(configFile);
         Plugin plugin = fakePlugin(yaml);
@@ -277,7 +282,6 @@ public final class ConfigTest {
         check("第三方传送门开关有中文注释", lines.stream().anyMatch(line -> line.contains("传送门类传送")));
 
         System.out.println("通过 " + passed + " 项，失败 " + failed + " 项");
-        if (failed > 0) System.exit(1);
     }
 
     private static Plugin fakePlugin(YamlConfiguration yaml) {
@@ -296,12 +300,10 @@ public final class ConfigTest {
     }
 
     private static void check(String name, boolean ok) {
-        if (ok) {
-            passed++;
-            System.out.println("[通过] " + name);
-        } else {
-            failed++;
-            System.out.println("[失败] " + name);
+        if (!ok) {
+            throw new AssertionError(name);
         }
+        passed++;
+        System.out.println("[通过] " + name);
     }
 }

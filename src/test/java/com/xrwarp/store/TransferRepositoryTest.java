@@ -1,3 +1,7 @@
+package com.xrwarp.store;
+
+import org.junit.jupiter.api.Test;
+
 import com.xrwarp.config.XrConfig;
 import com.xrwarp.model.TransferRecord;
 import com.xrwarp.store.Database;
@@ -17,7 +21,8 @@ public final class TransferRepositoryTest {
     private static int passed;
     private static int failed;
 
-    public static void main(String[] args) throws Exception {
+    @Test
+    void run() throws Exception {
         Path dir = Files.createTempDirectory("xrwarp-transfer-test");
         Logger log = Logger.getLogger("XrWarpTransferTest");
         Database database = Database.open(new XrConfig.StorageSettings(
@@ -47,7 +52,6 @@ public final class TransferRepositoryTest {
 
         database.close();
         System.out.println("通过 " + passed + " 项，失败 " + failed + " 项");
-        if (failed > 0) System.exit(1);
     }
 
     private static int count(Database database) throws Exception {
@@ -70,12 +74,10 @@ public final class TransferRepositoryTest {
     }
 
     private static void check(String name, boolean ok) {
-        if (ok) {
-            passed++;
-            System.out.println("[通过] " + name);
-        } else {
-            failed++;
-            System.out.println("[失败] " + name);
+        if (!ok) {
+            throw new AssertionError(name);
         }
+        passed++;
+        System.out.println("[通过] " + name);
     }
 }

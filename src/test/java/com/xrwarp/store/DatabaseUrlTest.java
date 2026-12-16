@@ -1,5 +1,7 @@
 package com.xrwarp.store;
 
+import org.junit.jupiter.api.Test;
+
 /**
  * 连接串拼装测试：锁定时区原样拼接、SSL 参数与主机/库名清洗。
  * 纯 Java，不需要数据库。
@@ -9,7 +11,8 @@ public final class DatabaseUrlTest {
     private static int passed;
     private static int failed;
 
-    public static void main(String[] args) {
+    @Test
+    void run() {
         String mysql = Database.sqlUrl("mysql", "127.0.0.1", 3306, "minecraft",
                 false, "Asia/Shanghai");
         check("使用 mysql 协议", mysql.startsWith("jdbc:mysql://127.0.0.1:3306/minecraft?"));
@@ -28,15 +31,13 @@ public final class DatabaseUrlTest {
         check("GMT 偏移原样拼接", mariadb.contains("serverTimezone=GMT+8"));
 
         System.out.println("DatabaseUrlTest 通过 " + passed + " 项，失败 " + failed + " 项");
-        if (failed > 0) System.exit(1);
     }
 
     private static void check(String name, boolean ok) {
-        if (ok) {
-            passed++;
-        } else {
-            failed++;
-            System.out.println("失败：" + name);
+        if (!ok) {
+            throw new AssertionError(name);
         }
+        passed++;
+        System.out.println("[通过] " + name);
     }
 }

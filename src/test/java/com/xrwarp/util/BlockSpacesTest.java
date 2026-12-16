@@ -1,5 +1,7 @@
 package com.xrwarp.util;
 
+import org.junit.jupiter.api.Test;
+
 /**
  * 净空规则测试：只测纯函数 clear(...)，不依赖 Bukkit。
  *
@@ -11,7 +13,8 @@ public final class BlockSpacesTest {
     private static int passed;
     private static int failed;
 
-    public static void main(String[] args) {
+    @Test
+    void run() {
         check("空气放行（禁止树叶时也放行）",
                 BlockSpaces.clear(true, false, false, false));
         check("空气放行（允许树叶时同样放行）",
@@ -50,16 +53,13 @@ public final class BlockSpacesTest {
         check("16 种组合与规则一致", consistent);
 
         System.out.println("通过 " + passed + " 项，失败 " + failed + " 项");
-        if (failed > 0) System.exit(1);
     }
 
     private static void check(String name, boolean ok) {
-        if (ok) {
-            passed++;
-            System.out.println("[通过] " + name);
-        } else {
-            failed++;
-            System.out.println("[失败] " + name);
+        if (!ok) {
+            throw new AssertionError(name);
         }
+        passed++;
+        System.out.println("[通过] " + name);
     }
 }

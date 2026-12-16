@@ -1,3 +1,7 @@
+package com.xrwarp.animation.camera;
+
+import org.junit.jupiter.api.Test;
+
 import com.xrwarp.animation.camera.CameraPlanner;
 import com.xrwarp.config.XrConfig.RtpAnimationSettings.CameraMode;
 
@@ -10,7 +14,8 @@ public final class CameraPlannerTest {
     private static int passed;
     private static int failed;
 
-    public static void main(String[] args) {
+    @Test
+    void run() {
         check("AUTO 无 PE 用真实相机", CameraPlanner.choose(
                 CameraMode.AUTO, false, true, false, true, 100)
                 == CameraPlanner.Choice.ENTITY);
@@ -52,15 +57,13 @@ public final class CameraPlannerTest {
                 == CameraPlanner.Choice.PACKET);
 
         System.out.println("通过 " + passed + " 项，失败 " + failed + " 项");
-        if (failed > 0) System.exit(1);
     }
 
     private static void check(String name, boolean condition) {
-        if (condition) {
-            passed++;
-        } else {
-            failed++;
-            System.out.println("FAIL: " + name);
+        if (!condition) {
+            throw new AssertionError(name);
         }
+        passed++;
+        System.out.println("[通过] " + name);
     }
 }

@@ -9,6 +9,16 @@
 - 默认存储：H2 嵌入式文件数据库，装完即用
 - 多服共享记录：MySQL 或 MariaDB
 
+## 兼容矩阵与验证状态
+
+| 运行环境 | 定位 | 仓库内证据 |
+| --- | --- | --- |
+| Paper 1.20.6+（含 26.4） | 正式兼容范围；JDK 21 默认用 1.20.6 API 构建，产物为 Java 17 字节码 | Paper 21/26.4 相关验证见 `VERIFICATION.md`；26.4 脱敏运行日志在阶段四补齐 |
+| Folia 26.3 | 正式兼容范围，保持区域线程语义与 `teleportAsync` | `VERIFICATION.md` 记录验证状态；脱敏运行日志在阶段四补齐 |
+| JDK 17 / JDK 21 构建 | CI 矩阵；JDK 17 自动切换 Java 17 类文件的 1.20.x 编译 API，JDK 21 使用 1.20.6 API | `.github/workflows/ci.yml`，`mvn -B verify` 含 40 项单测与 4 个 JaCoCo ≥60% 行覆盖门槛 |
+
+完整证据、覆盖率实测和尚未验证项统一记录在 `VERIFICATION.md`；只以该文件引用的仓库内证据为准。
+
 ## 功能
 
 | 功能 | 说明 |
