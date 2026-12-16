@@ -1,0 +1,45 @@
+name: XrWarp
+version: 2.2.0
+main: com.xrwarp.XrWarpPlugin
+api-version: '1.20'
+folia-supported: true
+load: POSTWORLD
+authors: [XrWarp]
+description: 首次进服落点、随机传送、跨服传送，支持 H2/MySQL/MariaDB 与 Redis。
+softdepend:
+  - Lands
+  - Towny
+  - WorldGuard
+  - WorldEdit
+  - GriefPrevention
+  - Residence
+  - RedProtect
+  - Vault
+  - PacketEvents
+  - CMI
+  - CMILib
+  - Multiverse-Core
+  - Multiverse-Portals
+
+commands:
+  xrwarp:
+    description: 随机传送到安全落点
+    usage: /xrwarp rtp [世界或区域] | /xrwarp send <玩家> <目标服>
+    aliases: [xw]
+  xrwarpadmin:
+    description: XrWarp 管理命令
+    usage: /xrwarpadmin reload|status|providers|pool|network|clear <玩家>
+    permission: xrwarp.admin
+permissions:
+  xrwarp.rtp:
+    description: 允许使用随机传送
+    default: true
+  xrwarp.crossserver:
+    description: 允许使用 /xrwarp send 跨服传送
+    default: op
+  xrwarp.admin:
+    description: 允许使用 XrWarp 管理命令
+    default: op
+  xrwarp.rtp.animation.bypass:
+    description: 跳过随机传送动画，直接传送到落点
+    default: false
