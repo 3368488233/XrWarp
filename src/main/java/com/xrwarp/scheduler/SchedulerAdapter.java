@@ -25,6 +25,20 @@ public interface SchedulerAdapter {
     /** 异步线程执行。 */
     void runAsync(Runnable runnable);
 
+    /**
+     * 临时持有区块票据，直到调用方完成区块读取。
+     * Folia 的异步区块加载完成回调与区域任务之间可能隔着一次区块卸载；
+     * 没有票据时会出现“未来已完成，但区域线程检查时 isLoaded=false”。
+     * 默认实现不做任何事，Paper/Spigot 不需要额外票据。
+     */
+    default boolean holdChunkTicket(World world, int chunkX, int chunkZ) {
+        return false;
+    }
+
+    /** 释放 {@link #holdChunkTicket} 持有的区块票据。 */
+    default void releaseChunkTicket(World world, int chunkX, int chunkZ) {
+    }
+
     /** 延迟 ticks 后在全局线程执行。 */
     void runLater(Runnable runnable, long delayTicks);
 

@@ -53,6 +53,26 @@ final class FoliaSchedulerAdapter implements SchedulerAdapter {
     }
 
     @Override
+    public boolean holdChunkTicket(World world, int chunkX, int chunkZ) {
+        if (world == null) return false;
+        try {
+            return world.addPluginChunkTicket(chunkX, chunkZ, plugin);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    @Override
+    public void releaseChunkTicket(World world, int chunkX, int chunkZ) {
+        if (world == null) return;
+        try {
+            world.removePluginChunkTicket(chunkX, chunkZ, plugin);
+        } catch (Throwable ignored) {
+            // 关服/区域卸载时票据存储可能已关闭；清理失败不影响主流程，插件卸载会统一清理。
+        }
+    }
+
+    @Override
     public boolean isFolia() {
         return true;
     }
