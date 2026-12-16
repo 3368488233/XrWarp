@@ -6,6 +6,7 @@
 
 - `paper26.4-server.log`：Paper 26.4-53-main@e19204b 完整服务端日志（含启动、首登、`/xrwarp rtp`、退服重进、跨服 send 成功与两条拒绝、正常停服）。
 - `paper26.4-client-chat.log`：Paper 26.4 真实客户端聊天栏摘录（含首次进服欢迎语与 RTP 成功坐标）。
+- `paper26.4-alias-excerpt.log`：较早同环境测试轮次的 `/xw rtp` 别名执行与成功聊天摘录（脱敏节选）。
 - `paper26.4-rcon-send.txt`：Paper RCON `xrwarp send` 三条命令输出；成功提交行以服务端日志 `[XrWarp] 已把 Stage4PaperFinal 提交传送到 server-2` 为准。
 - `folia26.3-server.log`：Folia 26.3-8-ver/26.3.x@7337820 完整服务端日志（含启动、首登、点池 RTP 后重进位置、跨服 send 成功与拒绝、reload 与停服）。
 - `folia26.3-client-chat.log`：Folia 26.3 真实客户端聊天栏摘录（点池关闭并 reload 后的实时搜索回退成功消息）。
