@@ -1,3 +1,7 @@
+package com.xrwarp.model;
+
+import org.junit.jupiter.api.Test;
+
 import com.xrwarp.model.FirstJoinPlan;
 import com.xrwarp.model.FirstJoinRecord;
 
@@ -12,7 +16,8 @@ public final class FirstJoinPlanTest {
     private static int passed;
     private static int failed;
 
-    public static void main(String[] args) {
+    @Test
+    void run() {
         UUID id = UUID.randomUUID();
         long now = System.currentTimeMillis();
         FirstJoinPlan plan = new FirstJoinPlan(id, "world", 12.5, 70.0, -8.5, 90f, 0f, now);
@@ -54,16 +59,13 @@ public final class FirstJoinPlanTest {
                 FirstJoinRecord.State.DONE, now).valid());
 
         System.out.println("通过 " + passed + " 项，失败 " + failed + " 项");
-        if (failed > 0) System.exit(1);
     }
 
     private static void check(String name, boolean ok) {
-        if (ok) {
-            passed++;
-            System.out.println("[通过] " + name);
-        } else {
-            failed++;
-            System.out.println("[失败] " + name);
+        if (!ok) {
+            throw new AssertionError(name);
         }
+        passed++;
+        System.out.println("[通过] " + name);
     }
 }

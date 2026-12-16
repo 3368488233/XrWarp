@@ -1,3 +1,7 @@
+package com.xrwarp.random;
+
+import org.junit.jupiter.api.Test;
+
 import com.xrwarp.random.BiomeRules;
 import com.xrwarp.random.RegionSpec;
 
@@ -15,7 +19,8 @@ public final class RtpEngineTest {
     private static int passed;
     private static int failed;
 
-    public static void main(String[] args) {
+    @Test
+    void run() {
         circleUniform();
         circleCenter();
         circleRing();
@@ -29,7 +34,6 @@ public final class RtpEngineTest {
         biomeRules();
         benchmark();
         System.out.println("通过 " + passed + " 项，失败 " + failed + " 项");
-        if (failed > 0) System.exit(1);
     }
 
     private static void circleUniform() {
@@ -285,12 +289,10 @@ public final class RtpEngineTest {
     }
 
     private static void check(String name, boolean ok) {
-        if (ok) {
-            passed++;
-            System.out.println("[通过] " + name);
-        } else {
-            failed++;
-            System.out.println("[失败] " + name);
+        if (!ok) {
+            throw new AssertionError(name);
         }
+        passed++;
+        System.out.println("[通过] " + name);
     }
 }

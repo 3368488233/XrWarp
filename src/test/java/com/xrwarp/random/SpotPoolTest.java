@@ -1,5 +1,7 @@
 package com.xrwarp.random;
 
+import org.junit.jupiter.api.Test;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -13,7 +15,8 @@ public final class SpotPoolTest {
     private static int passed;
     private static int failed;
 
-    public static void main(String[] args) throws Exception {
+    @Test
+    void run() throws Exception {
         RegionSpec spec = RegionSpec.builder("test", "world")
                 .shape(RegionSpec.Shape.CIRCLE).spread(RegionSpec.Spread.UNIFORM)
                 .center(0, 0).radius(100, 1000).build();
@@ -98,7 +101,6 @@ public final class SpotPoolTest {
         check("毫秒级超时后等待者已移除", race.isDone() && racePool.queued() == 1);
 
         System.out.println("通过 " + passed + " 项，失败 " + failed + " 项");
-        if (failed > 0) System.exit(1);
     }
 
     private static PoolSpot spot(long bornAt) {
@@ -106,13 +108,11 @@ public final class SpotPoolTest {
     }
 
     private static void check(String name, boolean ok) {
-        if (ok) {
-            passed++;
-            System.out.println("[通过] " + name);
-        } else {
-            failed++;
-            System.out.println("[失败] " + name);
+        if (!ok) {
+            throw new AssertionError(name);
         }
+        passed++;
+        System.out.println("[通过] " + name);
     }
 
     private static final class FakeHost implements PoolHost {

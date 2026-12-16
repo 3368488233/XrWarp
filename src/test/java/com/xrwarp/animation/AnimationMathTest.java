@@ -1,3 +1,7 @@
+package com.xrwarp.animation;
+
+import org.junit.jupiter.api.Test;
+
 import com.xrwarp.animation.AnimationMath;
 import com.xrwarp.animation.camera.PacketCameraRig;
 import com.xrwarp.config.XrConfig;
@@ -11,7 +15,8 @@ public final class AnimationMathTest {
     private static int passed;
     private static int failed;
 
-    public static void main(String[] args) {
+    @Test
+    void run() {
         clamp();
         easing();
         interpolationMath();
@@ -20,7 +25,6 @@ public final class AnimationMathTest {
         apexWaits();
         relativeMoveRange();
         System.out.println("通过 " + passed + " 项，失败 " + failed + " 项");
-        if (failed > 0) System.exit(1);
     }
 
     private static void clamp() {
@@ -129,12 +133,10 @@ public final class AnimationMathTest {
     }
 
     private static void check(String name, boolean ok) {
-        if (ok) {
-            passed++;
-            System.out.println("[通过] " + name);
-        } else {
-            failed++;
-            System.out.println("[失败] " + name);
+        if (!ok) {
+            throw new AssertionError(name);
         }
+        passed++;
+        System.out.println("[通过] " + name);
     }
 }

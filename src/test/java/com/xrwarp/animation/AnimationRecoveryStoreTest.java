@@ -1,5 +1,7 @@
 package com.xrwarp.animation;
 
+import org.junit.jupiter.api.Test;
+
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -15,7 +17,8 @@ public final class AnimationRecoveryStoreTest {
     private static int passed;
     private static int failed;
 
-    public static void main(String[] args) throws Exception {
+    @Test
+    void run() throws Exception {
         Path dir = Files.createTempDirectory("xrwarp-recovery-test");
         try {
             run(dir);
@@ -23,7 +26,6 @@ public final class AnimationRecoveryStoreTest {
             deleteTree(dir);
         }
         System.out.println("AnimationRecoveryStoreTest 通过 " + passed + " 项，失败 " + failed + " 项");
-        if (failed > 0) System.exit(1);
     }
 
     private static void run(Path dir) throws Exception {
@@ -106,12 +108,11 @@ public final class AnimationRecoveryStoreTest {
     }
 
     private static void check(String name, boolean ok) {
-        if (ok) {
-            passed++;
-        } else {
-            failed++;
-            System.out.println("失败：" + name);
+        if (!ok) {
+            throw new AssertionError(name);
         }
+        passed++;
+        System.out.println("[通过] " + name);
     }
 
     private static void deleteTree(Path root) throws IOException {

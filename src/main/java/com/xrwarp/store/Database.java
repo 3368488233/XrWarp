@@ -51,20 +51,34 @@ public final class Database implements AutoCloseable {
         String shown;
         switch (dialect) {
             case H2 -> {
-                Path file = Path.of(settings.h2File());
-                if (!file.isAbsolute()) file = dataFolder.resolve(file);
-                file = file.toAbsolutePath().normalize();
-                Path parent = file.getParent();
-                if (parent != null) java.nio.file.Files.createDirectories(parent);
-                String path = file.toString().replace('\\', '/');
-                url = "jdbc:h2:file:" + path + ";MODE=MySQL;DATABASE_TO_LOWER=TRUE"
-                        + ";AUTO_SERVER=" + settings.h2AutoServer()
-                        // H2 不允许 AUTO_SERVER 与 DB_CLOSE_ON_EXIT=FALSE 同时出现。
-                        + (settings.h2AutoServer() ? "" : ";DB_CLOSE_ON_EXIT=FALSE");
-                driverClass = findDriver("org.h2.Driver", "com.xrwarp.libs.h2.Driver");
-                user = "";
-                password = "";
-                shown = "H2 文件 " + file;
+                String configured = settings.h2File() == null ? "" : settings.h2File().trim();
+                if (configured.startsWith("mem:")) {
+                    // 内存库只用于单元测试/临时验证；DB_CLOSE_DELAY=-1 防止连接池关闭连接时把库清掉。
+                    String name = configured.substring(4);
+                    if (!name.matches("[A-Za-z0-9_.-]{1,64}")) {
+                        throw new IllegalArgumentException("H2 内存库名非法：" + configured);
+                    }
+                    url = "jdbc:h2:mem:" + name + ";MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1";
+                    driverClass = findDriver("org.h2.Driver", "com.xrwarp.libs.h2.Driver");
+                    user = "";
+                    password = "";
+                    shown = "H2 内存 " + configured;
+                } else {
+                    Path file = Path.of(configured);
+                    if (!file.isAbsolute()) file = dataFolder.resolve(file);
+                    file = file.toAbsolutePath().normalize();
+                    Path parent = file.getParent();
+                    if (parent != null) java.nio.file.Files.createDirectories(parent);
+                    String path = file.toString().replace('\\', '/');
+                    url = "jdbc:h2:file:" + path + ";MODE=MySQL;DATABASE_TO_LOWER=TRUE"
+                            + ";AUTO_SERVER=" + settings.h2AutoServer()
+                            // H2 不允许 AUTO_SERVER 与 DB_CLOSE_ON_EXIT=FALSE 同时出现。
+                            + (settings.h2AutoServer() ? "" : ";DB_CLOSE_ON_EXIT=FALSE");
+                    driverClass = findDriver("org.h2.Driver", "com.xrwarp.libs.h2.Driver");
+                    user = "";
+                    password = "";
+                    shown = "H2 文件 " + file;
+                }
             }
             case MYSQL, MARIADB -> {
                 String host = safeHost(settings.host());

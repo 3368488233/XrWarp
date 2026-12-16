@@ -1,11 +1,11 @@
 package com.xrwarp.command;
 
-import io.papermc.paper.command.brigadier.BasicCommand;
-import io.papermc.paper.command.brigadier.CommandSourceStack;
-import io.papermc.paper.command.brigadier.Commands;
-import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
+import org.bukkit.command.CommandSender;
 import org.bukkit.plugin.java.JavaPlugin;
 
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 import java.util.Collection;
 import java.util.List;
 
@@ -15,12 +15,29 @@ import java.util.List;
  * <p>Paper 26.4 起，{@code plugin.yml} 里的传统 Bukkit 命令会被序列化成
  * {@code string()} 参数；新版 {@code ClientboundCommandsPacket} 不再接受这种参数，
  * 玩家客户端会完全看不到插件命令（控制台/Rcon 仍能执行）。这里用 Paper 的
- * {@link Commands#register(String, String, Collection, BasicCommand)} 注册无参数节点的
- * 命令，由 {@link BasicCommand} 自己解析原始参数，既兼容 26.4，也不影响旧版 Paper/Spigot。</p>
+ * {@code Commands#register(String, String, Collection, BasicCommand)} 注册无参数节点，
+ * 由 {@code BasicCommand} 自己解析原始参数，既兼容 26.4，也不影响旧版 Paper/Spigot。</p>
  *
- * <p>本类只在服务端版本为 26.x 时由主类加载；旧版服务端不会触碰 Paper 生命周期 API。</p>
+ * <p>为什么整条桥接都走反射而不是直接 import：工程同时要求 Java 17 字节码与
+ * Paper 1.20.6+ 兼容，而 Paper 1.20.5+ 的 API jar 已经编译为 Java 21 类文件，
+ * JDK 17 构建机无法直接读取这些类型。反射只在本类真正被加载（服务端主版本 26+）
+ * 时执行，旧版本和 JDK 17 构建都不会触碰这些新 API，行为与直接调用完全一致。</p>
  */
 public final class PaperCommandBridge {
+
+    private static final String LIFECYCLE_EVENTS = "io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents";
+    private static final String LIFECYCLE_EVENT_TYPE =
+            "io.papermc.paper.plugin.lifecycle.event.types.LifecycleEventType";
+    private static final String LIFECYCLE_EVENT_HANDLER =
+            "io.papermc.paper.plugin.lifecycle.event.handler.LifecycleEventHandler";
+    private static final String LIFECYCLE_EVENT_MANAGER =
+            "io.papermc.paper.plugin.lifecycle.event.LifecycleEventManager";
+    private static final String REGISTRAR_EVENT =
+            "io.papermc.paper.plugin.lifecycle.event.registrar.RegistrarEvent";
+    private static final String COMMANDS = "io.papermc.paper.command.brigadier.Commands";
+    private static final String BASIC_COMMAND = "io.papermc.paper.command.brigadier.BasicCommand";
+    private static final String COMMAND_SOURCE_STACK =
+            "io.papermc.paper.command.brigadier.CommandSourceStack";
 
     private PaperCommandBridge() {
     }
@@ -33,30 +50,102 @@ public final class PaperCommandBridge {
      * @param admin  管理命令执行器
      */
     public static void register(JavaPlugin plugin, XrWarpCommand player, AdminCommand admin) {
-        plugin.getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> {
-            Commands commands = event.registrar();
-            commands.register("xrwarp", "随机传送到安全落点", List.of("xw"), new BasicCommand() {
-                @Override
-                public void execute(CommandSourceStack source, String[] args) {
-                    player.run(source.getSender(), args);
-                }
+        try {
+            ClassLoader loader = plugin.getClass().getClassLoader();
+            Class<?> eventTypeClass = Class.forName(LIFECYCLE_EVENT_TYPE, false, loader);
+            Class<?> handlerClass = Class.forName(LIFECYCLE_EVENT_HANDLER, false, loader);
+            Class<?> commandsClass = Class.forName(COMMANDS, false, loader);
+            Class<?> basicCommandClass = Class.forName(BASIC_COMMAND, false, loader);
+            Class<?> sourceStackClass = Class.forName(COMMAND_SOURCE_STACK, false, loader);
+            Class<?> registrarEventClass = Class.forName(REGISTRAR_EVENT, false, loader);
 
-                @Override
-                public Collection<String> suggest(CommandSourceStack source, String[] args) {
-                    return player.complete(source.getSender(), args);
-                }
-            });
-            commands.register("xrwarpadmin", "XrWarp 管理命令", List.of(), new BasicCommand() {
-                @Override
-                public void execute(CommandSourceStack source, String[] args) {
-                    admin.run(source.getSender(), args);
-                }
+            Object commandsEventType = Class.forName(LIFECYCLE_EVENTS, false, loader)
+                    .getField("COMMANDS").get(null);
+            Method registrarMethod = registrarEventClass.getMethod("registrar");
+            Method registerCommand = commandsClass.getMethod("register", String.class,
+                    String.class, Collection.class, basicCommandClass);
+            Method getSender = sourceStackClass.getMethod("getSender");
+            Method getLifecycleManager = JavaPlugin.class.getMethod("getLifecycleManager");
 
-                @Override
-                public Collection<String> suggest(CommandSourceStack source, String[] args) {
-                    return admin.complete(source.getSender(), args);
+            Object manager = getLifecycleManager.invoke(plugin);
+            if (manager == null) throw new IllegalStateException("lifecycle manager 不可用");
+
+            InvocationHandler handler = (proxy, method, args) -> {
+                if ("run".equals(method.getName()) && args != null && args.length == 1) {
+                    Object commands = registrarMethod.invoke(args[0]);
+                    registerCommand.invoke(commands, "xrwarp", "随机传送到安全落点", List.of("xw"),
+                            basicCommand(basicCommandClass, sourceStackClass, getSender, player));
+                    registerCommand.invoke(commands, "xrwarpadmin", "XrWarp 管理命令", List.of(),
+                            basicCommand(basicCommandClass, sourceStackClass, getSender, admin));
+                    return null;
                 }
-            });
-        });
+                return objectMethod(proxy, method, args);
+            };
+            Object eventHandler = Proxy.newProxyInstance(handlerClass.getClassLoader(),
+                    new Class<?>[]{handlerClass}, handler);
+
+            Method registerHandler = Class.forName(LIFECYCLE_EVENT_MANAGER, false, loader)
+                    .getMethod("registerEventHandler", eventTypeClass, handlerClass);
+            registerHandler.invoke(manager, commandsEventType, eventHandler);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            throw new IllegalStateException("Paper Brigadier 命令注册失败：" + e.getMessage(), e);
+        }
+    }
+
+    private static Object basicCommand(Class<?> basicCommandClass, Class<?> sourceStackClass,
+                                       Method getSender, Object executor) {
+        InvocationHandler handler = (proxy, method, args) -> switch (method.getName()) {
+            case "execute" -> {
+                CommandSender sender = sender(sourceStackClass, getSender, args);
+                String[] commandArgs = args != null && args.length > 1 && args[1] instanceof String[] a
+                        ? a : new String[0];
+                invokeExecutor(executor, "run", sender, commandArgs);
+                yield null;
+            }
+            case "suggest" -> {
+                CommandSender sender = sender(sourceStackClass, getSender, args);
+                String[] commandArgs = args != null && args.length > 1 && args[1] instanceof String[] a
+                        ? a : new String[0];
+                yield invokeExecutor(executor, "complete", sender, commandArgs);
+            }
+            default -> objectMethod(proxy, method, args);
+        };
+        return Proxy.newProxyInstance(basicCommandClass.getClassLoader(),
+                new Class<?>[]{basicCommandClass}, handler);
+    }
+
+    private static CommandSender sender(Class<?> sourceStackClass, Method getSender, Object[] args) {
+        if (args == null || args.length == 0 || args[0] == null) {
+            throw new IllegalStateException("命令来源为空");
+        }
+        try {
+            if (!sourceStackClass.isInstance(args[0])) {
+                throw new IllegalStateException("命令来源类型不匹配：" + args[0].getClass().getName());
+            }
+            Object sender = getSender.invoke(args[0]);
+            if (sender instanceof CommandSender commandSender) return commandSender;
+            throw new IllegalStateException("命令来源不是 CommandSender");
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("读取命令发送者失败", e);
+        }
+    }
+
+    private static Object invokeExecutor(Object executor, String name, CommandSender sender,
+                                         String[] args) {
+        try {
+            Method method = executor.getClass().getMethod(name, CommandSender.class, String[].class);
+            return method.invoke(executor, sender, args);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("调用命令执行器失败：" + name, e);
+        }
+    }
+
+    private static Object objectMethod(Object proxy, Method method, Object[] args) {
+        return switch (method.getName()) {
+            case "toString" -> "XrWarpBasicCommand@" + Integer.toHexString(System.identityHashCode(proxy));
+            case "hashCode" -> System.identityHashCode(proxy);
+            case "equals" -> proxy == (args == null || args.length == 0 ? null : args[0]);
+            default -> null;
+        };
     }
 }
