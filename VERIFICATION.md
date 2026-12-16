@@ -50,13 +50,14 @@
 
 ### Paper 26.4-53
 
-环境：Paper 26.4-53-main@e19204b（Java 25 运行）、插件 XrWarp 2.2.0、CMI 9.8.12.2、CMILib 1.6.1.5、LuckPerms 5.5.71、Vault 1.7.3-b131、PacketEvents 2.15.1、H2 文件库。测试配置为仓库默认 `config.yml` 加上 `cross-server.enabled: true`、`cross-server.allowed-servers: [server-2]`。证据：`verification/logs/paper26.4-server.log`、`paper26.4-client-chat.log`、`paper26.4-rcon-send.txt`。
+环境：Paper 26.4-53-main@e19204b（Java 25 运行）、插件 XrWarp 2.2.0、CMI 9.8.12.2、CMILib 1.6.1.5、LuckPerms 5.5.71、Vault 1.7.3-b131、PacketEvents 2.15.1、H2 文件库。测试配置为仓库默认 `config.yml` 加上 `cross-server.enabled: true`、`cross-server.allowed-servers: [server-2]`。证据：`verification/logs/paper26.4-server.log`、`paper26.4-client-chat.log`、`paper26.4-rcon-send.txt`、`paper26.4-alias-excerpt.log`。
 
 - 启动：`Done (31.771s)!`；XrWarp 加载启用、H2 连接成功（载入 2 条首次进服记录）、跨服启用、预检点池启用；本插件无异常堆栈。日志中 PacketEvents 的 GitHub 版本检查 403 与 CMI 出生配置提示属于其他组件。
 - 首登新账号 `Stage4PaperFinal`：`23:49:24` 登录行直接落在 `([minecraft:overworld]3874.5, 63.0, -3135.5)`（距中心约 4985 格），客户端聊天 `23:49:25` 收到 `[XrWarp] 你已在新世界安家，这里就是你的出生点。`
 - `/xrwarp rtp`：`23:49:48` 发出，`23:50:07` 客户端聊天收到 `[XrWarp] 已随机传送到 world（1005, 6217）`；随后 `data get entity Stage4PaperFinal Pos` 为 `[1004.5d, 67.0d, 6216.5d]`，与聊天坐标一致（该 RCON 查询输出未单独归档，但可由重进登录行相互印证）。
 - 退服重进：`23:50:29` 断开，`23:50:49` 重进登录行为 `([minecraft:overworld]1004.5, 67.0, 6216.5)`，与 RTP 落点一致，且未再次收到首次进服欢迎语。
 - 跨服 send：RCON `xrwarp send Stage4PaperFinal server-2` 后服务端日志 `23:51:06` 出现 `[XrWarp] 已把 Stage4PaperFinal 提交传送到 server-2`；`forbidden` 返回 `目标服不在 cross-server.allowed-servers 中`；`server-1` 返回 `目标服不能是本服`（见 `paper26.4-rcon-send.txt`）。
+- 别名 `/xw rtp`：较早同环境测试轮次（仅缺少后续 Folia ticket 修复，Paper 路径相同）`23:22:39` 执行 `/xw rtp`，`23:22:55` 客户端收到 `[XrWarp] 已随机传送到 world（-2444, 162）`；摘录见 `paper26.4-alias-excerpt.log`。
 
 ### Folia 26.3-8
 
