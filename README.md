@@ -15,7 +15,7 @@
 | --- | --- | --- |
 | Paper 1.20.6+（含 26.4） | 正式兼容范围；JDK 21 默认用 1.20.6 API 构建，产物为 Java 17 字节码 | Paper 21 截图归档 `verification/paper21/`；Paper 26.4 启动/首登/RTP/重进/跨服 send 脱敏日志见 `verification/logs/`（详见 `VERIFICATION.md`） |
 | Folia 26.3 | 正式兼容范围，保持区域线程语义与 `teleportAsync` | Folia 26.3 启动/首登/点池 RTP/重进/跨服 send/reload 实时搜索回退脱敏日志见 `verification/logs/`（详见 `VERIFICATION.md`） |
-| JDK 17 / JDK 21 构建 | CI 矩阵；JDK 17 自动切换 Java 17 类文件的 1.20.x 编译 API，JDK 21 使用 1.20.6 API | `.github/workflows/ci.yml`（已准备，尚未推送：当前 GitHub 凭据缺 `workflow` scope），`mvn -B verify` 含 23 个测试类 / 42 项 JUnit 5 单测与 4 个 JaCoCo ≥60% 行覆盖门槛；CI 实际运行记录待补 |
+| JDK 17 / JDK 21 构建 | CI 矩阵；JDK 17 自动切换 Java 17 类文件的 1.20.x 编译 API，JDK 21 使用 1.20.6 API | `.github/workflows/ci.yml`：2026-12-16 GitHub Actions 运行 `49841574815` 在 JDK 17/21 矩阵全部通过；`mvn -B verify` 含 23 个测试类 / 42 项 JUnit 5 单测与 4 个 JaCoCo ≥60% 行覆盖门槛 |
 
 完整证据、覆盖率实测和尚未验证项统一记录在 `VERIFICATION.md`；只以该文件引用的仓库内证据为准。
 
@@ -274,6 +274,7 @@ Paper 的旁观相机可能让服务端日志出现 `moved too quickly` 警告�
 - 本轮还修复了 Folia 候选区块在异步加载完成到区域线程检查之间被卸载的竞态（`ChunkTicketLease` 在检查/传送完成前持有插件区块票据），以及 Paper 26.x 异步命令构建器代理拆箱空指针。
 - 已知限制：Folia 旧 2.1.0 H2 数据目录使用旧 shade 重定位类名，当前 2.2.0 按“H2 不重定位”硬约束无法直接打开该旧库（需先导出或使用兼容旧重定位版本）；BungeeCord/Velocity 真实代理闭环、真实 MySQL/MariaDB 与领地插件尚无仓库内实机日志。
 - 历史 R40 的手工测试清单（444 项断言）已迁移为 JUnit 5，旧记录保留在 git 历史 `eadb55f`。
+- GitHub Actions 的 JDK 17/21 矩阵已在真实 CI 运行通过（运行 `49841574815`）；JDK 17 首次运行时暴露并修复了测试顺序下 `ChunkTicketLeaseTest` 直接代理 `World` 触发 1.20.4 API `Registry` 初始化失败的问题（提交 `dc69ead`，代理前先调用 `BukkitBootstrap.install()`）。
 
 ## 构建
 
