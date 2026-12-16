@@ -1,0 +1,192 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>com.xrwarp</groupId>
+    <artifactId>XrWarp</artifactId>
+    <version>2.2.0</version>
+    <packaging>jar</packaging>
+
+    <name>XrWarp</name>
+    <description>通用首次进服落点、随机传送、跨服传送与多存储后端</description>
+
+    <properties>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
+        <!-- 单包策略：Java 17 字节码 + 1.20.6 API，运行时兼容 Paper/Leaf 1.20.6–26.4 与 Folia 26.3。 -->
+        <maven.compiler.release>17</maven.compiler.release>
+        <paper.version>1.20.6-R0.1-SNAPSHOT</paper.version>
+        <jar.name>XrWarp-2.2.0</jar.name>
+    </properties>
+
+    <repositories>
+        <repository>
+            <id>papermc</id>
+            <url>https://repo.papermc.io/repository/maven-public/</url>
+        </repository>
+    </repositories>
+
+    <dependencies>
+        <!-- Paper API 由服务端提供，不写入 jar。 -->
+        <dependency>
+            <groupId>io.papermc.paper</groupId>
+            <artifactId>paper-api</artifactId>
+            <version>${paper.version}</version>
+            <scope>provided</scope>
+        </dependency>
+
+        <!-- 日志门面由服务端提供，Hikari/Jedis 共用，不重复打包。 -->
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-api</artifactId>
+            <version>2.0.9</version>
+            <scope>provided</scope>
+        </dependency>
+
+        <!-- 连接池：所有 JDBC 后端共用，避免每次操作重新建连接。 -->
+        <dependency>
+            <groupId>com.zaxxer</groupId>
+            <artifactId>HikariCP</artifactId>
+            <version>5.1.0</version>
+        </dependency>
+
+        <!-- 默认 H2 嵌入式数据库；只作为运行时驱动。 -->
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <version>2.3.232</version>
+            <scope>runtime</scope>
+        </dependency>
+
+        <!-- MySQL 8 驱动。 -->
+        <dependency>
+            <groupId>com.mysql</groupId>
+            <artifactId>mysql-connector-j</artifactId>
+            <version>8.4.0</version>
+            <scope>runtime</scope>
+        </dependency>
+
+        <!-- MariaDB 驱动。 -->
+        <dependency>
+            <groupId>org.mariadb.jdbc</groupId>
+            <artifactId>mariadb-java-client</artifactId>
+            <version>3.5.11</version>
+            <scope>runtime</scope>
+        </dependency>
+
+        <!-- Redis 客户端；只用单连接发布 + 一条订阅连接，不建立大连接池。 -->
+        <dependency>
+            <groupId>redis.clients</groupId>
+            <artifactId>jedis</artifactId>
+            <version>4.4.6</version>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <finalName>${jar.name}</finalName>
+        <resources>
+            <resource>
+                <directory>src/main/resources</directory>
+                <filtering>false</filtering>
+            </resource>
+        </resources>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <version>3.13.0</version>
+                <configuration>
+                    <compilerArgs>
+                        <arg>-Xlint:all</arg>
+                        <arg>-proc:none</arg>
+                    </compilerArgs>
+                </configuration>
+            </plugin>
+
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-shade-plugin</artifactId>
+                <version>3.6.0</version>
+                <executions>
+                    <execution>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>shade</goal>
+                        </goals>
+                        <configuration>
+                            <createDependencyReducedPom>false</createDependencyReducedPom>
+                            <shadedArtifactAttached>false</shadedArtifactAttached>
+                            <filters>
+                                <filter>
+                                    <artifact>*:*</artifact>
+                                    <excludes>
+                                        <exclude>module-info.class</exclude>
+                                        <exclude>META-INF/versions/*/module-info.class</exclude>
+                                        <exclude>META-INF/*.SF</exclude>
+                                        <exclude>META-INF/*.DSA</exclude>
+                                        <exclude>META-INF/*.RSA</exclude>
+                                        <exclude>META-INF/MANIFEST.MF</exclude>
+                                        <!-- MySQL JDBC 不需要 X DevAPI / protobuf；裁掉可减小约 1.6 MB，
+                                             不影响标准 JDBC 连接、建表与查询。 -->
+                                        <exclude>com/mysql/cj/x/**</exclude>
+                                        <exclude>com/mysql/cj/xdevapi/**</exclude>
+                                        <exclude>com/google/protobuf/**</exclude>
+                                        <exclude>google/protobuf/**</exclude>
+                                        <!-- H2 只裁掉确实不会被调用的部分：CSV 导入导出、旧库升级、集群模式。
+                                             org/h2/tools 与 org/h2/server 必须保留——storage.h2.auto-server=true
+                                             时 AUTO_SERVER 会用到内嵌 TCP 服务（org.h2.tools.Server）。 -->
+                                        <exclude>org/h2/csv/**</exclude>
+                                        <exclude>org/h2/upgrade/**</exclude>
+                                        <exclude>org/h2/cluster/**</exclude>
+                                        <!-- 依赖自带的 Maven 元数据只是构建信息，运行时无用。 -->
+                                        <exclude>META-INF/maven/**</exclude>
+                                    </excludes>
+                                </filter>
+                            </filters>
+                            <relocations>
+                                <relocation>
+                                    <pattern>com.zaxxer.hikari</pattern>
+                                    <shadedPattern>com.xrwarp.libs.hikari</shadedPattern>
+                                </relocation>
+                                <!-- H2 不做重定位：它把错误文案放在 org/h2/util/data.zip 里，
+                                     重定位只会改写类里的查找路径、改不掉 zip 内部条目名，
+                                     结果所有数据库报错都变成“(Message N not found)”。
+                                     每个 Bukkit 插件各有独立类加载器，不重定位也不会互相串类；
+                                     Database 仍显式指定驱动类名，不经过 DriverManager 选择。 -->
+                                <relocation>
+                                    <pattern>com.mysql</pattern>
+                                    <shadedPattern>com.xrwarp.libs.mysql</shadedPattern>
+                                </relocation>
+                                <relocation>
+                                    <pattern>org.mariadb</pattern>
+                                    <shadedPattern>com.xrwarp.libs.mariadb</shadedPattern>
+                                </relocation>
+                                <relocation>
+                                    <pattern>redis.clients.jedis</pattern>
+                                    <shadedPattern>com.xrwarp.libs.jedis</shadedPattern>
+                                </relocation>
+                                <relocation>
+                                    <pattern>org.apache.commons.pool2</pattern>
+                                    <shadedPattern>com.xrwarp.libs.pool2</shadedPattern>
+                                </relocation>
+                                <relocation>
+                                    <pattern>com.google.gson</pattern>
+                                    <shadedPattern>com.xrwarp.libs.gson</shadedPattern>
+                                </relocation>
+                                <relocation>
+                                    <pattern>org.json</pattern>
+                                    <shadedPattern>com.xrwarp.libs.json</shadedPattern>
+                                </relocation>
+                            </relocations>
+                            <transformers>
+                                <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
+                            </transformers>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>
