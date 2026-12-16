@@ -8,6 +8,7 @@ import com.xrwarp.random.RandomEngine;
 import com.xrwarp.random.RegionSpec;
 import com.xrwarp.random.SafetyGate;
 import com.xrwarp.random.SpotPoolManager;
+import com.xrwarp.scheduler.ChunkTicketLease;
 import com.xrwarp.scheduler.SchedulerAdapter;
 import com.xrwarp.util.Messages;
 import org.bukkit.Bukkit;
@@ -240,11 +241,12 @@ public final class RtpModule implements Listener {
         // 区块已经在内存里（近处 RTP 的常见情况）：直接回区块线程复检，
         // 省掉一次异步加载 Future 和一次跨线程回调。
         if (world.isChunkLoaded(chunkX, chunkZ)) {
+            Runnable done = withChunkTicket(release, world, chunkX, chunkZ);
             try {
                 scheduler.runAtChunk(world, chunkX, chunkZ,
-                        () -> verifyThenTeleport(player, target, spot, world, blockX, blockZ, release));
+                        () -> verifyThenTeleport(player, target, spot, world, blockX, blockZ, done));
             } catch (Throwable t) {
-                release.run();
+                done.run();
                 notifyError(player, "随机传送启动失败，请稍后再试");
             }
             return;
@@ -277,11 +279,13 @@ public final class RtpModule implements Listener {
                         release.run();
                         return;
                     }
+                    // Folia 下等待区域线程期间区块可能被卸载，用票据撑到复检/传送完成回调。
+                    Runnable done = withChunkTicket(release, world, chunkX, chunkZ);
                     try {
                         scheduler.runAtChunk(world, chunkX, chunkZ,
-                                () -> verifyThenTeleport(player, target, spot, world, blockX, blockZ, release));
+                                () -> verifyThenTeleport(player, target, spot, world, blockX, blockZ, done));
                     } catch (Throwable t) {
-                        release.run();
+                        done.run();
                         notifyError(player, "随机传送启动失败，请稍后再试");
                     }
                 });
@@ -347,6 +351,20 @@ public final class RtpModule implements Listener {
         } catch (Throwable t) {
             release.run();
         }
+    }
+
+    /** 给点池令牌的释放动作绑定临时区块票据；重复调用只释放一次，避免误关别的尝试的票据。 */
+    private Runnable withChunkTicket(Runnable release, World world, int chunkX, int chunkZ) {
+        ChunkTicketLease lease = ChunkTicketLease.acquire(scheduler, world, chunkX, chunkZ);
+        AtomicBoolean once = new AtomicBoolean();
+        return () -> {
+            if (!once.compareAndSet(false, true)) return;
+            try {
+                release.run();
+            } finally {
+                lease.close();
+            }
+        };
     }
 
     /** 提示统一回实体线程发送；玩家离线或调度器关闭时静默丢弃。 */

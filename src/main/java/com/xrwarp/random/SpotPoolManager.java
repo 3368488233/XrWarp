@@ -3,6 +3,7 @@ package com.xrwarp.random;
 import com.xrwarp.claim.ClaimRegistry;
 import com.xrwarp.config.XrConfig;
 import com.xrwarp.model.ClaimRef;
+import com.xrwarp.scheduler.ChunkTicketLease;
 import com.xrwarp.scheduler.SchedulerAdapter;
 import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
@@ -493,44 +494,20 @@ public final class SpotPoolManager implements PoolHost {
         }
         RegionSpec spec = pool.spec();
         World world = Bukkit.getWorld(spec.world());
-        if (world == null) {
-            pool.fail(SpotPool.Reason.OTHER);
-            pool.finishAttempt();
-            return;
-        }
+        if (world == null) { pool.fail(SpotPool.Reason.OTHER); pool.finishAttempt(); return; }
         int[] point = sampleBuffer.get();
-        if (!spec.sampleInto(ThreadLocalRandom.current(), point)) {
-            pool.fail(SpotPool.Reason.OTHER);
-            pool.finishAttempt();
-            return;
-        }
+        if (!spec.sampleInto(ThreadLocalRandom.current(), point)) { pool.fail(SpotPool.Reason.OTHER); pool.finishAttempt(); return; }
         int x = clampCoord(point[0]);
         int z = clampCoord(point[1]);
         // 采样后的四舍五入/截断可能越过区域边界；区域约束必须先于坏点记忆与区块加载。
-        if (!spec.contains(x, z)) {
-            pool.fail(SpotPool.Reason.TERRAIN);
-            pool.finishAttempt();
-            return;
-        }
+        if (!spec.contains(x, z)) { pool.fail(SpotPool.Reason.TERRAIN); pool.finishAttempt(); return; }
         // 世界边界在区块加载前就检查；边界配置异常时失败关闭，避免白加载区块。
-        if (!SafetyGate.insideBorder(world, x, z, config.search().borderMargin())) {
-            pool.fail(SpotPool.Reason.TERRAIN);
-            pool.finishAttempt();
-            return;
-        }
-        if (ledger.isBad(spec.world(), x, z)) {
-            pool.fail(SpotPool.Reason.TERRAIN);
-            pool.finishAttempt();
-            return;
-        }
+        if (!SafetyGate.insideBorder(world, x, z, config.search().borderMargin())) { pool.fail(SpotPool.Reason.TERRAIN); pool.finishAttempt(); return; }
+        if (ledger.isBad(spec.world(), x, z)) { pool.fail(SpotPool.Reason.TERRAIN); pool.finishAttempt(); return; }
         long chunkKey = chunkKey(x, z);
         // 捕获当前信号量：reload 会替换 chunkLoads，旧任务必须释放自己借用的那一个。
         final Semaphore loads = chunkLoads;
-        if (!pool.reserve(chunkKey)) {
-            pool.fail(SpotPool.Reason.DUPLICATE);
-            pool.finishAttempt();
-            return;
-        }
+        if (!pool.reserve(chunkKey)) { pool.fail(SpotPool.Reason.DUPLICATE); pool.finishAttempt(); return; }
         final Attempt attempt = new Attempt(pool, chunkKey);
         activeAttempts.add(attempt);
         try {
@@ -551,7 +528,9 @@ public final class SpotPoolManager implements PoolHost {
                         attempt.finish(SpotPool.Reason.OTHER);
                         return;
                     }
-                    final CompletableFuture<Chunk> chunkFuture = loadChunk(world, x >> 4, z >> 4);
+                    final int chunkX = x >> 4;
+                    final int chunkZ = z >> 4;
+                    final CompletableFuture<Chunk> chunkFuture = loadChunk(world, chunkX, chunkZ);
                     if (chunkFuture == null) {
                         loads.release();
                         attempt.finish(SpotPool.Reason.OTHER);
@@ -573,6 +552,10 @@ public final class SpotPoolManager implements PoolHost {
                                 attempt.finish(SpotPool.Reason.TERRAIN);
                                 return;
                             }
+                            // Folia 的区域任务通常排到下一个 tick，若没有票据，
+                            // 刚异步加载完的区块会在检查前被卸载。future 已完成时区块
+                            // 已在内存中，此时补票据不会触发同步读盘，但能挡住卸载。
+                            attempt.holdChunk(world, chunkX, chunkZ);
                             try {
                                 scheduleLocalCheck(pool, world, x, z, attempt);
                             } catch (Throwable t) {
@@ -758,10 +741,19 @@ public final class SpotPoolManager implements PoolHost {
         private final long createdAt = System.currentTimeMillis();
         private final AtomicBoolean settled = new AtomicBoolean();
         private volatile CompletableFuture<Chunk> chunkFuture;
+        private ChunkTicketLease ticket;
 
         private Attempt(SpotPool pool, long chunkKey) {
             this.pool = pool;
             this.chunkKey = chunkKey;
+        }
+
+        /** 区块加载完成后补票据，挡住 Folia 下一次卸载直到区域线程检查结束。 */
+        private void holdChunk(World world, int chunkX, int chunkZ) {
+            synchronized (this) {
+                if (settled.get() || ticket != null) return;
+                ticket = ChunkTicketLease.acquire(scheduler, world, chunkX, chunkZ);
+            }
         }
 
         private void timeoutIfDue(long now) {
@@ -781,9 +773,13 @@ public final class SpotPoolManager implements PoolHost {
         }
 
         private void finish(SpotPool.Reason reason) {
+            ChunkTicketLease lease;
             synchronized (this) {
                 if (!settled.compareAndSet(false, true)) return;
+                lease = ticket;
+                ticket = null;
             }
+            if (lease != null) lease.close();
             activeAttempts.remove(this);
             // 取消等待中的区块加载，避免关服时 get(8s) 把线程拖住；已完成的 Future cancel 无副作用。
             CompletableFuture<Chunk> future = chunkFuture;

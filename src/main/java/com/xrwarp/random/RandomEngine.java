@@ -4,6 +4,7 @@ import com.xrwarp.claim.ClaimRegistry;
 import com.xrwarp.config.XrConfig;
 import com.xrwarp.model.ClaimRef;
 import com.xrwarp.model.SearchTicket;
+import com.xrwarp.scheduler.ChunkTicketLease;
 import com.xrwarp.scheduler.SchedulerAdapter;
 import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
@@ -390,8 +391,18 @@ public final class RandomEngine {
                     if (chunk == null || !chunk.isLoaded()) continue;
 
                     // 物理检查固定在区块线程执行；claim 与 WG 在本地检查通过后异步查询。
-                    Integer groundY = probeCandidate(world, candidate.x(), candidate.z(),
-                            minY, maxYLimit, region, future, deadline);
+                    // Folia 下异步加载完成后区块可能在下一次区域任务前被卸载，票据保住到检查结束。
+                    int candidateChunkX = candidate.x() >> 4;
+                    int candidateChunkZ = candidate.z() >> 4;
+                    ChunkTicketLease lease = ChunkTicketLease.acquire(
+                            scheduler, world, candidateChunkX, candidateChunkZ);
+                    Integer groundY;
+                    try {
+                        groundY = probeCandidate(world, candidate.x(), candidate.z(),
+                                minY, maxYLimit, region, future, deadline);
+                    } finally {
+                        lease.close();
+                    }
                     if (groundY == null) {
                         if (future.isDone()) return;
                         continue;
