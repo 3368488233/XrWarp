@@ -1,0 +1,255 @@
+Starting org.bukkit.craftbukkit.Main
+2026-12-16T15:48:09.703694190Z ServerMain WARN Advanced terminal features are not available in this environment
+[23:48:10 INFO]: [bootstrap] Running Java 25 (OpenJDK 64-Bit Server VM 25.0.5+8-LTS; Eclipse Adoptium Temurin-25.0.5+8) on Linux 6.6.95.bck.4-rc6-amd64 (amd64)
+[23:48:10 INFO]: [bootstrap] Loading Paper 26.4-53-main@e19204b (2026-12-08T20:29:56Z) for Minecraft 26.4
+[23:48:10 INFO]: [PluginInitializerManager] Initializing plugins...
+[23:48:10 INFO]: [PluginInitializerManager] Initialized 7 plugins
+[23:48:10 INFO]: [PluginInitializerManager] Bukkit plugins (7):
+ - CMI (9.8.12.2), CMILib (1.6.1.5), LuckPerms (5.5.71), Multiverse-Core (5.9.0-pre), Vault (1.7.3-b131), XrWarp (2.2.0), packetevents (2.15.1)
+[23:48:15 INFO]: [ca.spottedleaf.dataconverter.minecraft.datatypes.MCTypeRegistry] Initialising converters for DataConverter...
+[23:48:15 INFO]: [com.destroystokyo.paper.profile.PaperServicesDiscoveryService] Environment: Environment[discoveryUrl=https://discovery.minecraftservices.com/minecraft/client, name=PROD]
+[23:48:15 INFO]: [ca.spottedleaf.dataconverter.minecraft.datatypes.MCTypeRegistry] Finished initialising converters for DataConverter in 740.1ms
+[23:48:24 INFO]: Loaded 1919 advancements
+[23:48:25 INFO]: Starting minecraft server version 26.4
+[23:48:25 INFO]: Loading properties
+[23:48:25 INFO]: [ca.spottedleaf.moonrise.common.util.FMA] FMA supported: true (CPU feature flag)
+[23:48:25 INFO]: [MoonriseCommon] Paper is using 1 worker threads, 1 I/O threads
+[23:48:25 INFO]: This server is running Paper version 26.4-53-main@e19204b (2026-12-08T20:29:56Z) (Implementing API version 26.4.build.53-alpha)
+[23:48:25 INFO]: [spark] This server bundles the spark profiler. For more information please visit https://docs.papermc.io/paper/profiling
+[23:48:26 INFO]: Default game type: SURVIVAL
+[23:48:26 INFO]: Starting Minecraft server on *:25568
+[23:48:26 INFO]: Paper: Using libdeflate (Linux x86_64) compression from Velocity.
+[23:48:26 INFO]: Paper: Using OpenSSL 3.x.x (Linux x86_64) cipher from Velocity.
+[23:48:26 INFO]: [LuckPerms] Loading server plugin LuckPerms v5.5.71
+[23:48:27 INFO]: [LuckPerms] Loading configuration...
+[23:48:27 INFO]: [Vault] Loading server plugin Vault v1.7.3-b131
+[23:48:27 INFO]: [CMILib] Loading server plugin CMILib v1.6.1.5
+[23:48:27 INFO]: [CoreLogging] Loading server plugin Multiverse-Core v5.9.0-pre
+[23:48:27 INFO]: [CMI] Loading server plugin CMI v9.8.12.2
+[23:48:27 INFO]: [XrWarp] Loading server plugin XrWarp v2.2.0
+[23:48:27 INFO]: [packetevents] Loading server plugin packetevents v2.15.1
+[23:48:27 INFO]: [packetevents] Loading packetevents...
+[23:48:28 INFO]: [packetevents] Loading block mappings for V_26_4/24...
+[23:48:29 INFO]: [packetevents] Finished loading block mappings for V_26_4/24 in 465.717511ms
+[23:48:29 INFO]: [packetevents] Loaded packetevents v2.15.1
+[23:48:29 INFO]: [LuckPerms] Enabling LuckPerms v5.5.71
+[23:48:29 INFO]:         __    
+[23:48:29 INFO]:   |    |__)   LuckPerms v5.5.71
+[23:48:29 INFO]:   |___ |      Running on Bukkit - Paper
+[23:48:29 INFO]: 
+[23:48:30 INFO]: [LuckPerms] Loading storage provider... [H2]
+[23:48:30 INFO]: [LuckPerms] Loading internal permission managers...
+[23:48:30 INFO]: [LuckPerms] Performing initial data load...
+[23:48:30 INFO]: [LuckPerms] Successfully enabled. (took 1112ms)
+[23:48:30 INFO]: [Vault] Enabling Vault v1.7.3-b131
+[23:48:30 INFO]: [Vault] [Permission] SuperPermissions loaded as backup permission system.
+[23:48:30 INFO]: [Vault] Enabled Version 1.7.3-b131
+[23:48:30 INFO]: [LuckPerms] Registered Vault permission & chat hook.
+[23:48:30 WARN]: **** SERVER IS RUNNING IN OFFLINE/INSECURE MODE!
+[23:48:30 WARN]: The server will make no attempt to authenticate usernames. Beware.
+[23:48:30 WARN]: While this makes the game possible to play without internet access, it also opens up the ability for hackers to connect with any username they choose.
+[23:48:30 WARN]: To change this, set "online-mode" to "true" in the server.properties file.
+[23:48:30 INFO]: Preparing level "world"
+[23:48:31 INFO]: Loading 0 persistent chunks for level 'minecraft:overworld'...
+[23:48:31 INFO]: Prepared spawn area in 5 ms
+[23:48:31 INFO]: Loading 0 persistent chunks for level 'minecraft:the_nether'...
+[23:48:31 INFO]: Preparing spawn area: 100%
+[23:48:31 INFO]: Prepared spawn area in 3 ms
+[23:48:31 INFO]: Loading 0 persistent chunks for level 'minecraft:the_end'...
+[23:48:31 INFO]: Prepared spawn area in 0 ms
+[23:48:31 INFO]: Done preparing level "world" (0.703s)
+[23:48:31 INFO]: [CMILib] Enabling CMILib v1.6.1.5
+[23:48:31 INFO]: Server version detection by new method: v26_4_0 Legacy: false Mojang Mappings: true
+[23:48:31 INFO]: Server version: v26_4_0 - 26.4.0 - paper  26.4-53-e19204b (MC: 26.4)
+[23:48:32 INFO]: Environment: Environment[discoveryUrl=https://discovery.minecraftservices.com/minecraft/client, name=PROD]
+[23:48:32 INFO]: CMI hooked.
+[23:48:32 INFO]: Updated (EN) language file. Took 77ms
+[23:48:32 INFO]: [Multiverse-Core] Enabling Multiverse-Core v5.9.0-pre
+[23:48:33 INFO]: Loading 0 persistent chunks for level 'minecraft:nether_test'...
+[23:48:33 INFO]: Prepared spawn area in 0 ms
+[23:48:34 INFO]: Loading 0 persistent chunks for level 'minecraft:xrwarp_cross'...
+[23:48:34 INFO]: Prepared spawn area in 1 ms
+[23:48:34 INFO]: [Multiverse-Core] API service loaded!
+[23:48:34 INFO]: [Multiverse-Core] Version 5.9.0-pre (API v5.9) Enabled - By dumptruckman, Rigby, fernferret, lithium3141, main--, benwoo1110 and Zax71
+[23:48:34 INFO]: [Multiverse-Core] Loving Multiverse-Core? Please consider supporting the project with a small donation: https://github.com/sponsors/Multiverse
+[23:48:34 INFO]: [CMI] Enabling CMI v9.8.12.2
+[23:48:35 INFO]: _______________________________________________________
+[23:48:35 INFO]:  
+[23:48:35 INFO]:  ██████╗███╗   ███╗██╗
+[23:48:35 INFO]: ██╔════╝████╗ ████║██║
+[23:48:35 INFO]: ██║     ██╔████╔██║██║
+[23:48:35 INFO]: ██║     ██║╚██╔╝██║██║
+[23:48:35 INFO]: ╚██████╗██║ ╚═╝ ██║██║
+[23:48:35 INFO]:  ╚═════╝╚═╝     ╚═╝╚═╝
+[23:48:35 INFO]: _______________________________________________________
+[23:48:35 INFO]: Integrating PaperSpigot async methods
+[23:48:35 INFO]: Vault found. (Loaded: true)
+[23:48:35 INFO]: Loaded (-) locale download into memory. Took 26ms
+[23:48:35 INFO]: Loaded (72) 72 Enabled and 0 Disabled modules into memory. Took 117ms
+[23:48:35 INFO]: Initialized Cipher256 AES
+[23:48:36 INFO]: Loaded (61) regular alias into memory. Took 108ms
+[23:48:36 INFO]: Loaded (1) custom text's into memory. Took 9ms
+[23:48:36 INFO]: SQLite 3.49.1 data base type detected
+[23:48:37 INFO]: Loaded (-) SqLite into memory. Took 1027ms
+[23:48:37 INFO]: [CMI] Vault was found but economy engine is missing. Use one from list provided in https://dev.bukkit.org/bukkit-plugins/vault/
+[23:48:37 INFO]: [CMI] Alternatively you can enable CMI economy in config.yml file
+[23:48:37 INFO]: Vault was found but not economy plugin, you will have limited economy support
+[23:48:37 INFO]: Will attempt secondary economy check after server starts.
+[23:48:37 INFO]: Loaded (5) warning categories into memory. Took 1ms
+[23:48:37 INFO]: Loaded (3) warning commands into memory. Took 0ms
+[23:48:37 INFO]: Loaded (0) cooldowns into memory. Took 0ms
+[23:48:37 INFO]: Loaded (161) custom mob heads into memory. Took 30ms
+[23:48:37 INFO]: Loaded (4) chat bubble groups into memory. Took 1ms
+[23:48:38 INFO]: Loaded (5) kits into memory. Took 310ms
+[23:48:38 INFO]: Loaded (5) dialogs into memory. Took 33ms
+[23:48:38 INFO]: Loaded (7) ranks into memory. Took 25ms
+[23:48:38 INFO]: Loaded (8) playtime rewards into memory. Took 7ms
+[23:48:38 INFO]: Executed Player DB querry in 18ms
+[23:48:38 INFO]: Loaded (27) player data into memory. Took 40ms
+[23:48:38 INFO]: Loaded (0) playtime records into memory. Took 5ms
+[23:48:38 INFO]: Loaded (0) playtime reward records into memory. Took 4ms
+[23:48:38 INFO]: Loaded (0) custom alias into memory. Took 13ms
+[23:48:38 INFO]: Loaded (-) Registered events into memory. Took 165ms
+[23:48:38 INFO]: Loaded (0) event action commands into memory. Took 12ms
+[23:48:38 INFO]: Loaded (EN) language file into memory. Took 97ms
+[23:48:38 INFO]: Loaded (245) worth values into memory. Took 92ms
+[23:48:38 INFO]: VaultPermissions found. (Loaded: true)
+[23:48:38 INFO]: Loaded (4) schedules into memory. Took 14ms
+[23:48:38 INFO]: Loaded (0) skin cache entries into memory. Took 2ms
+[23:48:38 INFO]: [CMI] Preloading playtimetop statistics
+[23:48:38 INFO]: Loaded (0) ArmorStand templates into memory. Took 1ms
+[23:48:39 INFO]: Version 9.8.12.2 has been enabled
+[23:48:39 INFO]: _______________________________________________________
+[23:48:39 INFO]: [XrWarp] Enabling XrWarp v2.2.0
+[23:48:39 INFO]: [com.xrwarp.libs.hikari.HikariDataSource] XrWarp-DB - Starting...
+[23:48:39 INFO]: [com.xrwarp.libs.hikari.pool.HikariPool] XrWarp-DB - Added connection conn1: url=jdbc:h2:file:<server264>/plugins/XrWarp/data/xrwarp user=
+[23:48:39 INFO]: [com.xrwarp.libs.hikari.HikariDataSource] XrWarp-DB - Start completed.
+[23:48:39 INFO]: [XrWarp] 存储后端已连接：H2 文件 <server264>/plugins/XrWarp/data/xrwarp，表前缀=xrwarp_
+[23:48:39 INFO]: [XrWarp] 首次进服记录已载入 2 条，后端=H2 文件 <server264>/plugins/XrWarp/data/xrwarp
+[23:48:39 INFO]: [XrWarp] 坏点记忆已载入 336 条
+[23:48:39 INFO]: [XrWarp] 预检点池已启用：[world, join]
+[23:48:39 WARN]: [XrWarp] 检测到 CMI 首次出生配置：Spawn.FirstSpawn.Use=true，Spawn.SpawnOnJoin=false。建议关闭这两项，只保留 XrWarp 负责首次落点；若实测仍出现“先落地再被 CMI 传送”，请关闭对应项后重启。
+[23:48:39 INFO]: [XrWarp] 异步出生事件已注册：首次进服会在落地前改写初始位置。
+[23:48:39 INFO]: [XrWarp] 首次进服自动落点已开启：只对从未进服的玩家生效，直接改写初始出生位置，不会先落地再传送。
+[23:48:39 INFO]: [XrWarp] 跨服传送已启用：server-id=server-1，代理通道=BungeeCord，Redis=未启用/连接失败
+[23:48:39 INFO]: [XrWarp] XrWarp 已启用：进服=true，随机传送=true，跨服=开启，首次进服记录=2，存储=H2 文件 <server264>/plugins/XrWarp/data/xrwarp，可用领地 provider=0
+[23:48:39 INFO]: [packetevents] Enabling packetevents v2.15.1
+[23:48:39 INFO]: [packetevents] Checking for updates, please wait...
+[23:48:40 INFO]: [spark] Starting background profiler...
+[23:48:40 INFO]: [packetevents] Failed to check for updates
+[23:48:40 WARN]: 
+java.lang.IllegalStateException: Failed to parse packetevents version!
+	at PacketEvents.jar//com.github.retrooper.packetevents.util.updatechecker.UpdateChecker.checkLatestReleasedVersion(UpdateChecker.java:59) ~[?:?]
+	at PacketEvents.jar//com.github.retrooper.packetevents.util.updatechecker.UpdateChecker.checkForUpdate(UpdateChecker.java:71) ~[?:?]
+	at PacketEvents.jar//com.github.retrooper.packetevents.util.updatechecker.UpdateChecker.lambda$handleUpdateCheck$1(UpdateChecker.java:120) ~[?:?]
+	at java.base/java.lang.Thread.run(Thread.java:1474) ~[?:?]
+Caused by: java.io.IOException: Server returned HTTP response code: 403 for URL: https://api.github.com/repos/retrooper/packetevents/releases/latest
+	at java.base/sun.net.www.protocol.http.HttpURLConnection.getInputStream0(HttpURLConnection.java:1726) ~[?:?]
+	at java.base/sun.net.www.protocol.http.HttpURLConnection.getInputStream(HttpURLConnection.java:1306) ~[?:?]
+	at java.base/sun.net.www.protocol.https.HttpsURLConnectionImpl.getInputStream(HttpsURLConnectionImpl.java:223) ~[?:?]
+	at PacketEvents.jar//com.github.retrooper.packetevents.util.updatechecker.UpdateChecker.checkLatestReleasedVersion(UpdateChecker.java:53) ~[?:?]
+	... 3 more
+[23:48:40 INFO]: Starting remote control listener
+[23:48:40 INFO]: Thread RCON Listener started
+[23:48:40 INFO]: RCON running on <bind-all>:25578
+[23:48:40 INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:overworld
+[23:48:40 INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_nether
+[23:48:40 INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_end
+[23:48:40 INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:nether_test
+[23:48:40 INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:xrwarp_cross
+[23:48:40 INFO]: Running delayed init tasks
+[23:48:40 INFO]: [Vault] Checking for Updates ... 
+[23:48:40 INFO]: [CMI] Permission plugin: LuckPerms5.5.71
+[23:48:40 INFO]: [CMI] Vault was found but economy engine is missing. Use one from list provided in https://dev.bukkit.org/bukkit-plugins/vault/
+[23:48:40 INFO]: [CMI] Alternatively you can enable CMI economy in config.yml file
+[23:48:40 INFO]: [CMI] Vault was found but not economy plugin, you will have limited economy support
+[23:48:40 INFO]: Done (31.771s)! For help, type "help"
+[23:48:41 WARN]: [ca.spottedleaf.dataconverter.minecraft.MCDataConverter] Passing on conversion to Vanilla converters to version: 5136
+[23:48:41 INFO]: [Vault] No new version available
+[23:48:41 INFO]: *** Currently you are 18 builds behind ***
+[23:48:41 INFO]: *** It is highly recommended to download the latest build from https://papermc.io/downloads/paper ***
+[23:49:18 INFO]: UUID of player Stage4PaperFinal is <uuid>
+[23:49:18 INFO]: [HorriblePlayerLoginEventHack] You have plugins listening to the PlayerLoginEvent, this will cause re-configuration APIs to be unavailable: [LuckPerms, CMI]
+[23:49:24 INFO]: System chat: Stage4PaperFinal joined the game
+[23:49:24 INFO]: Stage4PaperFinal[<loopback>:<port>] logged in with entity id 11 at ([minecraft:overworld]3874.5, 63.0, -3135.5)
+[23:49:29 INFO]: Thread RCON Client /<loopback> started
+[23:49:33 INFO]: Thread RCON Client /<loopback> shutting down
+[23:49:48 INFO]: Stage4PaperFinal issued server command: /xrwarp rtp
+[23:50:02 INFO]: Thread RCON Client /<loopback> started
+[23:50:06 INFO]: Thread RCON Client /<loopback> shutting down
+[23:50:18 INFO]: Thread RCON Client /<loopback> started
+[23:50:25 INFO]: Thread RCON Client /<loopback> shutting down
+[23:50:29 INFO]: Stage4PaperFinal lost connection: Disconnected
+[23:50:29 INFO]: System chat: Stage4PaperFinal left the game
+[23:50:48 INFO]: UUID of player Stage4PaperFinal is <uuid>
+[23:50:49 INFO]: System chat: Stage4PaperFinal joined the game
+[23:50:49 INFO]: Stage4PaperFinal[<loopback>:<port>] logged in with entity id 560 at ([minecraft:overworld]1004.5, 67.0, 6216.5)
+[23:50:59 INFO]: Thread RCON Client /<loopback> started
+[23:51:03 INFO]: Thread RCON Client /<loopback> shutting down
+[23:51:06 INFO]: Thread RCON Client /<loopback> started
+[23:51:06 INFO]: [XrWarp] 已把 Stage4PaperFinal 提交传送到 server-2
+[23:51:10 INFO]: Thread RCON Client /<loopback> shutting down
+[23:51:10 INFO]: Thread RCON Client /<loopback> started
+[23:51:14 INFO]: Thread RCON Client /<loopback> shutting down
+[23:51:14 INFO]: Thread RCON Client /<loopback> started
+[23:51:18 INFO]: Thread RCON Client /<loopback> shutting down
+[23:51:21 INFO]: Stage4PaperFinal lost connection: Disconnected
+[23:51:21 INFO]: System chat: Stage4PaperFinal left the game
+[23:51:26 INFO]: Thread RCON Client /<loopback> started
+[23:51:26 INFO]: System chat: [Rcon: Stopping the server]
+[23:51:26 INFO]: Stopping server
+[23:51:26 INFO]: [packetevents] Disabling packetevents v2.15.1
+[23:51:26 INFO]: [XrWarp] Disabling XrWarp v2.2.0
+[23:51:26 INFO]: [com.xrwarp.libs.hikari.HikariDataSource] XrWarp-DB - Shutdown initiated...
+[23:51:26 INFO]: [com.xrwarp.libs.hikari.HikariDataSource] XrWarp-DB - Shutdown completed.
+[23:51:26 INFO]: [CMI] Disabling CMI v9.8.12.2
+[23:51:26 INFO]: [CMI] Closed db connections
+[23:51:26 INFO]: [Multiverse-Core] Disabling Multiverse-Core v5.9.0-pre
+[23:51:26 INFO]: [Multiverse-Core] - Disabled
+[23:51:26 INFO]: [CMILib] Disabling CMILib v1.6.1.5
+[23:51:26 INFO]: [Vault] Disabling Vault v1.7.3-b131
+[23:51:26 INFO]: [LuckPerms] Disabling LuckPerms v5.5.71
+[23:51:26 INFO]: [LuckPerms] Starting shutdown process...
+[23:51:26 INFO]: [LuckPerms] Closing storage...
+[23:51:26 INFO]: [LuckPerms] Goodbye!
+[23:51:26 INFO]: Saving players
+[23:51:26 INFO]: Saving worlds
+[23:51:26 INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:overworld
+[23:51:26 INFO]: [ChunkHolderManager] Waiting 60s for chunk system to halt for world 'minecraft:overworld'
+[23:51:26 INFO]: [ChunkHolderManager] Halted chunk system for world 'minecraft:overworld'
+[23:51:26 INFO]: [ChunkHolderManager] Saving all chunkholders for world 'minecraft:overworld'
+[23:51:28 INFO]: [ChunkHolderManager] Saved 1488 block chunks, 625 entity chunks, 0 poi chunks in world 'minecraft:overworld' in 1.65s
+[23:51:28 INFO]: [ChunkHolderManager] Waiting 60s for chunk I/O to halt for world 'minecraft:overworld'
+[23:51:28 INFO]: [ChunkHolderManager] Halted I/O scheduler for world 'minecraft:overworld'
+[23:51:29 INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_nether
+[23:51:29 INFO]: [ChunkHolderManager] Waiting 60s for chunk system to halt for world 'minecraft:the_nether'
+[23:51:29 INFO]: [ChunkHolderManager] Halted chunk system for world 'minecraft:the_nether'
+[23:51:29 INFO]: [ChunkHolderManager] Saving all chunkholders for world 'minecraft:the_nether'
+[23:51:29 INFO]: [ChunkHolderManager] Saved 0 block chunks, 0 entity chunks, 0 poi chunks in world 'minecraft:the_nether' in 0.00s
+[23:51:29 INFO]: [ChunkHolderManager] Waiting 60s for chunk I/O to halt for world 'minecraft:the_nether'
+[23:51:29 INFO]: [ChunkHolderManager] Halted I/O scheduler for world 'minecraft:the_nether'
+[23:51:29 INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_end
+[23:51:29 INFO]: [ChunkHolderManager] Waiting 60s for chunk system to halt for world 'minecraft:the_end'
+[23:51:29 INFO]: [ChunkHolderManager] Halted chunk system for world 'minecraft:the_end'
+[23:51:29 INFO]: [ChunkHolderManager] Saving all chunkholders for world 'minecraft:the_end'
+[23:51:29 INFO]: [ChunkHolderManager] Saved 0 block chunks, 0 entity chunks, 0 poi chunks in world 'minecraft:the_end' in 0.00s
+[23:51:29 INFO]: [ChunkHolderManager] Waiting 60s for chunk I/O to halt for world 'minecraft:the_end'
+[23:51:29 INFO]: [ChunkHolderManager] Halted I/O scheduler for world 'minecraft:the_end'
+[23:51:29 INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:nether_test
+[23:51:29 INFO]: [ChunkHolderManager] Waiting 60s for chunk system to halt for world 'minecraft:nether_test'
+[23:51:29 INFO]: [ChunkHolderManager] Halted chunk system for world 'minecraft:nether_test'
+[23:51:29 INFO]: [ChunkHolderManager] Saving all chunkholders for world 'minecraft:nether_test'
+[23:51:29 INFO]: [ChunkHolderManager] Saved 0 block chunks, 0 entity chunks, 0 poi chunks in world 'minecraft:nether_test' in 0.00s
+[23:51:29 INFO]: [ChunkHolderManager] Waiting 60s for chunk I/O to halt for world 'minecraft:nether_test'
+[23:51:29 INFO]: [ChunkHolderManager] Halted I/O scheduler for world 'minecraft:nether_test'
+[23:51:29 INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:xrwarp_cross
+[23:51:29 INFO]: [ChunkHolderManager] Waiting 60s for chunk system to halt for world 'minecraft:xrwarp_cross'
+[23:51:29 INFO]: [ChunkHolderManager] Halted chunk system for world 'minecraft:xrwarp_cross'
+[23:51:29 INFO]: [ChunkHolderManager] Saving all chunkholders for world 'minecraft:xrwarp_cross'
+[23:51:29 INFO]: [ChunkHolderManager] Saved 0 block chunks, 0 entity chunks, 0 poi chunks in world 'minecraft:xrwarp_cross' in 0.00s
+[23:51:29 INFO]: [ChunkHolderManager] Waiting 60s for chunk I/O to halt for world 'minecraft:xrwarp_cross'
+[23:51:29 INFO]: [ChunkHolderManager] Halted I/O scheduler for world 'minecraft:xrwarp_cross'
+[23:51:29 INFO]: Waiting for all RegionFile I/O tasks to complete...
+[23:51:29 INFO]: All RegionFile I/O tasks to complete
+[23:51:29 INFO]: [MoonriseCommon] Awaiting termination of worker pool for up to 60s...
+[23:51:29 INFO]: [MoonriseCommon] Awaiting termination of I/O pool for up to 60s...
