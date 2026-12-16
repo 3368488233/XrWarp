@@ -13,9 +13,9 @@
 
 | 运行环境 | 定位 | 仓库内证据 |
 | --- | --- | --- |
-| Paper 1.20.6+（含 26.4） | 正式兼容范围；JDK 21 默认用 1.20.6 API 构建，产物为 Java 17 字节码 | Paper 21/26.4 相关验证见 `VERIFICATION.md`；26.4 脱敏运行日志在阶段四补齐 |
-| Folia 26.3 | 正式兼容范围，保持区域线程语义与 `teleportAsync` | `VERIFICATION.md` 记录验证状态；脱敏运行日志在阶段四补齐 |
-| JDK 17 / JDK 21 构建 | CI 矩阵；JDK 17 自动切换 Java 17 类文件的 1.20.x 编译 API，JDK 21 使用 1.20.6 API | `.github/workflows/ci.yml`，`mvn -B verify` 含 40 项单测与 4 个 JaCoCo ≥60% 行覆盖门槛 |
+| Paper 1.20.6+（含 26.4） | 正式兼容范围；JDK 21 默认用 1.20.6 API 构建，产物为 Java 17 字节码 | Paper 21 截图归档 `verification/paper21/`；Paper 26.4 启动/首登/RTP/重进/跨服 send 脱敏日志见 `verification/logs/`（详见 `VERIFICATION.md`） |
+| Folia 26.3 | 正式兼容范围，保持区域线程语义与 `teleportAsync` | Folia 26.3 启动/首登/点池 RTP/重进/跨服 send/reload 实时搜索回退脱敏日志见 `verification/logs/`（详见 `VERIFICATION.md`） |
+| JDK 17 / JDK 21 构建 | CI 矩阵；JDK 17 自动切换 Java 17 类文件的 1.20.x 编译 API，JDK 21 使用 1.20.6 API | `.github/workflows/ci.yml`，`mvn -B verify` 含 23 个测试类 / 42 项 JUnit 5 单测与 4 个 JaCoCo ≥60% 行覆盖门槛；CI 实际运行记录待补（当前凭据缺 workflow scope） |
 
 完整证据、覆盖率实测和尚未验证项统一记录在 `VERIFICATION.md`；只以该文件引用的仓库内证据为准。
 
@@ -258,38 +258,22 @@ Paper 的旁观相机可能让服务端日志出现 `moved too quickly` 警告�
 - 点池取点触发的补货统一合并到全局线程执行，不再在 `AsyncPlayerPreLogin` 等异步线程里读 Bukkit 世界或直接采样；实时搜索的等待/失败提示统一回实体线程发送，兼容 Folia 线程模型。
 - 已删除天空转场、抬头转向、空中平移/掠飞与旧 `travel-*` 死配置；客户端区块缓存预热改为预加载阶段每 tick 最多补发 8 个区块包，起飞前补齐，结算/中断恢复缓存半径；给 17×17 预加载区块挂插件票据防卸载；修复简易世界 `rtp.worlds.<id>.biomes` / `biome-weights` 被忽略以及实时搜索绕过群系过滤的问题，预检点池与实时搜索现在执行同一套群系白名单与权重；CMI 改写首次出生点时的欢迎语准确提示重生点已设置；`clear` 提示只说明从未进服的新玩家首次随机；`SelfTeleportGuard` 有界清理过期标记。
 
-## 测试
+## 测试与验证
 
-当前 444 项纯 Java 测试全部通过：
+当前 23 个测试类、42 个 JUnit 5 测试全部通过（原 `tools/` 下 15 组 `main` 断言迁移并保留语义，另新增跨服协议拒绝路径、并发、H2 内存库与旧 TSV 迁移、SafetyGate 边界、配置快照与 Folia 区块票据租约等 27 项测试）。`mvn -B verify` 在 JDK 17、JDK 21 均通过，并在 `verify` 阶段强制执行 4 个 JaCoCo ≥60% 行覆盖门槛：
 
-```text
-FirstJoinPlanTest      24
-FirstJoinStoreTest     24（含 2.0 TSV 迁移、异步写竞态回归）
-TransferRepositoryTest  4
-SpotPoolTest           22
-SafetyHeightTest       37（含“复检高度可站人”穷举）
-RtpEngineTest          35
-LedgerTest              6
-ConfigTest            129（含升降等速、旧默认 600/3000 与缺 descent 键的旧配置自动迁移、顶点条件等待、17×17 预加载、起飞下压、缺省回退、极端动画 15 秒封顶、PACKET 回退与 reload、简易世界/高级区域 biomes 规则优先级）
-ReflectStrictTest      10
-AnimationMathTest      46
-BlockSpacesTest        10（净空规则 16 组合穷举）
-AnimationRecoveryStoreTest 27（中断恢复表：落盘、重读、去重、删除、坏行容错）
-DatabaseUrlTest         9（MySQL/MariaDB 连接串：时区原样拼接、SSL/公钥参数）
-IntegrationTest        48（CMI/MV/其他插件归因、自拦截、命令映射、四个开关组合、线程栈判定）
-CameraPlannerTest      13（AUTO/PE、无 PE、PACKET/ENTITY 回退、万格同世界 AUTO 也用包相机、区块未加载、跨世界、到达动画）
-```
+- `check-random-math`：82.1%
+- `check-store`：76.3%
+- `check-network-protocol`：85.4%
+- `check-animation-math`：91.8%
 
-实服验证：
+实机验证（脱敏日志见 `verification/logs/`，完整说明见 `VERIFICATION.md`）：
 
-- 本轮（最终包，默认动画 800/2400/700 配置，Paper 26.4-53 + CMI 9.8.12.2 + PacketEvents 2.15.1 + H2）：启动 `Done (28.860s)`，XrWarp 无异常；`/xrwarpadmin status` 显示预加载 17×17、升空 2400ms、下降 2400ms、包相机可用（PacketEvents 2.15.1）模式 AUTO；真实 `/xrwarp rtp` 连续两次完整动画实测核心时长 6.03 秒 / 5.97 秒，落点 `-13776.5, 67.0, 12711.5` 与 `-12125.5, 67.0, 704.5`，`execute if biome` 验证为 plains（符合 biomes 白名单），动画后恢复生存模式。
-- 此前（311 项测试版）复测：冷启动 `Done (81.150s)`，0 条 XrWarp 异常；`R38New` 在点池无余量时靠实时搜索落在 `17894.5, 64.0, 8358.5`（`respawn` 同步 `[17894,64,8358] forced`），`R39New` 用默认配置执行 `/xrwarp rtp` 到达 `18898.5, 63.0, 6118.5`（距中心约 2613 格，动画开启）。
-- Paper 26.4-53 + CMI 9.8.12.2 + H2：启动 `Done (43.744s，冷启动含 H2 建表与点池预热)`；3 条记录；新账号 `R27New` 首登直接落在 `5528.5, 68.0, -15.5`（登录行即随机点，`respawn` 同步为 `[5528,68,-16] forced`），死亡重生回同一落点，退出重进回到退服前 `500.5, 70, 500.5`；两次 RTP 分别落到 `17170.5, 68.0, 28088.5`（约 10140 格）与 `20045.5, 68.0, 8320.5`。最终包（16:50 构建）复测：`R28New` 登录行 `3204.5, 69.0, -934.5`、`respawn` 为 `[3204,69,-935] forced`，死亡重生回同点；`/minecraft:tp 800 70 800` 后重进回到 `800.5, 65.0, 800.5`；服务端重启后仍回到退服前 `20424.5, 68.0, 27786.5`，再 RTP 到 `17742.5, 139.0, 8447.5`；Tab 补全 `rtp / send` 正常。
-- Paper 26.4-53 + PacketEvents 2.15.1 + CMI：启动日志输出 `PacketEvents 包相机已启用：可用（PacketEvents 2.15.1）`；`/xrwarpadmin status` 显示 `包相机：可用（PacketEvents 2.15.1），模式=AUTO`。实测 `/xrwarp rtp` 从 `0.5, 70, 0.5` 到 `8936.5, 71, 3855.5`（距中心约 9733 格），客户端假相机完成升空、顶点俯瞰和下降，HUD 在过场期间隐藏、落地后恢复；服务端玩家始终为生存模式。
-- 第三方传送动画（最终包，CMI/MV/其他插件全开）：CMI `/tppos` 从 Y 65 升空到 140，落到 `800.5, 111, 800.5`；MV `/mvtp nether_test` 从主世界 65 到 203 再下降到 128；TestTp 的 `teleportAsync` 从 63 升到 186 再降回 `800, 65, 800`。
-- Folia 26.3-8 + H2：启动 `Done (10.449s)`；3 条记录。
-- Redis：使用 fakeredis 验证订阅、心跳、跨服请求、结果回传、超时路径。
-- 未实测：真实 MySQL/MariaDB 服务端、真实 BungeeCord/Velocity 代理、真实 Lands/Towny/WorldGuard 等领地插件。对应驱动已打入 jar，SQL 方言和 H2 路径已由测试覆盖；生产前需在预发环境补测。
+- **Paper 26.4-53**（XrWarp 2.2.0 + CMI 9.8.12.2 + PacketEvents 2.15.1 + H2）：启动 `Done (31.771s)`；新账号 `Stage4PaperFinal` 首登落在 `3874.5, 63.0, -3135.5` 并收到首次进服提示；`/xrwarp rtp` 到达 `1004.5, 67.0, 6216.5`（聊天坐标 `1005, 6217`）；退服重进保持同位；`send server-2` 提交成功，`forbidden` 与 `server-1` 返回预期拒绝提示。
+- **Folia 26.3-8**（XrWarp 2.2.0 + H2，superflat 测试世界临时 `min-y=-64`）：启动 `Done (12.828s)`；`Stage4Folia2` 首登落在 `-206.5, -60.0, -6397.5`；点池 `/xrwarp rtp` 后重进位置为 `-3664.5, -60.0, -1472.5`；`send server-2` 成功、两条非法目标拒绝；关闭点池并 reload 后实时搜索回退 1 秒内成功（聊天坐标 `-2362, 692`）。
+- 本轮还修复了 Folia 候选区块在异步加载完成到区域线程检查之间被卸载的竞态（`ChunkTicketLease` 在检查/传送完成前持有插件区块票据），以及 Paper 26.x 异步命令构建器代理拆箱空指针。
+- 已知限制：Folia 旧 2.1.0 H2 数据目录使用旧 shade 重定位类名，当前 2.2.0 按“H2 不重定位”硬约束无法直接打开该旧库（需先导出或使用兼容旧重定位版本）；BungeeCord/Velocity 真实代理闭环、真实 MySQL/MariaDB 与领地插件尚无仓库内实机日志。
+- 历史 R40 的手工测试清单（444 项断言）已迁移为 JUnit 5，旧记录保留在 git 历史 `eadb55f`。
 
 ## 构建
 
