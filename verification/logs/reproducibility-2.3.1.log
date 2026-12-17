@@ -1,20 +1,23 @@
 XrWarp 2.3.1 可复现构建与依赖锁定证据
-时间：2026-12-17 23:01 +08:00（Asia/Shanghai）
+时间：2026-12-18 00:59 +08:00（Asia/Shanghai）
 环境：Linux 6.6.95.bck.4-rc6-amd64 x86_64；Maven 3.9.11；JDK 17.0.21+9（Temurin 17.0.21+9）
-基线提交：9c3bdee（整改前 v2.3.1）；最终提交见 git log / README
+基线提交：9c3bdee（整改前 v2.3.1）；最终代码提交：30e3357（另见 main 上后续文档提交）
 pom.xml project.build.outputTimestamp=2026-12-17T00:00:00Z
 
-命令（两个互相独立的干净本地仓库 /tmp/m2-repro-c/repository 与 /tmp/m2-repro-d/repository）：
+源码：从当前提交各自 clone 出两个互不共享工作树的目录 /tmp/xr-repro-src-c 与 /tmp/xr-repro-src-d。
+Maven 本地仓库：/tmp/m2-repro-c/repository 与 /tmp/m2-repro-d/repository 为两份独立副本（由同一已填充本地仓库复制后离线解析，互不共享可变状态）。
+
+命令（均在各自 clone 目录内执行，离线模式）：
   mvn -o -B -Dmaven.test.skip=true clean package -Dmaven.repo.local=/tmp/m2-repro-c/repository
   mvn -o -B -Dmaven.test.skip=true clean package -Dmaven.repo.local=/tmp/m2-repro-d/repository
 结果：两次均 BUILD SUCCESS，退出码 0。
 
 JAR SHA-256：
-  A 2cf724ee6f4ed98fe8740b87a849b32890ba0c803b6c254a4f81f24a0fba2e59  /tmp/xr-repro-c.jar
-  B 2cf724ee6f4ed98fe8740b87a849b32890ba0c803b6c254a4f81f24a0fba2e59  /tmp/xr-repro-d.jar
-  cmp A B：完全一致（IDENTICAL），大小 5588675 字节
+  A 2ec36d9231e96911e0ca214ccd5622f64c30d8e38b1d3874c7988248e1cd116f  /tmp/xr-repro-c.jar
+  B 2ec36d9231e96911e0ca214ccd5622f64c30d8e38b1d3874c7988248e1cd116f  /tmp/xr-repro-d.jar
+  cmp A B：完全一致（IDENTICAL），大小 5589733 字节
 
-运行时依赖 artifact SHA-256（两个干净本地仓库分别计算）：
+运行时依赖 artifact SHA-256（两个独立本地仓库分别计算）：
   com.zaxxer:HikariCP:5.1.0  A=a47a6ee62379694ee52c30036f0931b72f9aee2a801d590341ed82bd839e2134  B=a47a6ee62379694ee52c30036f0931b72f9aee2a801d590341ed82bd839e2134  一致
   com.h2database:h2:2.3.232  A=8dae62d22db8982c3dcb3826edb9c727c5d302063a67eef7d63d82de401f07d3  B=8dae62d22db8982c3dcb3826edb9c727c5d302063a67eef7d63d82de401f07d3  一致
   com.mysql:mysql-connector-j:8.4.0  A=d77962877d010777cff997015da90ee689f0f4bb76848340e1488f2b83332af5  B=d77962877d010777cff997015da90ee689f0f4bb76848340e1488f2b83332af5  一致

@@ -2,7 +2,7 @@
 
 XrWarp 是面向 Paper / Folia 的进服落点与随机传送插件：首次进服把玩家直接安置到安全落点；`/xrwarp rtp` 在维度、领地与安全规则约束下异步寻点并传送；`/xrwarp send` 通过代理插件消息与 Redis 协调跨服传送。项目以 GNU GPLv3 发布，发布 JAR 内嵌完整第三方声明与许可证正文。
 
-本轮 2.3.1 整改完成了多服首次进服一致性、线程亲和、Folia 邻区块所有权、Redis HMAC 认证、权限默认拒绝、依赖锁定与可复现构建、许可证门禁、安全扫描和 CI 固定 Action SHA 等修复（加固后的工作流文件在 `verification/workflows/`，因本机 GitHub 凭证缺少 `workflow` scope，远程 `.github/workflows/` 暂未更新，详见 `verification/workflows/README.md`）。完整证据见 [VERIFICATION.md](VERIFICATION.md)，逐项验收与变更清单见 [REMEDIATION_REPORT.md](REMEDIATION_REPORT.md)，版本说明见 [CHANGELOG.md](CHANGELOG.md)。
+本轮 2.3.1 整改完成了多服首次进服一致性、线程亲和、Folia 邻区块所有权、Redis HMAC 认证、权限默认拒绝、依赖锁定与可复现构建、许可证门禁、安全扫描等修复，并在真实 MySQL 8.4.7、MariaDB 10.11.20、Lands/Towny/WorldGuard 与 Velocity 4.3.1 + Folia 26.3 三节点代理端到端复验中额外修复了 Redis 订阅空闲读超时断连与跨服审计迟到状态覆盖终态两个缺陷。加固后的工作流文件在 `verification/workflows/`，因本机 GitHub 凭证缺少 `workflow` scope，远程 `.github/workflows/` 暂未更新，详见 `verification/workflows/README.md`。完整证据见 [VERIFICATION.md](VERIFICATION.md)，逐项验收与变更清单见 [REMEDIATION_REPORT.md](REMEDIATION_REPORT.md)，版本说明见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 构建
 
@@ -25,7 +25,7 @@ mvn -o -B clean verify
 mvn -B -Psecurity clean verify
 ```
 
-可复现构建：`pom.xml` 固定 `<project.build.outputTimestamp>2026-12-17T00:00:00Z</project.build.outputTimestamp>`。同一 JDK 与干净本地仓库下构建的 JAR 字节级一致；JDK 17 实测两份 JAR SHA-256 均为 `2cf724ee6f4ed98fe8740b87a849b32890ba0c803b6c254a4f81f24a0fba2e59`（5,588,675 字节）；JDK 21 本地构建与 GitHub Release 发布 JAR 均为 `605c1cdffdaaa7b5e99be5cafb7fbdc0a31345bd7b6685cb38131801b19e7749`（5,584,374 字节），两者均为 Java 17 字节码，分别通过 115 项测试与真实 Paper/Folia 矩阵。
+可复现构建：`pom.xml` 固定 `<project.build.outputTimestamp>2026-12-17T00:00:00Z</project.build.outputTimestamp>`。同一 JDK 与独立干净源码/本地仓库下构建的 JAR 字节级一致；JDK 17 实测两份 JAR SHA-256 均为 `2ec36d9231e96911e0ca214ccd5622f64c30d8e38b1d3874c7988248e1cd116f`（5,589,733 字节）；JDK 21 最终构建/Release 资产 SHA-256 为 `6f0729ea8136efa49065585f23e170432c4a0bf5ac3738a24245cff9823abb5d`（5,585,432 字节），两者均为 Java 17 字节码，分别通过 115 项测试与真实 Paper/Folia 矩阵。
 
 依赖锁定：`verification/dependency-lock.properties` 记录编译/测试依赖坐标与 SHA-256（覆盖 JDK17/JDK21 两套 Paper API 依赖并集，共 68 个 dep 条目）；`DependencyLockTest` 在 `verify` 阶段校验 `pom.xml`、固定 Paper 归档与当前本地依赖哈希，任何依赖变更必须显式运行 `bash verification/update-dependency-lock.sh` 并提交锁文件 diff。Paper API 使用本地固定别名 `1.20.4-R0.1-pinned176` / `1.20.6-R0.1-pinned127`，映射到上游 timestamped 快照并记录 JAR/POM 哈希；`pom.xml` 与依赖树中不存在 `SNAPSHOT`。本地预置仓库位于 `third_party/maven-repo`。
 
@@ -78,7 +78,8 @@ lp user <player> permission set xrwarp.admin true
 
 启用条件：`cross-server.enabled: true`，且目标服在 `allowed-servers` 中（空列表表示仅校验目标服名格式）。各节点必须使用唯一 `server-id`、一致的 Redis 频道与共享密钥。
 
-- **结果协议**：请求方 A 发布 `REQ`；只有真正持有玩家的服 B 才向代理发送一次 `Connect` 并发布正向结果；目标服 C 本地没有该玩家时**不发布失败回包**，不抢先结算；重复/非持有者结果不会提前结算；无人持有只在超时后失败一次。审计记录最终真实结果（成功为 `SUCCESS`）。
+- **结果协议**：请求方 A 发布 `REQ`；只有真正持有玩家的服 B 才向代理发送一次 `Connect` 并发布正向结果；目标服 C 本地没有该玩家时**不发布失败回包**，不抢先结算；重复/非持有者结果不会提前结算；无人持有只在超时后失败一次。审计记录最终真实结果（成功为 `SUCCESS`）；跨节点审计写入采用可移植的原子条件更新，状态只允许前进（`REQUESTED → SENT → SUCCESS/FAILED/TIMEOUT`），迟到的 `SENT` 不会把 `SUCCESS` 降级，并保留/回填玩家 UUID。
+- **Redis 订阅连接**：订阅 socket 不设置读超时（连接超时仍由 `timeout-ms` 控制），避免空闲超过读取超时后周期性断线重连造成跨服消息丢失窗口；关闭通过关闭 socket 非阻塞唤醒。
 - **Redis 认证**：合法 `shared-secret` 至少 32 字节随机值，不能包含 `|` 或换行；所有消息使用 `XRW2` + HMAC-SHA256 签名并用 `MessageDigest.isEqual` 常量时间比较。共享密钥绝不出现在消息中。错误密钥、过期时间戳、重放消息都会拒绝并计数。
 - **弱/空密钥失败关闭**：当 `redis.enabled=true` 且密钥为空、过短、含非法字符时，Redis 协调被停用并记录告警，绝不退化为空密钥继续接收跨服消息。旧配置升级时请先配置强密钥再启用多服。
 - **网络前置**：Redis 仍应部署在受信任内网或启用 TLS/访问控制；插件签名不能替代网络隔离。建议使用 Redis ACL 限制频道与来源。
@@ -117,10 +118,10 @@ redis:
 
 - 存储后端：H2 2.3.232、MySQL Connector/J 8.4.0、MariaDB Java Client 3.5.11，连接池 HikariCP 5.1.0。核心表保持既有前缀与字段兼容，`xrwarp_first_join` 增加 `revision` 列用于乐观并发控制。
 - 已实测服务端：Paper 26.4-53（Minecraft 26.4，Java 25 运行）、Folia 26.3-8（Minecraft 26.3，Java 25 运行），真实客户端完成首登、RTP、权限拒绝/显式授权后 send、`xrwarpadmin status/reload`、重进、正常关服。
-- 数据库：最终 JAR 在真实 MariaDB 10.11.20 + Paper 26.4 + 真实客户端上复验首登 DONE；MySQL 8.4.7 与领地插件 Lands 9.3.0 / Towny 0.103.2.0 / WorldGuard 7.0.22 的完整实机日志见 `verification/logs/baseline-pre-remediation/` 与 `VERIFICATION.md`（明确标注为整改前基线兼容性证据，最终提交未重跑的项目已如实列出）。
-- 领地接入：Lands、Towny、WorldGuard、GriefPrevention、Residence、RedProtect 通过反射接入；没有可用 provider 且 `claims.require-provider: true` 时随机传送与首次进服均拒绝随机。实机覆盖历史基线 Lands/Towny/WorldGuard；其余 provider 仅单测/代码路径覆盖，未做真实服端到端验证。
-- 代理：BungeeCord/Velocity 兼容的插件消息路径已通过单测与协议模拟验证；真实 BungeeCord 代理端到端在本次环境因现有 BungeeCord 26.1 构建与本机 Minecraft 26.4 客户端握手未完成而未验证，详见 `VERIFICATION.md` 的未验证边界。
-- 构建环境：已验证 JDK 17.0.21+9（Eclipse Adoptium）、JDK 21.0.13.1+2、Maven 3.9.11、Linux 6.6.95 x86_64；GitHub Actions CI run 50090261405（JDK17/JDK21）与 Release `v2.3.1`（Release id 486605173）均已成功发布，发布资产下载后 `sha256sum -c` 通过，Release JAR 已复跑真实 Paper/Folia 矩阵。
+- 数据库：最终 JAR（SHA-256 `6f0729…`）在真实 MariaDB 10.11.20 与 MySQL 8.4.7 + Paper 26.4 + 真实客户端上均复验首登 `DONE`（日志 `mariadb-final-2.3.1-*`、`mysql-final-2.3.1-*`；MySQL 复跑前需清空 `xrwarp_first_join`）。
+- 领地接入：Lands、Towny、WorldGuard、GriefPrevention、Residence、RedProtect 通过反射接入；没有可用 provider 且 `claims.require-provider: true` 时随机传送与首次进服均拒绝随机。最终 JAR 已在真实 Paper 26.4 上实测 Lands 9.3.0、Towny 0.103.2.0、WorldGuard 7.0.22：provider 可用，领地内 RTP 因 `领地=20/17/20` 被拒绝，移除领地/区域后 RTP 成功（日志 `{lands,towny,worldguard}-final-2.3.1-*`）；其余 provider 仅单测/代码路径覆盖，未做真实服端到端验证。
+- 代理：BungeeCord/Velocity 兼容的插件消息路径已通过单测与真实代理端到端验证：Velocity 4.3.1 + 三个 Folia 26.3 后端 a/b/c + MySQL 8.4.7 + Redis 7.2.5 + Minecraft 26.3 真实客户端，玩家登录 b 后由 a 控制台执行 `xrwarp send <玩家> c`，确认 b 离开、c 加入、A 收到一次成功提交、MySQL 审计最终为 `SUCCESS` 且保留玩家 UUID（日志 `proxy-e2e-2.3.1-*`，脚本 `verification/run-proxy-e2e.sh`）。Velocity 4.3.1 协议最高支持 26.3，26.4 代理链路需更新代理版本。
+- 构建环境：已验证 JDK 17.0.21+9（Eclipse Adoptium）、JDK 21.0.13.1+2、Maven 3.9.11、Linux 6.6.95 x86_64；GitHub Actions 首轮 CI run 50090261405（JDK17/JDK21）通过；本轮修复后 tag `v2.3.1` 已更新并重建 Release，实际资产与 `sha256sum -c` 校验见 `VERIFICATION.md` 与 `REMEDIATION_REPORT.md` 第 8 节。
 
 ## 许可证与第三方声明
 
@@ -151,12 +152,12 @@ bash verification/verify-license.sh target/XrWarp-2.3.1.jar
 mvn -B -Psecurity verify
 ```
 
-实时证据归档在 `verification/logs/`，其中 `baseline-pre-remediation/` 保存整改前 2.3.1 的 MySQL 8.4.7、Lands/Towny/WorldGuard 与长时压测历史日志，仅供兼容性背景参考，不代表最终整改提交的重跑结果；当前最终提交结果以 `VERIFICATION.md` 列出的日志为准。
+实时证据归档在 `verification/logs/`，其中 `baseline-pre-remediation/` 保存整改前 2.3.1 的 MySQL 8.4.7、Lands/Towny/WorldGuard 与长时压测历史日志，仅供兼容性背景参考；当前最终提交结果（含本轮最终 JAR 的 `{mysql,mariadb,lands,towny,worldguard}-final-2.3.1-*`、`proxy-e2e-2.3.1-*`、`server-matrix-20261218-003615-*`、`cross-server-matrix-20261218-005617.log`）以 `VERIFICATION.md` 列出的日志为准。
 
 ## 目录结构
 
 - `src/main/java/com/xrwarp/`：命令、模块编排、随机/点池、存储、网络、动画、领地 provider、调度适配。
 - `src/main/resources/`：`config.yml`、`plugin.yml`、`LICENSE`、`THIRD_PARTY_NOTICES.txt`、`licenses/`。
 - `src/test/java/`：53 个测试类 / 115 项测试，覆盖线程/存储亲和、Folia 所有权、多服首登、跨服三节点、Redis 安全、最终授权、内存上界、许可证与依赖锁。
-- `verification/`：许可证校验、安全扫描脚本、依赖锁更新、Paper/Folia 矩阵脚本、跨服矩阵脚本、测试权限桥 `matrix-test-plugin/`、日志归档。
+- `verification/`：许可证校验、安全扫描脚本、依赖锁更新、Paper/Folia 矩阵脚本、跨服矩阵脚本、真实代理三节点脚本 `run-proxy-e2e.sh`、测试权限桥 `matrix-test-plugin/`、日志归档。
 - `third_party/maven-repo/`：固定 Paper API 与构建所需离线依赖仓库。
