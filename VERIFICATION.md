@@ -1,20 +1,20 @@
 # XrWarp 2.3.1 验证记录
 
-本文件只记录有可复现命令与日志证据的结论，并明确区分**最终整改工作树复跑**、**整改前基线历史证据**与**未验证边界**。被测版本：XrWarp 2.3.1（`pom.xml` / `plugin.yml` 均为 2.3.1）。最终整改提交与 GitHub Actions/Release 运行信息见文末“仓库与发布状态”。
+本文件只记录有可复现命令与日志证据的结论，并明确区分**最终整改工作树复跑**、**整改前基线历史证据**与**未验证边界**。被测版本：XrWarp 2.3.1（`pom.xml` / `plugin.yml` 均为 2.3.1）。最终代码提交 `6e72d6cea7c5664f8c52237de40955dce22cf190`（tag `v2.3.1`）与 GitHub Actions/Release 运行信息见文末“仓库与发布状态”。
 
 ## 1. 环境指纹
 
-- 操作系统：Linux 6.6.95.bck.4-rc6-amd64 x86_64；执行时间：2026-12-17 22:56–23:12 +08:00（Asia/Shanghai）。
+- 操作系统：Linux 6.6.95.bck.4-rc6-amd64 x86_64；执行时间：2026-12-17 22:56–23:43 +08:00（Asia/Shanghai；最终回归 23:34–23:43）。
 - JDK 17：`/home/user/jdk/jdk-17.0.21+9`，OpenJDK 17.0.21，Eclipse Adoptium Temurin-17.0.21+9。
 - JDK 21：`/home/user/jdk21`，OpenJDK 21.0.13.1+2-LTS。
 - Maven：3.9.11（`/home/user/maven/bin/mvn`）；源码来自 `/home/user/Doubao/chats/38453971317871106/XrWarp`。
-- 最终被测 JAR：`target/XrWarp-2.3.1.jar`，5,588,675 字节，SHA-256 `2cf724ee6f4ed98fe8740b87a849b32890ba0c803b6c254a4f81f24a0fba2e59`（JDK 17 本地可复现构建；Release 资产由发布工作流在 JDK 21 重新构建，实际哈希以 Release 的 `SHA256SUMS.txt` 与下载校验为准）。
+- 最终被测 JAR：`target/XrWarp-2.3.1.jar`，JDK17 构建 5,588,675 字节，SHA-256 `2cf724ee6f4ed98fe8740b87a849b32890ba0c803b6c254a4f81f24a0fba2e59`（本地可复现，JDK17 Paper/Folia/MariaDB 实测）；JDK21 构建/Release 资产 5,584,374 字节，SHA-256 `605c1cdffdaaa7b5e99be5cafb7fbdc0a31345bd7b6685cb38131801b19e7749`（本地 JDK21 构建、GitHub Actions Release 与下载校验三者一致，并复跑 Paper/Folia 矩阵 PASS）。两者差异来自 JDK17 用 Paper 1.20.4 API、JDK21 用 Paper 1.20.6 API，均为 Java 17 字节码。
 - 真实服务端运行环境：Paper 26.4-53-main@e19204b、Folia 26.3-8、Minecraft 26.4/26.3 真实客户端、Java 25.0.5+8（服务端/客户端）；Redis 7.2.5；MariaDB 10.11.20。
-- 基线提交（整改前）：`bbcc3b2`（`release: record v2.3.1 release run and published asset checksums`），其前序为 `9c3bdee`（原始 2.3.1 发布）；最终整改提交在完成后记录于 Git 历史。
+- 基线提交（整改前）：`bbcc3b2`（`release: record v2.3.1 release run and published asset checksums`），其前序为 `9c3bdee`（原始 2.3.1 发布）；最终代码提交 `6e72d6c`（文档补记在其后追加至 `main`），回滚备份标签 `pre-remediation-2.3.1` 指向 `bbcc3b2`。
 
 ## 2. 构建、测试与安全验收
 
-所有证据日志位于 `verification/logs/`。
+所有证据日志位于 `verification/logs/`。最终提交修复了两处仅影响工程验证顺序/跨 JDK 锁校验的问题：`Fakes` 创建动态代理前自动安装 `BukkitBootstrap`（消除干净 JVM 中 `org.bukkit.Registry` 静态初始化顺序依赖），`DependencyLockTest` 与 `update-dependency-lock.sh` 覆盖 JDK17/JDK21 两套 API 依赖并集（68 个 dep 条目），使 GitHub Actions 干净 runner 上 JDK17/JDK21 均 115 项全过。
 
 | 验收项 | 命令（JDK） | 实际结果 | 证据日志 |
 |---|---|---|---|
@@ -95,7 +95,7 @@ OSV 依赖漏洞扫描通过：4 个运行时依赖，0 个已知漏洞
 
 ### 3.1 Paper 26.4 与 Folia 26.3 真实服务端 + 真实客户端
 
-执行时间：2026-12-17 23:02–23:04 +08:00；最终 JAR SHA-256 `2cf7…2e59`；测试权限桥 `verification/matrix-test-plugin/MatrixGrant.jar`（仅验收测试用，不进发布 JAR）。
+执行时间：2026-12-17 23:02–23:04（JDK17 JAR，SHA-256 `2cf7…2e59`）与 23:41–23:43（Release JAR，SHA-256 `605c…7749`）；测试权限桥 `verification/matrix-test-plugin/MatrixGrant.jar`（仅验收测试用，不进发布 JAR）。
 
 ```bash
 XRS_MATRIX='Paper-26.4|/home/user/xrwarp-matrix-src/Paper-26.4|26.4;Folia-26.3|/home/user/xrwarp-matrix-src/Folia-26.3|26.3' \
@@ -127,6 +127,10 @@ XRS_MATRIX='Paper-26.4|/home/user/xrwarp-matrix-src/Paper-26.4|26.4;Folia-26.3|/
 [Folia-26.3] 正常退服 PASS；首登 DONE 行数=1；H2=36864 字节
 服务端矩阵全部 PASS（Paper 26.4 + Folia 26.3）
 ```
+
+Release JAR 复跑（`server-matrix-20261217-234056-*`）同样全部 PASS：Paper Done 9.486s、首登、RTP `(57,475)`、权限、send、status/reload、重进、关服、`DONE=1`；Folia Done 9.071s、首登、RTP `(373,576)`、权限、send、status/reload、重进、关服、`DONE=1`。两份 server.log 错误关键词 grep 0 命中。
+
+**首轮 Folia 实时搜索预算抖动记录**：Release JAR 首次矩阵（23:39）Paper 全部通过；Folia 首登通过，但 `/xrwarp rtp` 实时搜索在 24 秒预算内返回客户端提示“未找到安全落点，请稍后再试”，服务端无 ThreadAccess/ERROR/Exception/崩溃。立即重跑（23:41–23:43）通过。失败现场日志已保留为 `observed-flake-20261217-2339-folia-server.log` 与 `observed-flake-20261217-2339-folia-client.log`，不删除、不伪装；原因与建议见第 6 节未验证边界与根目录报告风险 6。
 
 对两份最终 `server.log` 执行 `grep -nE "Exception|ERROR|SEVERE|ThreadAccess|调度失败|未处理异常|Error occurred while enabling|Could not load"` 返回 0 匹配（退出码 1，即无命中）。测试服使用独立临时副本，未修改原测试服存档；服务端 Java 25.0.5+8。真实客户端为 Minecraft 26.4 / 26.3，加载时为测试权限桥显式授予权限，OP 未授权阶段被拒绝。
 
@@ -179,14 +183,15 @@ XRW2-EVIDENCE redis-auth: weak_secret_cases=4 weak_secret_fail_closed=true local
 
 ## 4. 整改前基线日志归档说明
 
-`verification/logs/baseline-pre-remediation/` 保存整改前的旧日志（包括旧 `paper26.4/folia26.3/load`、`mysql/maria`、`lands/towny/worldguard`）。这些旧日志在原 `README` 中曾作为 2.3.1 证据，采集时被测 JAR SHA-256 为 `2d799f…4070`（6,841,229 字节），与最终 JAR（`2cf7…2e59`，5,588,675 字节）不同，因此严禁作为最终整改验收输出引用；仅保留作比较和回归背景。最终提交的有效证据以本文件第 2、3 节列出的文件为准。
+`verification/logs/baseline-pre-remediation/` 保存整改前的旧日志（包括旧 `paper26.4/folia26.3/load`、`mysql/maria`、`lands/towny/worldguard`）。这些旧日志在原 `README` 中曾作为 2.3.1 证据，采集时被测 JAR SHA-256 为 `2d799f…4070`（6,841,229 字节），与最终 JAR（JDK17 `2cf7…2e59` 5,588,675 字节 / JDK21 与 Release `605c…7749` 5,584,374 字节）不同，因此严禁作为最终整改验收输出引用；仅保留作比较和回归背景。最终提交的有效证据以本文件第 2、3 节列出的文件为准。
 
 ## 5. CI 与发布状态
 
-- 本机 GitHub 凭证为经典 OAuth token，`x-oauth-scopes: repo`，缺少 `workflow` scope。尝试推送修改 `.github/workflows/ci.yml` 时被 GitHub 拒绝：`refusing to allow an OAuth App to create or update workflow '.github/workflows/ci.yml' without 'workflow' scope`；GitHub Contents API 更新也返回 `404 Not Found`。因此远程 `.github/workflows/` 仍为整改前版本（`actions/checkout@v4` 等可变 major tag，CI 仅运行 `mvn -B verify`，Release 无独立安全 gate）。
-- 本轮完成的加固版本完整保存在 `verification/workflows/ci.yml` 与 `verification/workflows/release.yml`：CI `permissions: contents: read`、JDK 17/21 执行 `mvn -B -Psecurity verify`（SpotBugs 失败关闭 + OSV + 许可证）、全部 Action 固定 40 位 commit SHA；Release `gate` job 运行同一安全门禁、`publish` job 依赖 `gate` 且写权限仅限 `publish`。应用方式见 `verification/workflows/README.md`（需要具备 `workflow` scope 的 token 或管理员在网页端替换这两个文件）。
-- 远程老版本 CI 仍会在推送后运行 `mvn -B verify`（115 测试、JaCoCo、许可证校验）并验证构建；它不执行 `-Psecurity` 的 SpotBugs/OSV，亦不满足 Action SHA/Release gate 验收。该项按“缺少必要凭证”的外部阻塞如实记录，不冒充完成。
-- Release 老工作流仍会校验 tag 与 pom 版本、运行 `mvn -B verify`、生成 JAR/source zip/SHA256SUMS 并发布；实际运行 ID、资产与下载校验在推送后记录到最终交付报告与 `REMEDIATION_REPORT.md` 第 7 节。
+- **实际 CI 结果（通过）**：提交 `6e72d6c` 的 GitHub Actions CI run `50090261405` completed/success（`https://github.com/3368488233/XrWarp/actions/runs/50090261405`）。`Verify (JDK 17)` 与 `Verify (JDK 21)` 均输出 `Tests run: 115, Failures: 0, Errors: 0, Skipped: 0`、JaCoCo 10 组门槛通过、`LICENSE 校验通过`、BUILD SUCCESS。早期 run `50087968327`（00708e1）和 `50089003509`（af8d9c1）暴露的两个可复现 CI 问题（测试顺序触发 `Registry` 静态初始化失败；干净 JDK21 仓库缺少另一套 API 变体的锁条目）已在最终提交 `6e72d6c` 修复并被该次绿色运行覆盖。
+- **实际 Release 结果（通过）**：tag `v2.3.1` 的 Release run `50090270246` completed/success（`https://github.com/3368488233/XrWarp/actions/runs/50090270246`），Release id `486605173` 已发布（`https://github.com/3368488233/XrWarp/releases/tag/v2.3.1`，published_at `2026-12-17T15:36:31Z`）。三资产：`SHA256SUMS.txt`（173 字节，sha256 `b49190b6…6565`）、`XrWarp-2.3.1.jar`（5,584,374 字节，sha256 `605c1cdffdaaa7b5e99be5cafb7fbdc0a31345bd7b6685cb38131801b19e7749`）、`XrWarp-source-2.3.1.zip`（6,073,699 字节，sha256 `f98ef140a0b2f6ad7e06a02ac7f4ed89906a2350dc22eac3fc186f69bdeb8457`）。下载到 `/tmp/xr-release-check` 后 `sha256sum -c SHA256SUMS.txt` 输出 JAR OK、source zip OK；JAR 内根 LICENSE（35,147 字节 GPLv3）、THIRD_PARTY_NOTICES.txt、licenses/ 8 文件、`plugin.yml version: 2.3.1` 齐全；source zip 含同一 LICENSE/声明与 `pom.xml`；Release JAR 复跑 Paper/Folia 矩阵 PASS。证据记录：`verification/logs/github-actions-release-20261217.txt`。
+- **未完成的 workflow 加固（外部阻塞）**：本机 GitHub 凭证为经典 OAuth token，`x-oauth-scopes: repo`，缺少 `workflow` scope。推送修改 `.github/workflows/ci.yml` 被 GitHub 拒绝：`refusing to allow an OAuth App to create or update workflow '.github/workflows/ci.yml' without 'workflow' scope`；Contents API 更新返回 `404 Not Found`。因此实际运行的两条远程工作流仍是整改前旧版（Action 使用 `@v4` 等可变 tag，CI 只读权限未声明，仅执行 `mvn -B verify`，不执行 SpotBugs/OSV，Release 无独立安全 gate）。
+- **加固版工作流已备好**：完整可审阅副本位于 `verification/workflows/ci.yml` 与 `verification/workflows/release.yml`：CI `permissions: contents: read`、JDK 17/21 执行 `mvn -B -Psecurity verify`（SpotBugs 失败关闭 + OSV + 许可证）、全部第三方 Action 固定 40 位 commit SHA；Release `gate` job 执行同一安全门禁，`publish` 依赖 `gate` 且写权限仅限 `publish`。应用方式见 `verification/workflows/README.md`，需由具备 `workflow` scope 的维护者替换并重新验证。该项按“缺少必要凭证”的外部阻塞如实记录，不冒充完成。
+- **本地等效安全门禁（通过）**：`verify-2.3.1-security-jdk17.log`：115 tests、`BugInstance size is 0`、OSV 4 个运行时依赖 0 漏洞、许可证校验通过、BUILD SUCCESS。
 
 ## 6. 未验证边界
 
@@ -194,4 +199,5 @@ XRW2-EVIDENCE redis-auth: weak_secret_cases=4 weak_secret_fail_closed=true local
 - MySQL 8.4.7 与 Lands/Towny/WorldGuard：最终 JAR 未重跑，仅整改前历史基线证据（3.4）；MariaDB 10.11.20 已最终复验（3.3）。
 - GriefPrevention / Residence / RedProtect 真实服务端端到端：仅有反射适配代码路径与单测，未在真实服验证。
 - 真实网络分区、多节点 Redis TLS/ACL 与跨机时钟漂移：协议层过期/重放/伪造成对测试已覆盖，生产网络隔离需运维保障。
-- GitHub 工作流加固因凭证缺少 `workflow` scope 无法推送远程，见第 5 节；本地等效命令（含 `-Psecurity`）已全部通过。
+- GitHub 工作流加固因凭证缺少 `workflow` scope 无法推送远程，见第 5 节；远程旧 CI/Release 已成功运行，本地等效命令（含 `-Psecurity`）全部通过。
+- Folia 全新世界首次实时 RTP 搜索预算抖动：23:39 首轮在未预热点池的刚生成世界执行 `/xrwarp rtp` 时 24 秒预算耗尽并提示“未找到安全落点”，无异常/跨区访问/崩溃，23:42 重跑通过；失败日志 `observed-flake-20261217-2339-folia-*` 已保留。建议生产预热点池或提高搜索预算。

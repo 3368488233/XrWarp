@@ -1,6 +1,6 @@
 # 实机日志归档说明
 
-采集日期：2026-12-17（UTC+8）。被测版本：XrWarp 2.3.1。本目录顶层文件均为**最终整改工作树/最终 JAR**（JDK 17 可复现构建 SHA-256 `2cf724ee6f4ed98fe8740b87a849b32890ba0c803b6c254a4f81f24a0fba2e59`，5,588,675 字节）的结果；`baseline-pre-remediation/` 是整改前旧日志，不得作为最终验收输出。
+采集日期：2026-12-17（UTC+8）。被测版本：XrWarp 2.3.1。本目录顶层文件为**最终整改工作树/最终 JAR** 的结果：JDK 17 可复现构建 SHA-256 `2cf724ee6f4ed98fe8740b87a849b32890ba0c803b6c254a4f81f24a0fba2e59`（5,588,675 字节）；JDK 21 构建/GitHub Release 资产 SHA-256 `605c1cdffdaaa7b5e99be5cafb7fbdc0a31345bd7b6685cb38131801b19e7749`（5,584,374 字节）。`baseline-pre-remediation/` 是整改前旧日志，不得作为最终验收输出；`observed-flake-20261217-2339-folia-*` 是首轮 Folia 实时 RTP 搜索预算耗尽失败现场（重跑通过，如实保留）。
 
 ## 构建与静态门禁（最终工作树）
 
@@ -18,8 +18,10 @@
 
 ## Paper 26.4 与 Folia 26.3 真实服务端矩阵（最终 JAR）
 
-- `server-matrix-20261217-230204-summary.log`：`verification/run-server-matrix.sh` 汇总输出；Paper 26.4 与 Folia 26.3 全部 PASS。
-- `server-matrix-20261217-230204-Paper-26.4--{server,client1-chat,client2-chat,admin}.log`、`--Folia-26.3--…`：对应服务端日志、真实客户端聊天与管理员操作记录。服务端日志 grep `Exception|ERROR|SEVERE|ThreadAccess|调度失败|未处理异常|Error occurred while enabling|Could not load` 无命中。测试配置使用最终 JAR 与测试专用权限桥 `verification/matrix-test-plugin/MatrixGrant.jar`（不进发布 JAR）。
+- `server-matrix-20261217-230204-*`：JDK17 JAR 的 Paper 26.4 与 Folia 26.3 矩阵汇总/服务端/客户端/管理员日志，全部 PASS。
+- `server-matrix-20261217-234056-*`：Release JAR（SHA-256 `605c…7749`）重跑的 Paper 26.4 与 Folia 26.3 矩阵，全部 PASS；两份 server.log 错误关键词 grep 0 命中。测试配置使用最终 JAR 与测试专用权限桥 `verification/matrix-test-plugin/MatrixGrant.jar`（不进发布 JAR）。
+- `observed-flake-20261217-2339-folia-{server,client}.log`：Release JAR 首轮矩阵在全新 Folia 世界执行 `/xrwarp rtp` 时 24 秒搜索预算耗尽，客户端提示“未找到安全落点”；无 ThreadAccess/ERROR/Exception，随后重跑通过，作为剩余风险 6 的原始证据保留。
+- `github-actions-release-20261217.txt`：GitHub Actions CI run 50090261405、Release run 50090270246、Release id 486605173、三资产 SHA-256 与下载后 `sha256sum -c` 结果记录。
 
 ## 真实 MariaDB 10.11.20（最终 JAR）
 

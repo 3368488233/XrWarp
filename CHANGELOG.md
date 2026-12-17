@@ -20,6 +20,8 @@
 
 - Paper API 固定 timestamped 版本与本地别名，提交 `verification/dependency-lock.properties` 与离线仓库 `third_party/maven-repo/`；固定 `project.build.outputTimestamp`，同 JDK 下 JAR 字节级可复现。
 - 新增 `security` Maven profile：`-Xlint:all -Werror`、SpotBugs 失败关闭、OSV 运行时依赖漏洞扫描、许可证校验。
+- 依赖锁覆盖 JDK17（Paper 1.20.4 API）与 JDK21（Paper 1.20.6 API）两套依赖并集（68 个 dep 条目），`update-dependency-lock.sh` 同步生成并集锁文件；修复 `DependencyLockTest` 在干净 JDK21 仓库因缺少另一套 API 变体 JAR 而误报的问题。
+- 测试辅助 `Fakes` 在创建 World/Player/ArmorStand/Server 动态代理前自动调用 `BukkitBootstrap.install()`，消除无服务端单测对测试类执行顺序的依赖（GitHub Actions 干净 runner JDK17/21 均 115 项全过）。
 - 发布 JAR 根 `LICENSE` 更正为 XrWarp GPLv3 正文，新增 `THIRD_PARTY_NOTICES.txt` 与 `licenses/` 全量第三方许可文件；排除 protobuf 等未使用依赖并自动门禁。
 - 加固后的 GitHub Actions 工作流（固定 40 位 commit SHA、CI 只读、`mvn -B -Psecurity verify`、Release `gate`/`publish` 分离）保存在 `verification/workflows/`；因本轮凭证缺少 `workflow` scope，远程 `.github/workflows/` 暂未替换，应用方法见 `verification/workflows/README.md`。
 
@@ -29,3 +31,5 @@
 - 新增 Paper 26.4 / Folia 26.3 真实服务端矩阵脚本与测试权限桥、跨服三节点矩阵脚本、许可证/安全/依赖锁脚本。
 - 测试从 93 项增至 115 项（53 个测试类），新增线程/存储亲和、Folia 所有权、多服首登、跨服三节点、Redis 安全、最终授权、内存上界、许可证与依赖锁测试；全部既有 JaCoCo 门槛保持通过。
 - 真实 MariaDB 10.11.20 最终 JAR 复验首登 DONE；MySQL 8.4.7 与 Lands/Towny/WorldGuard 旧日志标为整改前基线证据；真实 BungeeCord/Velocity 代理端到端因现有代理构建与本机客户端协议不匹配列为外部阻塞未验证，不宣称满分。
+- 最终提交 `6e72d6c` 的 GitHub Actions CI run 50090261405（JDK17/21）与 Release run 50090270246 均成功；Release `v2.3.1` 已发布 JAR（5,584,374 字节，SHA-256 `605c…7749`）、source zip 与 SHA256SUMS，下载后 `sha256sum -c` 通过；Release JAR 再跑 Paper 26.4/Folia 26.3 真实矩阵 PASS（Folia 全新世界首次实时 RTP 搜索预算耗尽的首轮失败日志已保留并重跑通过，列入剩余风险）。
+- 远程工作流因凭证缺 `workflow` scope 仍为旧版（仅 `mvn -B verify`，未固定 Action SHA、无 `-Psecurity`）；加固版保存在 `verification/workflows/`，列为外部阻塞，不宣称 100 分。
