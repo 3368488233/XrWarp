@@ -26,6 +26,8 @@ public final class BadSpotLedger {
     private final Plugin plugin;
     private final Path file;
     private final Map<String, Long> entries = new ConcurrentHashMap<>();
+    /** 未达到拉黑阈值的连续物理失败计数；只在内存中保留，重启归零，避免把偶发失败永久化。 */
+    private final Map<String, FailureCounter> failureCounts = new ConcurrentHashMap<>();
     private final AtomicBoolean dirty = new AtomicBoolean(false);
     private final AtomicLong version = new AtomicLong();
     private final AtomicLong lastSave = new AtomicLong(System.currentTimeMillis());
@@ -44,6 +46,7 @@ public final class BadSpotLedger {
     public boolean load() {
         // 重新载入前清掉旧表：文件被替换/缩短时不能把上一轮的内存记录带进来。
         entries.clear();
+        failureCounts.clear();
         if (!Files.isRegularFile(file)) return true;
         long now = System.currentTimeMillis();
         try (BufferedReader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
@@ -95,6 +98,50 @@ public final class BadSpotLedger {
         dirty.set(true);
     }
 
+    /**
+     * 记录一次物理地形失败：同一区块连续失败达到 threshold 次才拉黑，
+     * 成功一次就清零。单列失败（小水坑/窄缝）不再直接封死整个区块。
+     */
+    public void recordFailure(String world, int blockX, int blockZ, long ttlSeconds, int threshold) {
+        if (ttlSeconds <= 0) return;
+        String chunkKey = key(world, blockX >> 4, blockZ >> 4);
+        long now = System.currentTimeMillis();
+        long expireAt = now + ttlSeconds * 1000L;
+        int need = Math.max(1, threshold);
+        int[] reached = {0};
+        failureCounts.compute(chunkKey, (key, old) -> {
+            int count = (old == null || old.expireAt() <= now) ? 1 : old.count() + 1;
+            if (count >= need) {
+                reached[0] = 1;
+                return null;
+            }
+            return new FailureCounter(count, expireAt);
+        });
+        if (reached[0] == 1) markBad(world, blockX, blockZ, ttlSeconds);
+    }
+
+    /** 记录一次物理检查通过：清掉该区块的失败计数与拉黑标记，让地形修复后的区块重新可用。 */
+    public void recordSuccess(String world, int blockX, int blockZ) {
+        String chunkKey = key(world, blockX >> 4, blockZ >> 4);
+        failureCounts.remove(chunkKey);
+        if (entries.remove(chunkKey) != null) {
+            version.incrementAndGet();
+            dirty.set(true);
+        }
+    }
+
+    /** 供测试/诊断查看某区块当前累计的未达阈值失败次数。 */
+    public int pendingFailures(String world, int blockX, int blockZ) {
+        String chunkKey = key(world, blockX >> 4, blockZ >> 4);
+        FailureCounter counter = failureCounts.get(chunkKey);
+        if (counter == null) return 0;
+        if (counter.expireAt() <= System.currentTimeMillis()) {
+            failureCounts.remove(chunkKey, counter);
+            return 0;
+        }
+        return counter.count();
+    }
+
     /** 清理过期项；由池管理器定时调用。 */
     public void cleanup() {
         lastCleanupAt = System.currentTimeMillis();
@@ -105,6 +152,10 @@ public final class BadSpotLedger {
             if (entry.getValue() <= now) {
                 if (entries.remove(entry.getKey(), entry.getValue())) removed = true;
             }
+        }
+        if (failureCounts.size() > MAX_ENTRIES) {
+            failureCounts.entrySet().removeIf(entry -> entry.getValue().expireAt() <= now);
+            if (failureCounts.size() > MAX_ENTRIES) failureCounts.clear();
         }
         if (removed) {
             version.incrementAndGet();
@@ -162,5 +213,8 @@ public final class BadSpotLedger {
 
     private static String key(String world, int chunkX, int chunkZ) {
         return world + "|" + chunkX + "|" + chunkZ;
+    }
+
+    private record FailureCounter(int count, long expireAt) {
     }
 }

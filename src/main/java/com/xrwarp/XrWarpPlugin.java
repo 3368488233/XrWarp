@@ -19,8 +19,10 @@ import com.xrwarp.module.RtpModule;
 import com.xrwarp.module.TeleportService;
 import com.xrwarp.network.CrossServerService;
 import com.xrwarp.random.BadSpotLedger;
+import com.xrwarp.random.ChunkLoadLimiter;
 import com.xrwarp.random.RandomEngine;
 import com.xrwarp.random.SafetyGate;
+import com.xrwarp.random.SearchDiagnostics;
 import com.xrwarp.random.SpotPoolManager;
 import com.xrwarp.scheduler.SchedulerAdapter;
 import com.xrwarp.store.Database;
@@ -45,6 +47,8 @@ public final class XrWarpPlugin extends JavaPlugin {
     private ClaimRegistry claims;
     private SafetyGate safety;
     private BadSpotLedger ledger;
+    private ChunkLoadLimiter chunkLimiter;
+    private SearchDiagnostics diagnostics;
     private SpotPoolManager pools;
     private RandomEngine engine;
     private EconomyBridge economy;
@@ -94,10 +98,12 @@ public final class XrWarpPlugin extends JavaPlugin {
 
         safety = new SafetyGate(config);
         ledger = new BadSpotLedger(this);
-        pools = new SpotPoolManager(this, config, claims, safety, scheduler, ledger);
+        chunkLimiter = new ChunkLoadLimiter(config);
+        diagnostics = new SearchDiagnostics();
+        pools = new SpotPoolManager(this, config, claims, safety, scheduler, ledger, chunkLimiter);
         pools.start();
 
-        engine = new RandomEngine(config, claims, scheduler, safety, ledger);
+        engine = new RandomEngine(config, claims, scheduler, safety, ledger, chunkLimiter, diagnostics);
         economy = new EconomyBridge(this);
         combat = new CombatTracker(config.rtp().combatTagSeconds());
         animationRecovery = new AnimationRecovery(this, scheduler);
@@ -185,6 +191,7 @@ public final class XrWarpPlugin extends JavaPlugin {
      */
     public void reloadAll() {
         config.reload();
+        chunkLimiter.invalidatePressure();
         combat.refresh(config.rtp().combatTagSeconds());
         if (economy != null) economy.reload();
         engine.reload();
@@ -223,6 +230,30 @@ public final class XrWarpPlugin extends JavaPlugin {
 
     public SpotPoolManager pools() {
         return pools;
+    }
+
+    public RandomEngine engine() {
+        return engine;
+    }
+
+    public SafetyGate safety() {
+        return safety;
+    }
+
+    public BadSpotLedger ledger() {
+        return ledger;
+    }
+
+    public ChunkLoadLimiter chunkLimiter() {
+        return chunkLimiter;
+    }
+
+    public SearchDiagnostics diagnostics() {
+        return diagnostics;
+    }
+
+    public SchedulerAdapter scheduler() {
+        return scheduler;
     }
 
     public FirstJoinStore firstJoinStore() {

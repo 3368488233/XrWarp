@@ -73,6 +73,8 @@ public final class PaperCommandBridge {
             InvocationHandler handler = (proxy, method, args) -> {
                 if ("run".equals(method.getName()) && args != null && args.length == 1) {
                     Object commands = registrarMethod.invoke(args[0]);
+                    // Paper 26.x 的 registerIntoDispatcher 会自动移除同名 BukkitCommandNode 旧节点，
+                    // 再挂载这里注册的现代节点；因此不要先手动删命令，否则注册失败时连旧命令回退都没了。
                     registerCommand.invoke(commands, "xrwarp", "随机传送到安全落点", List.of("xw"),
                             basicCommand(basicCommandClass, sourceStackClass, getSender, player));
                     registerCommand.invoke(commands, "xrwarpadmin", "XrWarp 管理命令", List.of(),

@@ -171,27 +171,27 @@ public final class CrossServerServiceProtocolTest {
     void messageEnvelopeAndSecretValidation() throws Exception {
         Fixture f = fixture();
         long now = System.currentTimeMillis();
-        assertFalse((Boolean) invoke(f.service, "secretOk", new Class[]{String.class}, "wrong"));
-        assertTrue((Boolean) invoke(f.service, "secretOk", new Class[]{String.class}, SECRET));
-        assertEquals(SECRET, invoke(f.service, "secret", new Class[]{}));
-        assertEquals(-1L, invokeStatic("parseLong", new Class[]{String.class}, "not-a-number"));
-        assertEquals(42L, invokeStatic("parseLong", new Class[]{String.class}, "42"));
-        assertFalse((Boolean) invokeStatic("freshTimestamp", new Class[]{long.class, long.class}, 0L, now));
-        assertTrue((Boolean) invokeStatic("freshTimestamp", new Class[]{long.class, long.class},
+        assertFalse((Boolean) invoke(f.service, "secretOk", new Class<?>[]{String.class}, "wrong"));
+        assertTrue((Boolean) invoke(f.service, "secretOk", new Class<?>[]{String.class}, SECRET));
+        assertEquals(SECRET, invoke(f.service, "secret", new Class<?>[]{}));
+        assertEquals(-1L, invokeStatic("parseLong", new Class<?>[]{String.class}, "not-a-number"));
+        assertEquals(42L, invokeStatic("parseLong", new Class<?>[]{String.class}, "42"));
+        assertFalse((Boolean) invokeStatic("freshTimestamp", new Class<?>[]{long.class, long.class}, 0L, now));
+        assertTrue((Boolean) invokeStatic("freshTimestamp", new Class<?>[]{long.class, long.class},
                 now - 120_000L, now));
-        assertFalse((Boolean) invokeStatic("freshTimestamp", new Class[]{long.class, long.class},
+        assertFalse((Boolean) invokeStatic("freshTimestamp", new Class<?>[]{long.class, long.class},
                 now - 120_001L, now));
-        assertTrue((Boolean) invokeStatic("freshTimestamp", new Class[]{long.class, long.class},
+        assertTrue((Boolean) invokeStatic("freshTimestamp", new Class<?>[]{long.class, long.class},
                 now + 60_000L, now));
-        assertFalse((Boolean) invokeStatic("freshTimestamp", new Class[]{long.class, long.class},
+        assertFalse((Boolean) invokeStatic("freshTimestamp", new Class<?>[]{long.class, long.class},
                 now + 60_001L, now));
 
-        assertEquals("abc", invoke(f.service, "validateSecret", new Class[]{String.class}, "  abc  "));
-        assertEquals("", invoke(f.service, "validateSecret", new Class[]{String.class}, (Object) null));
-        assertNull(invoke(f.service, "validateSecret", new Class[]{String.class}, "a|b"));
-        assertNull(invoke(f.service, "validateSecret", new Class[]{String.class}, "a\nb"));
-        assertNull(invoke(f.service, "validateSecret", new Class[]{String.class}, "a\rb"));
-        assertNull(invoke(f.service, "validateSecret", new Class[]{String.class}, "x".repeat(129)));
+        assertEquals("abc", invoke(f.service, "validateSecret", new Class<?>[]{String.class}, "  abc  "));
+        assertEquals("", invoke(f.service, "validateSecret", new Class<?>[]{String.class}, (Object) null));
+        assertNull(invoke(f.service, "validateSecret", new Class<?>[]{String.class}, "a|b"));
+        assertNull(invoke(f.service, "validateSecret", new Class<?>[]{String.class}, "a\nb"));
+        assertNull(invoke(f.service, "validateSecret", new Class<?>[]{String.class}, "a\rb"));
+        assertNull(invoke(f.service, "validateSecret", new Class<?>[]{String.class}, "x".repeat(129)));
 
         f.onMessage(null);
         f.onMessage("x".repeat(513));
@@ -365,7 +365,7 @@ public final class CrossServerServiceProtocolTest {
         }
 
         void onMessage(String message) throws Exception {
-            invoke(service, "onRedisMessage", new Class[]{String.class, String.class}, CHANNEL, message);
+            invoke(service, "onRedisMessage", new Class<?>[]{String.class, String.class}, CHANNEL, message);
         }
 
         @SuppressWarnings("unchecked")
