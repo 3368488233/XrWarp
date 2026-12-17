@@ -23,7 +23,7 @@
         <paper.version>1.20.6-R0.1-SNAPSHOT</paper.version>
         <jar.name>XrWarp-2.3.1</jar.name>
         <!-- verify 阶段 JaCoCo 强制门槛；各领域核心/数学层行覆盖率不得低于 60%。 -->
-        <jacoco.line.minimum>0.60</jacoco.line.minimum>
+        <jacoco.line.minimum>0.70</jacoco.line.minimum>
     </properties>
 
     <profiles>
@@ -167,8 +167,9 @@
                             <goal>report</goal>
                         </goals>
                     </execution>
-                    <!-- 四个领域的核心/数学层分别设门禁：只统计纯逻辑、可在单测内执行的类；
-                         动画服务与网络 I/O 等依赖 Bukkit/Redis 的编排层另由测试与实机证据覆盖。 -->
+                    <!-- 核心数学层与编排层分别设门禁：只统计可在单测内执行的类；
+                         随机/存储/协议/动画数学默认 ${jacoco.line.minimum}（0.70），
+                         编排层按当前真实覆盖设 0.45~0.90 的底线，防止动画/命令/接入逻辑回退。 -->
                     <execution>
                         <id>check-random-math</id>
                         <phase>verify</phase>
@@ -238,6 +239,86 @@
                             <rules><rule><element>BUNDLE</element><limits>
                                 <limit><counter>LINE</counter><value>COVEREDRATIO</value>
                                     <minimum>${jacoco.line.minimum}</minimum></limit>
+                            </limits></rule></rules>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>check-animation-orchestration</id>
+                        <phase>verify</phase>
+                        <goals><goal>check</goal></goals>
+                        <configuration>
+                            <includes>
+                                <include>com/xrwarp/animation/RtpAnimationService*</include>
+                                <include>com/xrwarp/animation/AnimationCameraController*</include>
+                                <include>com/xrwarp/animation/AnimationRecovery*</include>
+                                <include>com/xrwarp/animation/AnimationStateRecovery*</include>
+                            </includes>
+                            <rules><rule><element>BUNDLE</element><limits>
+                                <limit><counter>LINE</counter><value>COVEREDRATIO</value>
+                                    <minimum>0.45</minimum></limit>
+                            </limits></rule></rules>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>check-module-orchestration</id>
+                        <phase>verify</phase>
+                        <goals><goal>check</goal></goals>
+                        <configuration>
+                            <includes>
+                                <include>com/xrwarp/module/TeleportService*</include>
+                                <include>com/xrwarp/module/FirstJoinService</include>
+                            </includes>
+                            <rules><rule><element>BUNDLE</element><limits>
+                                <limit><counter>LINE</counter><value>COVEREDRATIO</value>
+                                    <minimum>0.50</minimum></limit>
+                            </limits></rule></rules>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>check-command-orchestration</id>
+                        <phase>verify</phase>
+                        <goals><goal>check</goal></goals>
+                        <configuration>
+                            <includes><include>com/xrwarp/command/XrWarpCommand*</include></includes>
+                            <rules><rule><element>BUNDLE</element><limits>
+                                <limit><counter>LINE</counter><value>COVEREDRATIO</value>
+                                    <minimum>0.90</minimum></limit>
+                            </limits></rule></rules>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>check-economy</id>
+                        <phase>verify</phase>
+                        <goals><goal>check</goal></goals>
+                        <configuration>
+                            <includes><include>com/xrwarp/economy/**</include></includes>
+                            <rules><rule><element>BUNDLE</element><limits>
+                                <limit><counter>LINE</counter><value>COVEREDRATIO</value>
+                                    <minimum>0.90</minimum></limit>
+                            </limits></rule></rules>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>check-claim-orchestration</id>
+                        <phase>verify</phase>
+                        <goals><goal>check</goal></goals>
+                        <configuration>
+                            <includes><include>com/xrwarp/claim/ClaimRegistry*</include></includes>
+                            <rules><rule><element>BUNDLE</element><limits>
+                                <limit><counter>LINE</counter><value>COVEREDRATIO</value>
+                                    <minimum>0.90</minimum></limit>
+                            </limits></rule></rules>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>check-claim-providers</id>
+                        <phase>verify</phase>
+                        <goals><goal>check</goal></goals>
+                        <configuration>
+                            <includes><include>com/xrwarp/claim/provider/**</include></includes>
+                            <rules><rule><element>BUNDLE</element><limits>
+                                <limit><counter>LINE</counter><value>COVEREDRATIO</value>
+                                    <minimum>0.50</minimum></limit>
                             </limits></rule></rules>
                         </configuration>
                     </execution>

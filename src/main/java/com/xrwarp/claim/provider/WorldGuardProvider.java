@@ -108,6 +108,19 @@ public final class WorldGuardProvider extends AbstractProvider {
         return Optional.of(new ClaimRef(id(), String.join(",", ids)));
     }
 
+    /** 选取 (Extent/World 上层类型, x, y, z) 构造器；按参数可赋值性判断，兼容 WorldEdit 各版本。 */
+    static Constructor<?> findLocationConstructor(Class<?> worldClass, Class<?> locationClass) {
+        if (worldClass == null || locationClass == null) return null;
+        for (Constructor<?> c : locationClass.getConstructors()) {
+            Class<?>[] p = c.getParameterTypes();
+            if (p.length == 4 && p[0].isAssignableFrom(worldClass)
+                    && p[1] == double.class && p[2] == double.class && p[3] == double.class) {
+                return c;
+            }
+        }
+        return null;
+    }
+
     private Object worldEditLocation(Location location) {
         if (location.getWorld() == null) return null;
         Method adapt = worldEditAdapt;
@@ -124,8 +137,10 @@ public final class WorldGuardProvider extends AbstractProvider {
                 Class<?> locationClass = apiClass("com.sk89q.worldedit.util.Location");
                 if (adapter == null || worldClass == null || locationClass == null) return null;
                 Method resolvedAdapt = adapter.getMethod("adapt", org.bukkit.World.class);
-                Constructor<?> resolvedConstructor = locationClass.getConstructor(
-                        worldClass, double.class, double.class, double.class);
+                // WorldEdit 7 的 Location 构造器第一参是 Extent（World 的上层接口），
+                // 按 World 精确查 getConstructor 会 NoSuchMethodException 导致所有候选被误拒。
+                Constructor<?> resolvedConstructor = findLocationConstructor(worldClass, locationClass);
+                if (resolvedConstructor == null) return null;
                 worldEditAdapt = resolvedAdapt;
                 worldEditLocationCtor = resolvedConstructor;
                 adapt = resolvedAdapt;

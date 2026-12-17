@@ -30,7 +30,7 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
     /** 根命令补全列表，供空数组和一级参数共用。 */
     private static final List<String> ROOT_COMMANDS =
             List.of("reload", "status", "providers", "pool", "network", "clear",
-                    "doctor", "rtpstats", "check");
+                    "doctor", "rtpstats", "check", "migrate");
 
     private final XrWarpPlugin plugin;
 
@@ -51,7 +51,7 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
         }
         if (args.length == 0) {
             sender.sendMessage(Messages.msg("&b/xrwarpadmin reload|status|providers|pool|network|clear <玩家>"
-                    + "|doctor|rtpstats|check <世界> <x> <z> [minY maxY]"));
+                    + "|doctor|rtpstats|check <世界> <x> <z> [minY maxY]|migrate"));
             return true;
         }
         switch (args[0].toLowerCase(Locale.ROOT)) {
@@ -68,9 +68,23 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
             case "doctor" -> doctor(sender);
             case "rtpstats" -> rtpStats(sender);
             case "check" -> check(sender, args);
+            case "migrate" -> migrateLegacyH2(sender);
             default -> sender.sendMessage(Messages.error("未知子命令"));
         }
         return true;
+    }
+
+    /** 再次扫描插件目录内的旧 2.1 H2 文件，导出 TSV 并按 UUID 补写缺失记录。 */
+    private void migrateLegacyH2(CommandSender sender) {
+        var report = plugin.migrateLegacyH2Now();
+        String prefix = report.clean() ? Messages.ok("旧 H2 迁移完成：") : Messages.error("旧 H2 迁移未完全成功：");
+        sender.sendMessage(prefix + report.summary());
+        for (String error : report.errors()) {
+            sender.sendMessage("§7- " + error);
+        }
+        for (var export : report.exports()) {
+            sender.sendMessage("§7导出：" + export.getFileName());
+        }
     }
 
     /** 配置已开但插件没装时单独提示，避免“开了没反应”的疑问。 */
