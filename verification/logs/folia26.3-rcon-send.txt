@@ -1,7 +1,0 @@
->>> xrwarp send Stage4Folia2 server-2
-
->>> xrwarp send Stage4Folia2 forbidden
-§b[XrWarp] §r§c目标服不在 cross-server.allowed-servers 中
-
->>> xrwarp send Stage4Folia2 server-1
-§b[XrWarp] §r§c目标服不能是本服

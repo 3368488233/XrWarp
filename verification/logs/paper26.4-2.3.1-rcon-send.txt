@@ -1,0 +1,8 @@
+>>> xrwarp send R23FinalPaper server-2
+
+>>> xrwarp send R23FinalPaper forbidden
+§b[XrWarp] §r§c目标服不在 cross-server.allowed-servers 中
+
+>>> xrwarp send R23FinalPaper server-1
+§b[XrWarp] §r§c目标服不能是本服
+

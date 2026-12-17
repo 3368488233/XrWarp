@@ -1,7 +1,0 @@
-# Paper 26.4-53 较早同版本测试轮次摘录（2026-12-16 23:22，脱敏）
-# 该轮 jar 与当前 HEAD 的差异仅包含 Folia 区块票据修复，Paper 路径不受影响。
-# 来源：服务端 /tmp/server264_stage4.log（重进位置 5939.5, 68.0, -3248.5 即该轮前一次 /xrwarp rtp 的落点）与客户端聊天栏 /tmp/client_stage4.log。
-[23:20:43 INFO]: Stage4Join2 issued server command: /xrwarp rtp
-[23:21:57 INFO]: Stage4Join2[<loopback>:<port>] logged in with entity id 745 at ([minecraft:overworld]5939.5, 68.0, -3248.5)
-[23:22:39 INFO]: Stage4Join2 issued server command: /xw rtp
-[23:22:55] [Render thread/INFO]: [System] [CHAT] [XrWarp] 已随机传送到 world（-2444, 162）
