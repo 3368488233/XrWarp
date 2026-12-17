@@ -1,6 +1,6 @@
 # 版本变更记录
 
-## 2.3.1 — 2026-12-17 整改
+## 2.3.1 — 2026-12-17 整改（2026-12-18 真机复验补强）
 
 ### 修复
 
@@ -16,6 +16,12 @@
 - 消除主源码 `catch (Throwable ignored)`，NMS 反射集中到 `NmsVersionAdapter` 并支持能力探测失败回退；新增 `CatchLog` 限流上下文日志。
 - 修正 `ChunkLoadLimiter` 在 Folia 异步线程读取 TPS/MSPT 导致的 `Not on any region` 异常。
 
+### 真机复验追加修复（2026-12-18）
+
+- `RedisBus.subscribeLoop` 打开订阅连接后将 socket 读超时设为 0，避免空闲超过 `timeout-ms` 时反复 `Read timed out` 断线重连造成最长约 3 秒的跨服消息丢失窗口；修复前回归测试在真实 Redis 上失败（`空闲超过读超时后订阅连接仍应保持在线`），修复后通过。
+- `TransferRepository.write` 改为可移植的原子条件更新 + 不存在才插入 + 并发冲突回退，审计状态只允许前进（`REQUESTED → SENT → SUCCESS/FAILED/TIMEOUT`），迟到的 `SENT` 不再覆盖 `SUCCESS`，终态保留最终详情，并补全缺失的玩家 UUID；删除未使用的 `Database.SqlDialect.upsertTransfer`。修复前 `TransferRepositoryTest` 断言“迟到的 SENT 不得把 SUCCESS 降级”失败，修复后通过；`CrossServerThreeNodeTest` 改为三节点各自使用独立 `TransferRepository` 写入同一 H2 库以覆盖真实跨线程竞态。
+- 真实代理三节点端到端（Velocity 4.3.1 + Folia 26.3 三后端 + MySQL 8.4.7 + Redis 7.2.5 + 26.3 真实客户端）跑通，最终审计 `SUCCESS` 且保留玩家 UUID；修复前失败与修复后通过日志分别保存为 `regression-real-e2e-before-fix-20261218.log`、`regression-real-e2e-after-fix-20261218.log`。
+
 ### 工程与安全
 
 - Paper API 固定 timestamped 版本与本地别名，提交 `verification/dependency-lock.properties` 与离线仓库 `third_party/maven-repo/`；固定 `project.build.outputTimestamp`，同 JDK 下 JAR 字节级可复现。
@@ -28,8 +34,8 @@
 ### 文档与验证
 
 - 新增 `REMEDIATION_REPORT.md`、重写 `README.md` / `VERIFICATION.md`，补齐测试、覆盖率、兼容矩阵、未验证边界与回滚方案。
-- 新增 Paper 26.4 / Folia 26.3 真实服务端矩阵脚本与测试权限桥、跨服三节点矩阵脚本、许可证/安全/依赖锁脚本。
-- 测试从 93 项增至 115 项（53 个测试类），新增线程/存储亲和、Folia 所有权、多服首登、跨服三节点、Redis 安全、最终授权、内存上界、许可证与依赖锁测试；全部既有 JaCoCo 门槛保持通过。
-- 真实 MariaDB 10.11.20 最终 JAR 复验首登 DONE；MySQL 8.4.7 与 Lands/Towny/WorldGuard 旧日志标为整改前基线证据；真实 BungeeCord/Velocity 代理端到端因现有代理构建与本机客户端协议不匹配列为外部阻塞未验证，不宣称满分。
-- 最终提交 `6e72d6c` 的 GitHub Actions CI run 50090261405（JDK17/21）与 Release run 50090270246 均成功；Release `v2.3.1` 已发布 JAR（5,584,374 字节，SHA-256 `605c…7749`）、source zip 与 SHA256SUMS，下载后 `sha256sum -c` 通过；Release JAR 再跑 Paper 26.4/Folia 26.3 真实矩阵 PASS（Folia 全新世界首次实时 RTP 搜索预算耗尽的首轮失败日志已保留并重跑通过，列入剩余风险）。
+- 新增 Paper 26.4 / Folia 26.3 真实服务端矩阵脚本与测试权限桥、跨服三节点矩阵脚本、真实代理三节点脚本 `run-proxy-e2e.sh`、许可证/安全/依赖锁脚本。
+- 测试从 93 项增至 115 项（53 个测试类），新增线程/存储亲和、Folia 所有权、多服首登、跨服三节点、Redis 安全、最终授权、内存上界、许可证与依赖锁测试；全部既有 JaCoCo 门槛保持通过；`RedisBusRealServerTest` 另在跨服矩阵中运行 2 项（含空闲读超时保活回归）。
+- 最终 JAR（JDK21 SHA-256 `6f0729ea8136efa49065585f23e170432c4a0bf5ac3738a24245cff9823abb5d`，5,585,432 字节；JDK17 SHA-256 `2ec36d9231e96911e0ca214ccd5622f64c30d8e38b1d3874c7988248e1cd116f`，5,589,733 字节）完成真实 Paper 26.4/Folia 26.3 矩阵、MySQL 8.4.7、MariaDB 10.11.20、Lands 9.3.0/Towny 0.103.2.0/WorldGuard 7.0.22 与真实代理三节点端到端复验，全部通过；修复前失败现场与全部日志归档于 `verification/logs/`。
+- 首轮提交 `6e72d6c` 的 GitHub Actions CI run 50090261405（JDK17/21）与 Release run 50090270246 成功；本轮修复提交 `30e3357` 与文档更新后重建 tag/Release 资产，最终发布记录与下载后 `sha256sum -c` 结果见 `REMEDIATION_REPORT.md` 第 8 节及 `verification/logs/github-actions-release-*.txt`。
 - 远程工作流因凭证缺 `workflow` scope 仍为旧版（仅 `mvn -B verify`，未固定 Action SHA、无 `-Psecurity`）；加固版保存在 `verification/workflows/`，列为外部阻塞，不宣称 100 分。

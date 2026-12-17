@@ -1,33 +1,50 @@
 # 实机日志归档说明
 
-采集日期：2026-12-17（UTC+8）。被测版本：XrWarp 2.3.1。本目录顶层文件为**最终整改工作树/最终 JAR** 的结果：JDK 17 可复现构建 SHA-256 `2cf724ee6f4ed98fe8740b87a849b32890ba0c803b6c254a4f81f24a0fba2e59`（5,588,675 字节）；JDK 21 构建/GitHub Release 资产 SHA-256 `605c1cdffdaaa7b5e99be5cafb7fbdc0a31345bd7b6685cb38131801b19e7749`（5,584,374 字节）。`baseline-pre-remediation/` 是整改前旧日志，不得作为最终验收输出；`observed-flake-20261217-2339-folia-*` 是首轮 Folia 实时 RTP 搜索预算耗尽失败现场（重跑通过，如实保留）。
+采集日期：2026-12-17 22:56 至 2026-12-18 01:05（UTC+8）。被测版本：XrWarp 2.3.1，最终代码提交 `30e3357`。本目录顶层文件为**最终整改代码/最终 JAR** 的结果：JDK 17 可复现构建 SHA-256 `2ec36d9231e96911e0ca214ccd5622f64c30d8e38b1d3874c7988248e1cd116f`（5,589,733 字节）；JDK 21 构建/Release 资产 SHA-256 `6f0729ea8136efa49065585f23e170432c4a0bf5ac3738a24245cff9823abb5d`（5,585,432 字节）。`baseline-pre-remediation/` 是整改前旧日志，不得作为最终验收输出；`observed-flake-20261217-2339-folia-*` 是首轮 Folia 实时 RTP 搜索预算耗尽失败现场（重跑通过，如实保留）。
 
-## 构建与静态门禁（最终工作树）
+## 构建与静态门禁（最终代码）
 
-- `verify-2.3.1-jdk17.log`：JDK 17.0.21 `mvn -B clean verify` 完整输出：115 tests，0 failures/errors/skips，10 组 JaCoCo 门槛通过，许可证校验通过，BUILD SUCCESS。
-- `verify-2.3.1-jdk21.log`：JDK 21.0.13.1 `mvn -B clean verify`：115 tests，0 skip，BUILD SUCCESS。
+- `verify-2.3.1-jdk17.log`：JDK 17.0.21 `mvn -B clean verify` 完整输出：115 tests，0 failures/errors/skips，10 组 JaCoCo 门槛通过，许可证校验通过，BUILD SUCCESS；JAR SHA-256 `2ec36d…116f`。
+- `verify-2.3.1-jdk21.log`：JDK 21.0.13.1 `mvn -B clean verify`：115 tests，0 skip，BUILD SUCCESS；JAR SHA-256 `6f0729…bb5d`。
 - `verify-2.3.1-offline-jdk17.log`：JDK 17 `mvn -o -B clean verify`：115 tests，0 skip，BUILD SUCCESS。
 - `verify-2.3.1-security-jdk17.log`：JDK 17 `mvn -B -Psecurity clean verify`：115 tests，SpotBugs `BugInstance size is 0`，OSV 4 个运行时依赖 0 漏洞，许可证通过，BUILD SUCCESS。
-- `reproducibility-2.3.1.log`：两个互相独立的干净本地仓库 `mvn -o -B -Dmaven.test.skip=true clean package`：两次 JAR SHA-256 均为 `2cf7…2e59`，`cmp` IDENTICAL；4 个运行时依赖 artifact 两侧哈希一致。
+- `reproducibility-2.3.1.log`：两个独立 clone 源码目录 `/tmp/xr-repro-src-{c,d}` 各自使用独立本地仓库副本 `mvn -o -B -Dmaven.test.skip=true clean package`：两次 JDK17 JAR SHA-256 均为 `2ec36d…116f`（5,589,733 字节），`cmp` IDENTICAL；4 个运行时依赖 artifact 两侧哈希一致。
 - `dependency-tree-2.3.1.log`：`mvn -B dependency:tree` 输出，无 SNAPSHOT。
-- `targeted-tests-20261217-225342.log`：8 个指定测试类实际运行，共 11 tests / 0 failures / 0 errors / 0 skipped，BUILD SUCCESS。
+- `targeted-tests-20261218-010500.log`：最终代码上 8 个指定测试类实际运行，共 11 tests / 0 failures / 0 errors / 0 skipped，BUILD SUCCESS。
+- `regression-real-e2e-before-fix-20261218.log`：真实端到端暴露的两个缺陷的修复前回归失败证据（`RedisBusRealServerTest.idleSubscriberKeepsReceivingPastConfiguredReadTimeout` 与 `TransferRepositoryTest` 迟到的 `SENT` 降级 `SUCCESS`，2 failures / 3 tests）。
+- `regression-real-e2e-after-fix-20261218.log`：修复后同组回归通过（4 tests / 0 failures，`TransferRepositoryTest` 7 项断言全过）。
 
-## 跨服三节点与 Redis（最终工作树）
+## 跨服三节点与 Redis（最终代码 + 真实 Redis 7.2.5）
 
-- `cross-server-matrix-20261217-225613.log`：`bash verification/run-cross-server-matrix.sh` 完整输出：三节点受控 RESP2 Redis A—B—C 协议证据行（`A_SUCCESS=1 B_CONNECT=1 HLD=1 RES_OK=1 RES_FAIL=0 audit=SUCCESS … early_result=deferred duplicate=settled-once nonholder=rejected timeout=once`）、弱密钥 4 例 fail-closed、强密钥 HMAC-SHA256/无明文/伪造/错误密钥/过期/重放/常量时间证据行，以及真实 Redis 7.2.5 冒烟 `RedisBusRealServerTest` PASS。
+- `cross-server-matrix-20261218-005617.log`：`bash verification/run-cross-server-matrix.sh` 完整输出：三节点受控 RESP2 Redis A—B—C 协议证据行（`A_SUCCESS=1 B_CONNECT=1 HLD=1 RES_OK=1 RES_FAIL=0 audit=SUCCESS … early_result=deferred duplicate=settled-once nonholder=rejected timeout=once`）、弱密钥 4 例 fail-closed、强密钥 HMAC-SHA256/无明文/伪造/错误密钥/过期/重放/常量时间证据行；`CrossServerThreeNodeTest` 1 项、`RedisAuthHardeningTest` 2 项、真实 Redis 上 `RedisBusRealServerTest` 2 项（回环 + 空闲超读超时保活）全部 PASS。
+- `cross-server-matrix-20261217-225613.log`：首轮矩阵历史证据（保留，不含后加的保活回归测试）。
 
 ## Paper 26.4 与 Folia 26.3 真实服务端矩阵（最终 JAR）
 
-- `server-matrix-20261217-230204-*`：JDK17 JAR 的 Paper 26.4 与 Folia 26.3 矩阵汇总/服务端/客户端/管理员日志，全部 PASS。
-- `server-matrix-20261217-234056-*`：Release JAR（SHA-256 `605c…7749`）重跑的 Paper 26.4 与 Folia 26.3 矩阵，全部 PASS；两份 server.log 错误关键词 grep 0 命中。测试配置使用最终 JAR 与测试专用权限桥 `verification/matrix-test-plugin/MatrixGrant.jar`（不进发布 JAR）。
-- `observed-flake-20261217-2339-folia-{server,client}.log`：Release JAR 首轮矩阵在全新 Folia 世界执行 `/xrwarp rtp` 时 24 秒搜索预算耗尽，客户端提示“未找到安全落点”；无 ThreadAccess/ERROR/Exception，随后重跑通过，作为剩余风险 6 的原始证据保留。
-- `github-actions-release-20261217.txt`：GitHub Actions CI run 50090261405、Release run 50090270246、Release id 486605173、三资产 SHA-256 与下载后 `sha256sum -c` 结果记录。
+- `server-matrix-20261218-003615-summary.log` 与对应 `-Paper-26.4--*`、`-Folia-26.3--*`：最终 JDK21 JAR（SHA-256 `6f0729…`）的 Paper 26.4 / Folia 26.3 真实客户端矩阵全部 PASS（首登、RTP、权限拒绝/显式授权 send、admin status/reload、重进、正常关服、DONE=1）；两份 server.log 的 `ERROR|SEVERE|ThreadAccess|Redis 连接断开` grep 计数为 0。测试使用测试权限桥 `verification/matrix-test-plugin/MatrixGrant.jar`（不进发布 JAR）。
+- `server-matrix-20261217-230204-*`、`server-matrix-20261217-234056-*`：首轮整改 JAR（JDK17 与旧 Release）矩阵证据，保留作历史记录。
+- `observed-flake-20261217-2339-folia-{server,client}.log`：旧 Release JAR 首轮矩阵在全新 Folia 世界执行 `/xrwarp rtp` 时 24 秒搜索预算耗尽，客户端提示“未找到安全落点”；无 ThreadAccess/ERROR/Exception，随后重跑通过，作为剩余风险原始证据保留。
 
-## 真实 MariaDB 10.11.20（最终 JAR）
+## 真实存储后端（最终 JAR）
 
-- `mariadb-final-2.3.1-server.log`：Paper 26.4-53 + 最终 JAR 连接 `MariaDB 127.0.0.1:3307/xrwarp_live`；按 UUID 查询/有界缓存日志；Done (9.252s)。
-- `mariadb-final-2.3.1-client.log`：Minecraft 26.4 真实客户端聊天首登提示 `[XrWarp] 你已在新世界安家，这里就是你的出生点。`
-- `mariadb-final-2.3.1-db-query.txt`：MariaDB 实查 `xrwarp_first_join` 存在 `DONE` 记录（`world 569.5,-60,243.5`）与表清单。
+- `mariadb-final-2.3.1-{server,client,run}.log` 与 `mariadb-final-2.3.1-db-query.txt`：Paper 26.4-53 + 最终 JAR 连接 MariaDB 10.11.20 `127.0.0.1:3307/xrwarp_live`；真实客户端收到首登提示，`xrwarp_first_join` 实查 `DONE` 记录（`ddc7a8f1-0666-3e8b-88a3-35a3f411055b world -12.5,-60,-32.5 revision=2`）；server.log 错误关键词 0 命中。
+- `mysql-final-2.3.1-{server,client,run}.log` 与 `mysql-final-2.3.1-db-query.txt`：Paper 26.4-53 + 最终 JAR 连接 MySQL 8.4.7 `127.0.0.1:3308/xrwarp_live`；真实客户端收到首登提示，`xrwarp_first_join` 实查 `DONE` 记录（`61c9f25b-90af-39e5-8f02-f99e515992e6 world 378.5,-60,-424.5 revision=2`），自动建表 DDL 含 utf8mb4 与 `revision DEFAULT 1`；server.log 错误关键词 0 命中。注意复跑脚本不清库，需先清空 `xrwarp_first_join`。
+
+## 真实领地插件（最终 JAR，Paper 26.4-53）
+
+- `lands-final-2.3.1-{server,client-chat,summary}.log`：Lands 9.3.0，`lands 可用=true`；领前 RTP 成功 `(9,6)`，`/lands create TestLand` 后 `候选…领地=20` 拒绝（客户端提示未找到安全落点）。
+- `towny-final-2.3.1-{server,client-chat,summary}.log`：Towny 0.103.2.0，`towny 可用=true`；领前 RTP 成功 `(5,10)`，`/town new TestTown` 后 `候选…领地=17` 拒绝。
+- `worldguard-final-2.3.1-{server,client-chat,summary}.log`：WorldGuard 7.0.22，`worldguard 可用=true`；定义 `block-all` 区域后 `候选…领地=20` 拒绝，`/region remove block-all` 后 RTP 成功 `(15,-5)`。
+- 上述领地 server.log 保留测试环境上游/第三方插件错误（flat 世界 `No key layers in MapLike[{}]`、Paper 26.4 旧插件环境 OP 命令树 `ClientboundCommandsPacket` 的 `UnsupportedOperationException`、旧 eco/libreforge/EcoEnchants/PlaceholderAPI 加载失败），不属于 XrWarp 异常；XrWarp provider 检测、领地拒绝与放行证据均已在对应 summary/client-chat 中记录。
+
+## 真实代理三节点端到端（最终 JAR）
+
+- `proxy-e2e-2.3.1-{a,b,c}-server.log`、`proxy-e2e-2.3.1-velocity.log`、`proxy-e2e-2.3.1-client-chat.log`、`proxy-e2e-2.3.1-db-query.txt`、`proxy-e2e-2.3.1-summary.log`：Velocity 4.3.1（协议上限 26.3）+ 3 个 Folia 26.3 后端 a/b/c + MySQL 8.4.7 `xrwarp_proxy` + Redis 7.2.5 + 真实 Minecraft 26.3 客户端 `PROXYF84B`。玩家登录 b，a 控制台 `xrwarp send PROXYF84B c` 后 b 离开、c 加入，A 收到一次“已把 PROXYF84B 提交传送到 c”，Velocity 记录 b/c 连接切换；MySQL `xrwarp_transfers` 最终 `transfer_state=SUCCESS`、`detail=目标服已接受传送`、`player_uuid=6a8802cd-4587-3b93-920f-cf1cad7bba11`。三后端 server.log 的 `ERROR|SEVERE|ThreadAccess|Redis 连接断开` 均 0 命中。复跑脚本为 `verification/run-proxy-e2e.sh`。
+
+## 首轮整改与发布历史证据（保留）
+
+- `github-actions-release-20261217.txt`：首轮提交 `6e72d6c` 的 CI run 50090261405、Release run 50090270246、旧 Release id 486605173、旧三资产（JAR SHA-256 `605c1cdf…7749`、source zip `f98ef140…8457`）与下载校验记录；本轮修复后重建 Release 的校验记录见后续 `github-actions-release-*.txt`。
+- `mariadb-final-2.3.1-*` 已由本轮最终 JAR 复验结果覆盖；`server-matrix-20261217-*` 等首轮矩阵证据保留作历史记录（最终验收以 `server-matrix-20261218-003615-*` 为准）。
 
 ## 整改前历史基线（`baseline-pre-remediation/`，不作为最终结果）
 

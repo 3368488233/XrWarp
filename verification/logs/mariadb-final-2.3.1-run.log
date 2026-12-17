@@ -1,0 +1,9 @@
+[01:02:15 INFO]: [XrWarp] 存储后端已连接：MariaDB 127.0.0.1:3307/xrwarp_live，表前缀=xrwarp_
+[01:02:15 INFO]: Done (10.625s)! For help, type "help"
+FIRST_JOIN_OK: [01:02:40] [Render thread/INFO]: [System] [CHAT] [XrWarp] 你已在新世界安家，这里就是你的出生点。
+[01:02:15 INFO]: [XrWarp] 存储后端已连接：MariaDB 127.0.0.1:3307/xrwarp_live，表前缀=xrwarp_
+[01:02:15 INFO]: [XrWarp] 首次进服记录按 UUID 查询（不预载全表），后端=MariaDB 127.0.0.1:3307/xrwarp_live，当前记录=0 条，读缓存上限=4096 TTL=300000ms
+[01:02:15 INFO]: [XrWarp] 异步出生事件已注册：首次进服会在落地前改写初始位置。
+[01:02:15 INFO]: [XrWarp] 首次进服自动落点已开启：只对从未进服的玩家生效，直接改写初始出生位置，不会先落地再传送。
+[01:02:43 INFO]: [XrWarp] XrWarp 状态
+[01:02:43 INFO]: 存储：MariaDB 127.0.0.1:3307/xrwarp_live，首次进服记录≈1 条，状态=正常
