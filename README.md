@@ -25,9 +25,9 @@ mvn -o -B clean verify
 mvn -B -Psecurity clean verify
 ```
 
-可复现构建：`pom.xml` 固定 `<project.build.outputTimestamp>2026-12-17T00:00:00Z</project.build.outputTimestamp>`。同一 JDK 与干净本地仓库下构建的 JAR 字节级一致；JDK 17 实测两份 JAR SHA-256 均为 `2cf724ee6f4ed98fe8740b87a849b32890ba0c803b6c254a4f81f24a0fba2e59`（5,588,675 字节）。
+可复现构建：`pom.xml` 固定 `<project.build.outputTimestamp>2026-12-17T00:00:00Z</project.build.outputTimestamp>`。同一 JDK 与干净本地仓库下构建的 JAR 字节级一致；JDK 17 实测两份 JAR SHA-256 均为 `2cf724ee6f4ed98fe8740b87a849b32890ba0c803b6c254a4f81f24a0fba2e59`（5,588,675 字节）；JDK 21 本地构建与 GitHub Release 发布 JAR 均为 `605c1cdffdaaa7b5e99be5cafb7fbdc0a31345bd7b6685cb38131801b19e7749`（5,584,374 字节），两者均为 Java 17 字节码，分别通过 115 项测试与真实 Paper/Folia 矩阵。
 
-依赖锁定：`verification/dependency-lock.properties` 记录编译/测试依赖坐标与 SHA-256；`DependencyLockTest` 在 `verify` 阶段校验 `pom.xml` 和依赖树，任何依赖变更必须显式运行 `bash verification/update-dependency-lock.sh` 并提交锁文件 diff。Paper API 使用本地固定别名 `1.20.4-R0.1-pinned176` / `1.20.6-R0.1-pinned127`，映射到上游 timestamped 快照并记录 JAR/POM 哈希；`pom.xml` 与依赖树中不存在 `SNAPSHOT`。本地预置仓库位于 `third_party/maven-repo`。
+依赖锁定：`verification/dependency-lock.properties` 记录编译/测试依赖坐标与 SHA-256（覆盖 JDK17/JDK21 两套 Paper API 依赖并集，共 68 个 dep 条目）；`DependencyLockTest` 在 `verify` 阶段校验 `pom.xml`、固定 Paper 归档与当前本地依赖哈希，任何依赖变更必须显式运行 `bash verification/update-dependency-lock.sh` 并提交锁文件 diff。Paper API 使用本地固定别名 `1.20.4-R0.1-pinned176` / `1.20.6-R0.1-pinned127`，映射到上游 timestamped 快照并记录 JAR/POM 哈希；`pom.xml` 与依赖树中不存在 `SNAPSHOT`。本地预置仓库位于 `third_party/maven-repo`。
 
 ## 安装
 
@@ -120,7 +120,7 @@ redis:
 - 数据库：最终 JAR 在真实 MariaDB 10.11.20 + Paper 26.4 + 真实客户端上复验首登 DONE；MySQL 8.4.7 与领地插件 Lands 9.3.0 / Towny 0.103.2.0 / WorldGuard 7.0.22 的完整实机日志见 `verification/logs/baseline-pre-remediation/` 与 `VERIFICATION.md`（明确标注为整改前基线兼容性证据，最终提交未重跑的项目已如实列出）。
 - 领地接入：Lands、Towny、WorldGuard、GriefPrevention、Residence、RedProtect 通过反射接入；没有可用 provider 且 `claims.require-provider: true` 时随机传送与首次进服均拒绝随机。实机覆盖历史基线 Lands/Towny/WorldGuard；其余 provider 仅单测/代码路径覆盖，未做真实服端到端验证。
 - 代理：BungeeCord/Velocity 兼容的插件消息路径已通过单测与协议模拟验证；真实 BungeeCord 代理端到端在本次环境因现有 BungeeCord 26.1 构建与本机 Minecraft 26.4 客户端握手未完成而未验证，详见 `VERIFICATION.md` 的未验证边界。
-- 构建环境：已验证 JDK 17.0.21+9（Eclipse Adoptium）、JDK 21.0.13.1+2、Maven 3.9.11、Linux 6.6.95 x86_64。
+- 构建环境：已验证 JDK 17.0.21+9（Eclipse Adoptium）、JDK 21.0.13.1+2、Maven 3.9.11、Linux 6.6.95 x86_64；GitHub Actions CI run 50090261405（JDK17/JDK21）与 Release `v2.3.1`（Release id 486605173）均已成功发布，发布资产下载后 `sha256sum -c` 通过，Release JAR 已复跑真实 Paper/Folia 矩阵。
 
 ## 许可证与第三方声明
 

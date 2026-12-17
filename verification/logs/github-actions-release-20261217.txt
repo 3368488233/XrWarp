@@ -1,0 +1,26 @@
+GitHub Actions / Release 实际结果（2026-12-17 23:35–23:37，UTC+8）
+仓库：https://github.com/3368488233/XrWarp
+tag v2.3.1 指向提交：6e72d6cea7c5664f8c52237de40955dce22cf190（annotated tag 对象 1cc7402）
+
+CI（main @ 6e72d6c）
+- run 50090261405：completed / success；https://github.com/3368488233/XrWarp/actions/runs/50090261405
+- job 154434231685 Verify (JDK 17)：success；Tests run: 115, Failures: 0, Errors: 0, Skipped: 0；LICENSE 校验通过；BUILD SUCCESS
+- job 154434232171 Verify (JDK 21)：success；Tests run: 115, Failures: 0, Errors: 0, Skipped: 0；LICENSE 校验通过；BUILD SUCCESS
+- 说明：远程工作流仍是整改前旧版 .github/workflows/ci.yml（仅 mvn -B verify，未执行 -Psecurity/SpotBugs/OSV，Action 未固定 SHA），原因见 REMEDIATION_REPORT.md 第 7 节第 9/10 项。
+
+Release（tag v2.3.1 @ 6e72d6c）
+- run 50090270246：completed / success；https://github.com/3368488233/XrWarp/actions/runs/50090270246
+- job 154434263834 Build and publish release：success；Tests run: 115, Failures: 0, Errors: 0, Skipped: 0；LICENSE 校验通过；BUILD SUCCESS
+- Release id 486605173：https://github.com/3368488233/XrWarp/releases/tag/v2.3.1，published_at 2026-12-17T15:36:31Z（23:36:31 UTC+8）
+- 资产（GitHub API 报告状态 uploaded）：
+  - SHA256SUMS.txt：173 字节；sha256 b49190b65a60c00d8beac761805d8adba3d38a7f9e292e58c7d0817c945d6565
+  - XrWarp-2.3.1.jar：5,584,374 字节；sha256 605c1cdffdaaa7b5e99be5cafb7fbdc0a31345bd7b6685cb38131801b19e7749
+  - XrWarp-source-2.3.1.zip：6,073,699 字节；sha256 f98ef140a0b2f6ad7e06a02ac7f4ed89906a2350dc22eac3fc186f69bdeb8457
+
+下载后校验（/tmp/xr-release-check）
+$ sha256sum -c SHA256SUMS.txt
+XrWarp-2.3.1.jar: OK
+XrWarp-source-2.3.1.zip: OK
+- JAR 内含根 LICENSE（35,147 字节 GPLv3 全文）、THIRD_PARTY_NOTICES.txt（3,855 字节）、licenses/（8 个文件），plugin.yml version: 2.3.1。
+- source zip 内含 LICENSE、src/main/resources/LICENSE、THIRD_PARTY_NOTICES.txt、pom.xml、REMEDIATION_REPORT.md。
+- 该 Release JAR（sha256 605c…7749）与本地 JDK21 构建的 target/XrWarp-2.3.1.jar 哈希一致，并在真实 Paper 26.4 / Folia 26.3 矩阵再次 PASS（见 server-matrix-20261217-234056-*）。

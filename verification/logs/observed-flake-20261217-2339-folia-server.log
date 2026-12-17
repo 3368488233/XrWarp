@@ -1,0 +1,122 @@
+[23:38:59] [ServerMain/INFO]: [bootstrap] Running Java 25 (OpenJDK 64-Bit Server VM 25.0.5+8-LTS; Eclipse Adoptium Temurin-25.0.5+8) on Linux 6.6.95.bck.4-rc6-amd64 (amd64)
+[23:38:59] [ServerMain/INFO]: [bootstrap] Loading Folia 26.3-8-ver/26.3.x@7337820 (2026-11-15T16:28:55Z) for Minecraft 26.3
+[23:38:59] [ServerMain/INFO]: [PluginInitializerManager] Initializing plugins...
+[23:39:00] [ServerMain/INFO]: [PluginInitializerManager] Initialized 2 plugins
+[23:39:00] [ServerMain/INFO]: [PluginInitializerManager] Bukkit plugins (2):
+ - MatrixGrant (1.0.0), XrWarp (2.3.1)
+[23:39:03] [DataConverter MCTypeRegistry init thread/INFO]: [ca.spottedleaf.dataconverter.minecraft.datatypes.MCTypeRegistry] Initialising converters for DataConverter...
+[23:39:03] [ServerMain/INFO]: [com.destroystokyo.paper.profile.PaperServicesDiscoveryService] Environment: Environment[discoveryUrl=https://discovery.minecraftservices.com/minecraft/client, name=PROD]
+[23:39:04] [DataConverter MCTypeRegistry init thread/INFO]: [ca.spottedleaf.dataconverter.minecraft.datatypes.MCTypeRegistry] Finished initialising converters for DataConverter in 543.3ms
+[23:39:05] [Worker-Main-1/INFO]: Loaded 1866 advancements
+[23:39:05] [Server thread/INFO]: Starting minecraft server version 26.3
+[23:39:05] [Server thread/INFO]: Loading properties
+[23:39:05] [Server thread/INFO]: This server is running Folia version 26.3-8-ver/26.3.x@7337820 (2026-11-15T16:28:55Z) (Implementing API version 26.3.build.8-stable)
+[23:39:05] [Server thread/INFO]: [spark] This server bundles the spark profiler. For more information please visit https://docs.papermc.io/paper/profiling
+[23:39:05] [Server thread/INFO]: Server Ping Player Sample Count: 12
+[23:39:05] [Server thread/INFO]: Using 4 threads for Netty based IO
+[23:39:06] [Server thread/INFO]: [MoonriseCommon] Paper is using 1 worker threads, 1 I/O threads
+[23:39:06] [Paper FMA initialiser/INFO]: [ca.spottedleaf.moonrise.common.util.FMA] FMA supported: true for Linux platform with feature flag: flags		: fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush mmx fxsr sse sse2 ss ht syscall nx pdpe1gb rdtscp lm constant_tsc rep_good nopl xtopology nonstop_tsc cpuid aperfmperf tsc_known_freq pni pclmulqdq ssse3 fma cx16 pdcm pcid sse4_1 sse4_2 x2apic movbe popcnt tsc_deadline_timer aes xsave avx f16c rdrand hypervisor lahf_lm abm 3dnowprefetch cpuid_fault ssbd ibrs ibpb stibp ibrs_enhanced fsgsbase tsc_adjust bmi1 avx2 smep bmi2 erms invpcid avx512f avx512dq rdseed adx smap avx512ifma clflushopt clwb avx512cd sha_ni avx512bw avx512vl xsaveopt xsavec xgetbv1 xsaves avx_vnni avx512_bf16 wbnoinvd arat avx512vbmi umip pku ospke waitpkg avx512_vbmi2 gfni vaes vpclmulqdq avx512_vnni avx512_bitalg avx512_vpopcntdq rdpid bus_lock_detect cldemote movdiri movdir64b fsrm md_clear serialize tsxldtrk amx_bf16 avx512_fp16 amx_tile amx_int8 arch_capabilities
+[23:39:06] [Server thread/INFO]: [io.papermc.paper.threadedregions.TickRegions] Initialised EDF Folia scheduler with initial 1 target thread(s)
+[23:39:06] [Server thread/INFO]: Default game type: SURVIVAL
+[23:39:06] [Server thread/INFO]: Generating keypair
+[23:39:06] [Server thread/INFO]: Starting Minecraft server on *:40187
+[23:39:06] [Server thread/INFO]: Paper: Using libdeflate (Linux x86_64) compression from Velocity.
+[23:39:06] [Server thread/INFO]: Paper: Using OpenSSL 3.x.x (Linux x86_64) cipher from Velocity.
+[23:39:06] [Server thread/INFO]: [XrWarp] Loading server plugin XrWarp v2.3.1
+[23:39:06] [Server thread/INFO]: [MatrixGrant] Loading server plugin MatrixGrant v1.0.0
+[23:39:06] [Server thread/WARN]: **** SERVER IS RUNNING IN OFFLINE/INSECURE MODE!
+[23:39:06] [Server thread/WARN]: The server will make no attempt to authenticate usernames. Beware.
+[23:39:06] [Server thread/WARN]: While this makes the game possible to play without internet access, it also opens up the ability for hackers to connect with any username they choose.
+[23:39:06] [Server thread/WARN]: To change this, set "online-mode" to "true" in the server.properties file.
+[23:39:06] [Server thread/INFO]: Preparing level "world"
+[23:39:06] [Server thread/INFO]: Loading 0 persistent chunks for level 'minecraft:overworld'...
+[23:39:06] [Server thread/INFO]: Preparing spawn area: 100%
+[23:39:06] [Server thread/INFO]: Prepared spawn area in 1 ms
+[23:39:06] [Server thread/INFO]: Loading 0 persistent chunks for level 'minecraft:the_nether'...
+[23:39:06] [Server thread/INFO]: Preparing spawn area: 100%
+[23:39:06] [Server thread/INFO]: Prepared spawn area in 1 ms
+[23:39:06] [Server thread/INFO]: Loading 0 persistent chunks for level 'minecraft:the_end'...
+[23:39:06] [Server thread/INFO]: Prepared spawn area in 0 ms
+[23:39:06] [Server thread/INFO]: Done preparing level "world" (0.369s)
+[23:39:06] [Server thread/INFO]: [XrWarp] Enabling XrWarp v2.3.1
+[23:39:07] [Server thread/INFO]: [com.xrwarp.libs.hikari.HikariDataSource] XrWarp-DB - Starting...
+[23:39:07] [Server thread/INFO]: [com.xrwarp.libs.hikari.pool.HikariPool] XrWarp-DB - Added connection conn0: url=jdbc:h2:file:/tmp/xrwarp-matrix.pYTCyv/Folia-26.3-/plugins/XrWarp/data/xrwarp user=
+[23:39:07] [Server thread/INFO]: [com.xrwarp.libs.hikari.HikariDataSource] XrWarp-DB - Start completed.
+[23:39:07] [Server thread/INFO]: [XrWarp] 存储后端已连接：H2 文件 /tmp/xrwarp-matrix.pYTCyv/Folia-26.3-/plugins/XrWarp/data/xrwarp，表前缀=xrwarp_
+[23:39:07] [Server thread/INFO]: [XrWarp] 预检点池已启用：[world, join]
+[23:39:07] [XrWarp-IO/INFO]: [XrWarp] 首次进服记录按 UUID 查询（不预载全表），后端=H2 文件 /tmp/xrwarp-matrix.pYTCyv/Folia-26.3-/plugins/XrWarp/data/xrwarp，当前记录=0 条，读缓存上限=4096 TTL=300000ms
+[23:39:07] [Server thread/INFO]: [XrWarp] 异步出生事件已注册：首次进服会在落地前改写初始位置。
+[23:39:07] [Server thread/INFO]: [XrWarp] 首次进服自动落点已开启：只对从未进服的玩家生效，直接改写初始出生位置，不会先落地再传送。
+[23:39:07] [Server thread/INFO]: [XrWarp] 跨服传送已启用：server-id=server-1，代理通道=BungeeCord，Redis=未启用/连接失败
+[23:39:07] [Server thread/INFO]: [XrWarp] XrWarp 已启用：进服=true，随机传送=true，跨服=开启，存储=H2 文件 /tmp/xrwarp-matrix.pYTCyv/Folia-26.3-/plugins/XrWarp/data/xrwarp，可用领地 provider=0
+[23:39:07] [Server thread/INFO]: [MatrixGrant] Enabling MatrixGrant v1.0.0
+[23:39:07] [Server thread/INFO]: [MatrixGrant] Folia global scheduler grant bridge enabled
+[23:39:07] [Server thread/INFO]: [spark] The spark plugin has been preferred but was not loaded. The bundled spark profiler will enabled instead.
+[23:39:07] [Server thread/INFO]: [spark] The spark profiler will not be enabled because it is currently disabled in the configuration.
+[23:39:07] [Server thread/INFO]: Starting remote control listener
+[23:39:07] [Server thread/INFO]: Thread RCON Listener started
+[23:39:07] [Server thread/INFO]: RCON running on 0.0.0.0:44631
+[23:39:07] [Server thread/INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:overworld
+[23:39:07] [Server thread/INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_nether
+[23:39:07] [Server thread/INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_end
+[23:39:07] [Server thread/INFO]: Done (8.648s)! For help, type "help"
+[23:39:28] [User Authenticator #0/INFO]: UUID of player M21935F is c4094607-6dfb-33a5-933d-054086624083
+[23:39:31] [Folia Region Scheduler Thread #0/INFO]: System chat: M21935F joined the game
+[23:39:31] [Folia Region Scheduler Thread #0/INFO]: M21935F[/127.0.0.1:41378] logged in with entity id 93 at ([minecraft:overworld]651.5, 65.0, 473.5)
+[23:39:33] [Folia Region Scheduler Thread #0/INFO]: System chat: Made M21935F a server operator
+[23:39:35] [Folia Region Scheduler Thread #0/INFO]: M21935F issued server command: /xrwarp rtp
+[23:40:36] [Region shutdown thread/INFO]: [RegionShutdownThread] Awaiting scheduler termination for 60s...
+[23:40:36] [Region shutdown thread/INFO]: [RegionShutdownThread] Scheduler halted
+[23:40:36] [Region shutdown thread/INFO]: Stopping server
+[23:40:36] [Region shutdown thread/INFO]: [MatrixGrant] Disabling MatrixGrant v1.0.0
+[23:40:36] [Region shutdown thread/INFO]: [XrWarp] Disabling XrWarp v2.3.1
+[23:40:36] [XrWarp-IO/INFO]: [com.xrwarp.libs.hikari.HikariDataSource] XrWarp-DB - Shutdown initiated...
+[23:40:36] [Region shutdown thread/INFO]: [RegionShutdownThread] Halting chunk systems...
+[23:40:36] [Region shutdown thread/INFO]: [ChunkHolderManager] Waiting 60s for chunk system to halt for world 'minecraft:overworld'
+[23:40:36] [Region shutdown thread/INFO]: [ChunkHolderManager] Halted chunk system for world 'minecraft:overworld'
+[23:40:36] [Region shutdown thread/INFO]: [ChunkHolderManager] Waiting 60s for chunk system to halt for world 'minecraft:the_nether'
+[23:40:36] [Region shutdown thread/INFO]: [ChunkHolderManager] Halted chunk system for world 'minecraft:the_nether'
+[23:40:36] [Region shutdown thread/INFO]: [ChunkHolderManager] Waiting 60s for chunk system to halt for world 'minecraft:the_end'
+[23:40:36] [Region shutdown thread/INFO]: [ChunkHolderManager] Halted chunk system for world 'minecraft:the_end'
+[23:40:36] [Region shutdown thread/INFO]: [RegionShutdownThread] Halted chunk systems
+[23:40:36] [Region shutdown thread/INFO]: [RegionShutdownThread] Finishing pending teleports...
+[23:40:36] [Region shutdown thread/INFO]: [RegionShutdownThread] Finished pending teleports
+[23:40:36] [Region shutdown thread/INFO]: [RegionShutdownThread] Saving all worlds
+[23:40:36] [Region shutdown thread/INFO]: [RegionShutdownThread] Saving world data for world 'minecraft:overworld'
+[23:40:36] [Region shutdown thread/INFO]: [RegionShutdownThread] Closing player inventories...
+[23:40:36] [Region shutdown thread/INFO]: [RegionShutdownThread] Closed player inventories
+[23:40:36] [Region shutdown thread/INFO]: [RegionShutdownThread] Saving chunks...
+[23:40:36] [Region shutdown thread/INFO]: [RegionShutdownThread] Saving chunks around region around chunk [40, 29] in world 'world'
+[23:40:36] [XrWarp-IO/INFO]: [com.xrwarp.libs.hikari.HikariDataSource] XrWarp-DB - Shutdown completed.
+[23:40:36] [Region shutdown thread/INFO]: [ChunkHolderManager] Saved 1222 block chunks, 174 entity chunks, 4 poi chunks in world 'minecraft:overworld' in 0.51s
+[23:40:36] [Region shutdown thread/INFO]: [ChunkHolderManager] Waiting 60s for chunk I/O to halt for world 'minecraft:overworld'
+[23:40:36] [Region shutdown thread/INFO]: [ChunkHolderManager] Halted I/O scheduler for world 'minecraft:overworld'
+[23:40:36] [Region shutdown thread/INFO]: [RegionShutdownThread] Saved chunks
+[23:40:36] [Region shutdown thread/INFO]: [RegionShutdownThread] Saving level data...
+[23:40:36] [Region shutdown thread/INFO]: [RegionShutdownThread] Saved level data
+[23:40:36] [Region shutdown thread/INFO]: [RegionShutdownThread] Saved world data for world 'minecraft:overworld'
+[23:40:36] [Region shutdown thread/INFO]: [RegionShutdownThread] Saving world data for world 'minecraft:the_nether'
+[23:40:36] [Region shutdown thread/INFO]: [RegionShutdownThread] Closing player inventories...
+[23:40:36] [Region shutdown thread/INFO]: [RegionShutdownThread] Closed player inventories
+[23:40:36] [Region shutdown thread/INFO]: [RegionShutdownThread] Saving chunks...
+[23:40:36] [Region shutdown thread/INFO]: [RegionShutdownThread] Saved chunks
+[23:40:36] [Region shutdown thread/INFO]: [RegionShutdownThread] Saving level data...
+[23:40:36] [Region shutdown thread/INFO]: [RegionShutdownThread] Saved level data
+[23:40:36] [Region shutdown thread/INFO]: [RegionShutdownThread] Saved world data for world 'minecraft:the_nether'
+[23:40:36] [Region shutdown thread/INFO]: [RegionShutdownThread] Saving world data for world 'minecraft:the_end'
+[23:40:36] [Region shutdown thread/INFO]: [RegionShutdownThread] Closing player inventories...
+[23:40:36] [Region shutdown thread/INFO]: [RegionShutdownThread] Closed player inventories
+[23:40:36] [Region shutdown thread/INFO]: [RegionShutdownThread] Saving chunks...
+[23:40:36] [Region shutdown thread/INFO]: [RegionShutdownThread] Saved chunks
+[23:40:36] [Region shutdown thread/INFO]: [RegionShutdownThread] Saving level data...
+[23:40:36] [Region shutdown thread/INFO]: [RegionShutdownThread] Saved level data
+[23:40:36] [Region shutdown thread/INFO]: [RegionShutdownThread] Saved world data for world 'minecraft:the_end'
+[23:40:36] [Region shutdown thread/INFO]: [RegionShutdownThread] Saved all worlds
+[23:40:36] [Region shutdown thread/INFO]: [RegionShutdownThread] Saving global world data...
+[23:40:36] [Region shutdown thread/INFO]: [RegionShutdownThread] Saved global world data.
+[23:40:36] [Region shutdown thread/INFO]: [RegionShutdownThread] Saving all player data...
+[23:40:36] [Region shutdown thread/INFO]: [RegionShutdownThread] Saved all player data
+[23:40:36] [Region shutdown thread/INFO]: Waiting for all RegionFile I/O tasks to complete...
+[23:40:36] [Region shutdown thread/INFO]: All RegionFile I/O tasks to complete
+[23:40:36] [Region shutdown thread/INFO]: [MoonriseCommon] Awaiting termination of worker pool for up to 60s...
+[23:40:36] [Region shutdown thread/INFO]: [MoonriseCommon] Awaiting termination of I/O pool for up to 60s...
