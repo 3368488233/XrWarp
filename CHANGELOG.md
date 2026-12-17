@@ -37,5 +37,5 @@
 - 新增 Paper 26.4 / Folia 26.3 真实服务端矩阵脚本与测试权限桥、跨服三节点矩阵脚本、真实代理三节点脚本 `run-proxy-e2e.sh`、许可证/安全/依赖锁脚本。
 - 测试从 93 项增至 115 项（53 个测试类），新增线程/存储亲和、Folia 所有权、多服首登、跨服三节点、Redis 安全、最终授权、内存上界、许可证与依赖锁测试；全部既有 JaCoCo 门槛保持通过；`RedisBusRealServerTest` 另在跨服矩阵中运行 2 项（含空闲读超时保活回归）。
 - 最终 JAR（JDK21 SHA-256 `6f0729ea8136efa49065585f23e170432c4a0bf5ac3738a24245cff9823abb5d`，5,585,432 字节；JDK17 SHA-256 `2ec36d9231e96911e0ca214ccd5622f64c30d8e38b1d3874c7988248e1cd116f`，5,589,733 字节）完成真实 Paper 26.4/Folia 26.3 矩阵、MySQL 8.4.7、MariaDB 10.11.20、Lands 9.3.0/Towny 0.103.2.0/WorldGuard 7.0.22 与真实代理三节点端到端复验，全部通过；修复前失败现场与全部日志归档于 `verification/logs/`。
-- 首轮提交 `6e72d6c` 的 GitHub Actions CI run 50090261405（JDK17/21）与 Release run 50090270246 成功；本轮修复提交 `30e3357` 与文档更新后重建 tag/Release 资产，最终发布记录与下载后 `sha256sum -c` 结果见 `REMEDIATION_REPORT.md` 第 8 节及 `verification/logs/github-actions-release-*.txt`。
+- 首轮提交 `6e72d6c` 的 GitHub Actions CI run 50090261405（JDK17/21）与 Release run 50090270246 成功；tag `v2.3.1` 已重新指向本轮最终文档提交并重建 Release（CI JDK17/21 均 115 tests 通过）；发布 JAR SHA-256 `6f0729ea8136efa49065585f23e170432c4a0bf5ac3738a24245cff9823abb5d`（5,585,432 字节），下载校验 `sha256sum -c` 两项 OK；具体 run/Release id、source zip 哈希与校验记录见 `REMEDIATION_REPORT.md` 第 8 节补记。
 - 远程工作流因凭证缺 `workflow` scope 仍为旧版（仅 `mvn -B verify`，未固定 Action SHA、无 `-Psecurity`）；加固版保存在 `verification/workflows/`，列为外部阻塞，不宣称 100 分。

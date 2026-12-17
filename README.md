@@ -121,7 +121,7 @@ redis:
 - 数据库：最终 JAR（SHA-256 `6f0729…`）在真实 MariaDB 10.11.20 与 MySQL 8.4.7 + Paper 26.4 + 真实客户端上均复验首登 `DONE`（日志 `mariadb-final-2.3.1-*`、`mysql-final-2.3.1-*`；MySQL 复跑前需清空 `xrwarp_first_join`）。
 - 领地接入：Lands、Towny、WorldGuard、GriefPrevention、Residence、RedProtect 通过反射接入；没有可用 provider 且 `claims.require-provider: true` 时随机传送与首次进服均拒绝随机。最终 JAR 已在真实 Paper 26.4 上实测 Lands 9.3.0、Towny 0.103.2.0、WorldGuard 7.0.22：provider 可用，领地内 RTP 因 `领地=20/17/20` 被拒绝，移除领地/区域后 RTP 成功（日志 `{lands,towny,worldguard}-final-2.3.1-*`）；其余 provider 仅单测/代码路径覆盖，未做真实服端到端验证。
 - 代理：BungeeCord/Velocity 兼容的插件消息路径已通过单测与真实代理端到端验证：Velocity 4.3.1 + 三个 Folia 26.3 后端 a/b/c + MySQL 8.4.7 + Redis 7.2.5 + Minecraft 26.3 真实客户端，玩家登录 b 后由 a 控制台执行 `xrwarp send <玩家> c`，确认 b 离开、c 加入、A 收到一次成功提交、MySQL 审计最终为 `SUCCESS` 且保留玩家 UUID（日志 `proxy-e2e-2.3.1-*`，脚本 `verification/run-proxy-e2e.sh`）。Velocity 4.3.1 协议最高支持 26.3，26.4 代理链路需更新代理版本。
-- 构建环境：已验证 JDK 17.0.21+9（Eclipse Adoptium）、JDK 21.0.13.1+2、Maven 3.9.11、Linux 6.6.95 x86_64；GitHub Actions 首轮 CI run 50090261405（JDK17/JDK21）通过；本轮修复后 tag `v2.3.1` 已更新并重建 Release，实际资产与 `sha256sum -c` 校验见 `VERIFICATION.md` 与 `REMEDIATION_REPORT.md` 第 8 节。
+- 构建环境：已验证 JDK 17.0.21+9（Eclipse Adoptium）、JDK 21.0.13.1+2、Maven 3.9.11、Linux 6.6.95 x86_64；GitHub Actions 首轮 CI run 50090261405 与本轮 tag 提交 CI（JDK17/JDK21，115 tests）均通过；tag `v2.3.1` 已更新并重建 Release（发布 JAR SHA-256 `6f0729…bb5d`，下载后 `sha256sum -c` 通过；具体 run/Release id 与 source zip 哈希见 `REMEDIATION_REPORT.md` 第 8 节补记）。
 
 ## 许可证与第三方声明
 
