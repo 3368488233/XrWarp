@@ -1,8 +1,8 @@
-# XrWarp 2.2
+# XrWarp 2.3.1
 
 通用首次进服落点、随机传送与跨服传送插件。
 
-- 版本：2.2.0
+- 版本：2.3.1
 - 适配：Paper 1.20.6+、Paper 26.4、Folia 26.3
 - 可选：CMI、Vault、Lands、Towny、WorldGuard、GriefPrevention、Residence、RedProtect、BungeeCord/Velocity、Redis
 - 构建：JDK 21，Java 17 字节码
@@ -13,9 +13,9 @@
 
 | 运行环境 | 定位 | 仓库内证据 |
 | --- | --- | --- |
-| Paper 1.20.6+（含 26.4） | 正式兼容范围；JDK 21 默认用 1.20.6 API 构建，产物为 Java 17 字节码 | Paper 21 截图归档 `verification/paper21/`；Paper 26.4 启动/首登/RTP/重进/跨服 send 脱敏日志见 `verification/logs/`（详见 `VERIFICATION.md`） |
-| Folia 26.3 | 正式兼容范围，保持区域线程语义与 `teleportAsync` | Folia 26.3 启动/首登/点池 RTP/重进/跨服 send/reload 实时搜索回退脱敏日志见 `verification/logs/`（详见 `VERIFICATION.md`） |
-| JDK 17 / JDK 21 构建 | CI 矩阵；JDK 17 自动切换 Java 17 类文件的 1.20.x 编译 API，JDK 21 使用 1.20.6 API | `.github/workflows/ci.yml`：2026-12-16 GitHub Actions 运行 `49841574815` 在 JDK 17/21 矩阵全部通过；`mvn -B verify` 含 23 个测试类 / 42 项 JUnit 5 单测与 4 个 JaCoCo ≥60% 行覆盖门槛 |
+| Paper 1.20.6+（含 26.4） | 正式兼容范围；JDK 21 默认用 1.20.6 API 构建，产物为 Java 17 字节码 | Paper 21 截图归档 `verification/paper21/`；Paper 26.4-53 + XrWarp 2.3.1 启动/首登/管理命令/RTP/重进/跨服 send 脱敏日志见 `verification/logs/paper26.4-2.3.1-*`（详见 `VERIFICATION.md`） |
+| Folia 26.3 | 正式兼容范围，保持区域线程语义与 `teleportAsync` | Folia 26.3-8 + XrWarp 2.3.1 启动/首登/管理命令/RTP/别名/重进/跨服 send 脱敏日志见 `verification/logs/folia26.3-2.3.1-*`（详见 `VERIFICATION.md`） |
+| JDK 17 / JDK 21 构建 | CI 矩阵；JDK 17 自动切换 Java 17 类文件的 1.20.x 编译 API，JDK 21 使用 1.20.6 API | 2.3.1 本地 `mvn -o -B clean verify` 在 JDK 17 与 JDK 21 均通过（27 个测试类 / 60 项 JUnit 5 单测，4 个 JaCoCo ≥60% 行覆盖门槛，日志见 `verification/logs/verify-2.3.1-jdk17.log`、`verify-2.3.1-jdk21.log`）；CI 历史记录见 `VERIFICATION.md` |
 
 完整证据、覆盖率实测和尚未验证项统一记录在 `VERIFICATION.md`；只以该文件引用的仓库内证据为准。
 
@@ -30,6 +30,13 @@
 | `cross-server` | `/xrwarp send <玩家> <目标服>`，通过 BungeeCord/Velocity 插件消息传送 |
 | `redis` | 可选；跨服请求转发、结果回传和节点心跳 |
 | `integrations` | 把 RTP 的升空/下降过场接到 CMI、Multiverse（含 Portals）和其他插件的传送上；逐项开关，默认全关 |
+| 维度感知安全落点 | 按 `world.getEnvironment()` 区分主世界/下界/末地：主世界找地表并跳过草花雪层；下界跳过基岩顶逐格找洞穴地面；末地拒绝虚空并按边界交集收窄高度 |
+| 双黑名单与净空 | `safety.unsafe-ground-blocks`（落脚）与 `safety.unsafe-body-blocks`（身体/头部）分开判定；5×5 邻域净空，栅栏/墙不能当地面，薄雪层不堵脚 |
+| 全局区块加载背压 | 全服共享在途区块加载许可；按 TPS/MSPT 三档自动收缩并发上限，搜索超时/结束立刻归还许可 |
+| 点池按需补货与退避 | `demand-only` 对其他区域只在实际取点需求窗口内补货；`join` 池始终按库存补货（保留故障退避），避免空闲后的新账号首登无点可用；连续失败指数退避，坏点按同区块阈值连续失败才拉黑，成功即清除 |
+| 公开传送事件 | `XrWarpPreTeleportEvent`（可取消，取消不扣费/不冷却/不传送）与 `XrWarpPostTeleportEvent`（只读副本） |
+| 冷却权限修正 | `rtp.cooldown-modifiers` 按权限以 `ADD` / `MULTIPLY` / `SET` 修正冷却，按 priority 稳定排序，结果限制在 0..86400 秒 |
+| 管理诊断 | `/xrwarpadmin doctor` 只读自检、`/xrwarpadmin rtpstats` 搜索统计与耗时分布、`/xrwarpadmin check <世界> <x> <z> [minY maxY]` 异步检查坐标 |
 
 固定入口、国家专门锚点、传送门守卫、GUI 不再提供。`join.world` 和 RTP 目标可以是任意已加载世界，不局限于某个国家世界。
 
@@ -47,7 +54,7 @@ Paper 26.4 使用 `AsyncPlayerSpawnLocationEvent`（反射注册）在配置阶�
 
 ## 安装
 
-1. 把 `XrWarp-2.2.0.jar` 放进 `plugins/`。
+1. 把 `XrWarp-2.3.1.jar` 放进 `plugins/`。
 2. 启动服务端，生成 `plugins/XrWarp/config.yml`。
 3. 按世界高度修改 `join.min-y`、`join.max-y`、`search.min-y`、`search.max-y`。
 4. `/xrwarpadmin reload`，再 `/xrwarpadmin status`。
@@ -57,7 +64,7 @@ Paper 26.4 使用 `AsyncPlayerSpawnLocationEvent`（反射注册）在配置阶�
 
 升级前备份整个 `plugins/XrWarp/` 目录。修改 `storage.*` 后必须重启服务端，`/xrwarpadmin reload` 不会重建连接池。
 
-Paper 26.4 起，传统 `plugin.yml` 命令不再进入客户端命令树；插件在 26.x 会自动用 Brigadier 重新注册 `/xrwarp`（含 `/xw`）和 `/xrwarpadmin`，旧版 Paper/Spigot 仍走 `plugin.yml`。控制台若仍出现其他插件的 `Invalid argument type: string()`，那是 CMI/LuckPerms 等旧命令的序列化报错，不影响 XrWarp。
+Paper 26.4 起，传统 `plugin.yml` 命令不再进入客户端命令树；插件在 26.x 会自动用 Paper 现代命令 API 重新注册 `/xrwarp`（含 `/xw`）和 `/xrwarpadmin`，Paper 的注册流程会自动替换同名旧 `BukkitCommandNode`，旧版 Paper/Spigot 仍走 `plugin.yml`。2.3.1 在仅加载 XrWarp + PacketEvents 的 Paper 26.4 上对玩家执行 `op` 后命令树同步无异常；若与 CMI/LuckPerms/Multiverse 等仍使用裸 `string()` 参数旧命令节点的插件同服时控制台出现 `Invalid argument type: string()`，那是这些第三方插件的旧命令节点序列化报错，不影响 XrWarp（诊断日志见 `verification/logs/paper26.4-2.3.1-thirdparty-diagnostic.log`）。
 
 ## 命令
 
@@ -72,6 +79,9 @@ Paper 26.4 起，传统 `plugin.yml` 命令不再进入客户端命令树；插�
 /xrwarpadmin pool
 /xrwarpadmin network
 /xrwarpadmin clear <玩家>
+/xrwarpadmin doctor
+/xrwarpadmin rtpstats
+/xrwarpadmin check <世界> <x> <z> [minY maxY]
 ```
 
 权限：
@@ -147,6 +157,38 @@ rtp:
     view-pitch: 65.0
     sound: true
     particles: false
+  cooldown-modifiers:
+    vip:
+      permission: xrwarp.cooldown.vip
+      mode: MULTIPLY
+      value: 0.5
+      priority: 10
+  pool:
+    target-size: 4
+    demand-only: true
+    demand-window-seconds: 60
+    failure-backoff-seconds: 30
+    bad-failure-threshold: 2
+
+search:
+  min-y: 30
+  max-y: 200
+  columns-per-chunk: 3
+  max-global-chunk-loads: 24
+  pressure-low-tps: 17.0
+  pressure-high-mspt: 40.0
+
+safety:
+  require-solid-ground: true
+  unsafe-ground-blocks: [WATER, LAVA, FIRE, SOUL_FIRE, MAGMA_BLOCK, CACTUS, COBWEB, POWDER_SNOW, BEDROCK]
+  unsafe-body-blocks: [WATER, LAVA, FIRE, SOUL_FIRE, COBWEB, POWDER_SNOW, SWEET_BERRY_BUSH, CAMPFIRE, SOUL_CAMPFIRE, MAGMA_BLOCK, CACTUS]
+  environment:
+    nether:
+      min-y: 5
+      max-y: 120
+    end:
+      min-y: 30
+      max-y: 200
 
 claims:
   require-provider: false
@@ -237,7 +279,9 @@ Paper 的旁观相机可能让服务端日志出现 `moved too quickly` 警告�
 - 任意 provider 返回 claim，候选点拒绝。
 - provider 异常按 fail-closed 拒绝，不会“查不到就放行”。
 - WorldGuard 支持 `block-all` / `allow-all`，`blocked-regions` 永远优先。
-- 物理检查包含世界边界、Y 范围、脚下方块、脚部两格空间、头部空间、液体/岩浆/火焰/仙人掌/蛛网/细雪等危险方块。
+- 物理检查包含世界边界、Y 范围、脚下方块、落脚/身体双规则、脚部两格空间、头部空间、5×5 邻域净空，以及液体/岩浆/火焰/仙人掌/蛛网/细雪等危险方块。
+- 维度感知：主世界（含自定义主世界）从地表向下跳过草、花、雪层后检查真实地面；下界跳过基岩顶逐格寻找洞穴地面；末地拒绝虚空。`safety.environment.nether/end.min-y/max-y` 与全局及世界高度取交集，避免把下界基岩顶或末地岛屿下方空隙当成落点。
+- `safety.unsafe-ground-blocks` 与 `safety.unsafe-body-blocks` 分开配置；旧键 `safety.forbidden-blocks` 仍兼容并作为落脚黑名单读取，新键优先。栅栏、墙、栅栏门不能作为地面；薄雪层允许站在身体格中。
 
 ## 性能设计
 
@@ -256,25 +300,28 @@ Paper 的旁观相机可能让服务端日志出现 `moved too quickly` 警告�
 - 全部源码通过 `javac -Xlint:all` 零警告编译；动画启动被拒绝时不再重置玩家速度、下落距离与朝向。
 - 首次进服 SQL 存储的同步写/删除与异步 DONE 队列共用同一把互斥锁，并用记录身份校验丢弃过期异步任务，管理员清理或新 PENDING 落盘后旧任务不会把记录复活。
 - 点池取点触发的补货统一合并到全局线程执行，不再在 `AsyncPlayerPreLogin` 等异步线程里读 Bukkit 世界或直接采样；实时搜索的等待/失败提示统一回实体线程发送，兼容 Folia 线程模型。
+- 2.3.1 修复 `demand-only` 下空闲超过需求窗口后 `join` 池停止补货、库存过期导致新账号首登没有随机锚点的问题：`join` 池豁免需求窗口但仍保留故障退避；Paper 26.x 命令桥只注册现代节点，不再手动删除旧命令节点（由 Paper 自动替换同名 `BukkitCommandNode`）。
 - 已删除天空转场、抬头转向、空中平移/掠飞与旧 `travel-*` 死配置；客户端区块缓存预热改为预加载阶段每 tick 最多补发 8 个区块包，起飞前补齐，结算/中断恢复缓存半径；给 17×17 预加载区块挂插件票据防卸载；修复简易世界 `rtp.worlds.<id>.biomes` / `biome-weights` 被忽略以及实时搜索绕过群系过滤的问题，预检点池与实时搜索现在执行同一套群系白名单与权重；CMI 改写首次出生点时的欢迎语准确提示重生点已设置；`clear` 提示只说明从未进服的新玩家首次随机；`SelfTeleportGuard` 有界清理过期标记。
+- 2.3.0 新增全服共享 `ChunkLoadLimiter`（TPS/MSPT 三档压力自适应，500ms 采样缓存），点池补货与实时搜索共用许可；搜索提前结束/超时会幂等释放尚未完成区块加载占用的许可，避免全局并发名额泄漏。
+- 2.3.0 新增 `SearchDiagnostics`（LongAdder 计数 + 最近 512 个耗时样本 P50/P95）与 `PoolHealthTracker`（需求窗口 + 连续失败指数退避），`/xrwarpadmin rtpstats`、`/xrwarpadmin doctor` 只读输出，不参与热路径锁竞争。
+- 2.3.0 点池同区块按 `search.columns-per-chunk` 最多尝试多列（默认 3 列）救援，坏点账本按同区块连续失败 `bad-failure-threshold`（默认 2）才拉黑，成功立即清零并移除；避免一次偶然失败把整块好地形永久拉黑。
+- 2.3.0 `maven-jar-plugin` 开启 `forceCreation`，重复 `mvn package/verify` 不会在已 shade 的 target jar 上二次打包造成依赖重复与体积膨胀；`/xrwarpadmin doctor` 版本输出改用 `getPluginMeta()` 消除弃用 API 警告。
 
 ## 测试与验证
 
-当前 23 个测试类、42 个 JUnit 5 测试全部通过（原 `tools/` 下 15 组 `main` 断言迁移并保留语义，另新增跨服协议拒绝路径、并发、H2 内存库与旧 TSV 迁移、SafetyGate 边界、配置快照与 Folia 区块票据租约等 27 项测试）。`mvn -B verify` 在 JDK 17、JDK 21 均通过，并在 `verify` 阶段强制执行 4 个 JaCoCo ≥60% 行覆盖门槛：
+当前 27 个测试类、60 个 JUnit 5 测试全部通过（原 `tools/` 下 15 组 `main` 断言迁移并保留语义，另含跨服协议拒绝路径、并发、H2 内存库与旧 TSV 迁移、SafetyGate 边界、配置快照、Folia 区块票据租约，以及 2.3.0/2.3.1 新增的维度安全、双规则、同区块多列/坏点阈值、诊断统计、压力背压、点池需求退避与 join 池常驻测试、冷却修正与传送事件测试）。`mvn -B verify` 已在 JDK 17、JDK 21 本地通过（日志 `verification/logs/verify-2.3.1-jdk17.log`、`verify-2.3.1-jdk21.log`），并在 `verify` 阶段强制执行 4 个 JaCoCo ≥60% 行覆盖门槛：
 
-- `check-random-math`：82.1%
+- `check-random-math`：87.9%
 - `check-store`：76.3%
-- `check-network-protocol`：85.4%
-- `check-animation-math`：91.8%
+- `check-network-protocol`：85.1%
+- `check-animation-math`：91.5%
 
-实机验证（脱敏日志见 `verification/logs/`，完整说明见 `VERIFICATION.md`）：
+实机验证（脱敏日志见 `verification/logs/`，完整说明见 `VERIFICATION.md`；以下均为 XrWarp 2.3.1 运行结果）：
 
-- **Paper 26.4-53**（XrWarp 2.2.0 + CMI 9.8.12.2 + PacketEvents 2.15.1 + H2）：启动 `Done (31.771s)`；新账号 `Stage4PaperFinal` 首登落在 `3874.5, 63.0, -3135.5` 并收到首次进服提示；`/xrwarp rtp` 到达 `1004.5, 67.0, 6216.5`（聊天坐标 `1005, 6217`）；退服重进保持同位；`send server-2` 提交成功，`forbidden` 与 `server-1` 返回预期拒绝提示。
-- **Folia 26.3-8**（XrWarp 2.2.0 + H2，superflat 测试世界临时 `min-y=-64`）：启动 `Done (12.828s)`；`Stage4Folia2` 首登落在 `-206.5, -60.0, -6397.5`；点池 `/xrwarp rtp` 后重进位置为 `-3664.5, -60.0, -1472.5`；`send server-2` 成功、两条非法目标拒绝；关闭点池并 reload 后实时搜索回退 1 秒内成功（聊天坐标 `-2362, 692`）。
-- 本轮还修复了 Folia 候选区块在异步加载完成到区域线程检查之间被卸载的竞态（`ChunkTicketLease` 在检查/传送完成前持有插件区块票据），以及 Paper 26.x 异步命令构建器代理拆箱空指针。
-- 已知限制：Folia 旧 2.1.0 H2 数据目录使用旧 shade 重定位类名，当前 2.2.0 按“H2 不重定位”硬约束无法直接打开该旧库（需先导出或使用兼容旧重定位版本）；BungeeCord/Velocity 真实代理闭环、真实 MySQL/MariaDB 与领地插件尚无仓库内实机日志。
-- 历史 R40 的手工测试清单（444 项断言）已迁移为 JUnit 5，旧记录保留在 git 历史 `eadb55f`。
-- GitHub Actions 的 JDK 17/21 矩阵已在真实 CI 运行通过（运行 `49841574815`）；JDK 17 首次运行时暴露并修复了测试顺序下 `ChunkTicketLeaseTest` 直接代理 `World` 触发 1.20.4 API `Registry` 初始化失败的问题（提交 `dc69ead`，代理前先调用 `BukkitBootstrap.install()`）。
+- **Paper 26.4-53**（XrWarp 2.3.1 + PacketEvents 2.15.1 + H2，干净测试服）：启动 `Done (37.686s)`；服务器空闲超过点有效期后，新账号 `R23FinalPaper` 首登直接落在 `3928.5, 66.0, 4109.5` 并收到首次进服提示；`op` 后无命令树异常；`doctor`、`rtpstats`、`check` 正常返回，`world`/`world_nether`/`world_the_end` 维度界限分别为 `30..200`、`5..120`、`30..200`；`/xrwarp rtp` 落到 `world（-1741, 3293）`（服务端实体坐标 `-1741.5, 65.0, 3292.5`）；冷却提示“还需 6 秒”；别名 `/xw rtp` 落到 `world（867, -1679）`；退服重进登录坐标 `866.5, 67.0, -1679.5` 与落点一致且无重复首登提示；`/xrwarp rtp nether_test` 落到 `world_nether（-86, 73）`，`/xrwarp rtp end_test` 落到 `world_the_end（69, -8）`；`send server-2` 提交成功、`forbidden` 与 `server-1` 返回预期拒绝提示。
+- **Folia 26.3-8**（XrWarp 2.3.1 + H2，superflat 测试世界临时 `min-y=-64`）：启动 `Done (15.846s)`；新账号 `R23FinalFolia` 首登落在 `4513.5, -60.0, -745.5`；`doctor`、`rtpstats`、`check` 正常；`/xrwarp rtp` 与 `/xw rtp` 分别落到 `world（-3530, -4477）`、`world（-6055, -3194）`，退服重进登录坐标 `-6055.5, -60.0, -3194.5` 与最后落点一致且无重复首登提示；`send server-2` 提交成功，两条非法目标拒绝；全程 XrWarp 无异常堆栈。
+- 已知限制：Paper 26.4 与 CMI/LuckPerms/Multiverse/Vault 同服时，旧第三方命令节点在命令树同步时会触发 `Invalid argument type: string()`（诊断日志 `paper26.4-2.3.1-thirdparty-diagnostic.log`），不影响仅加载 XrWarp 的干净环境，也不是 XrWarp 的命令节点；Folia 旧 2.1.0 H2 数据目录使用旧 shade 重定位类名，当前按“H2 不重定位”硬约束无法直接打开该旧库；BungeeCord/Velocity 真实代理闭环、真实 MySQL/MariaDB 与领地插件尚无仓库内实机日志。
+- GitHub Actions 的 JDK 17/21 矩阵在历史 2.2.0 运行 `49841574815` 通过；2.3.1 的最新 CI 运行结果见 `VERIFICATION.md`。
 
 ## 构建
 
@@ -282,4 +329,4 @@ Paper 的旁观相机可能让服务端日志出现 `moved too quickly` 警告�
 mvn clean package -DskipTests
 ```
 
-产物：`target/XrWarp-2.2.0.jar`。
+产物：`target/XrWarp-2.3.1.jar`。
