@@ -22,22 +22,52 @@ jobs:
           java-version: 21
           cache: maven
 
+      - name: Resolve project version
+        id: version
+        run: |
+          VERSION=$(python3 -c "import xml.etree.ElementTree as ET; ns={'m':'http://maven.apache.org/POM/4.0.0'}; print(ET.parse('pom.xml').getroot().find('m:version', ns).text)")
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "Resolved pom version: ${VERSION}"
+
+      - name: Check tag matches pom version
+        env:
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if [ "${TAG}" != "v${VERSION}" ]; then
+            echo "Tag ${TAG} does not match pom version v${VERSION}" >&2
+            exit 1
+          fi
+
       - name: Maven verify
         run: mvn -B verify
 
-      - name: Write SHA-256 checksum
+      - name: Package source archive and checksums
+        id: package
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          cd target
-          sha256sum XrWarp-2.2.0.jar > XrWarp-2.2.0.jar.sha256
-          cat XrWarp-2.2.0.jar.sha256
+          set -euo pipefail
+          JAR="target/XrWarp-${VERSION}.jar"
+          test -f "$JAR"
+          SOURCE_ZIP="XrWarp-source-${VERSION}.zip"
+          git archive --format=zip --prefix="XrWarp-${VERSION}/" -o "$SOURCE_ZIP" HEAD
+          cp "$JAR" "XrWarp-${VERSION}.jar"
+          sha256sum "XrWarp-${VERSION}.jar" "$SOURCE_ZIP" > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          echo "jar=XrWarp-${VERSION}.jar" >> "$GITHUB_OUTPUT"
+          echo "source_zip=${SOURCE_ZIP}" >> "$GITHUB_OUTPUT"
 
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
+          JAR: ${{ steps.package.outputs.jar }}
+          SOURCE_ZIP: ${{ steps.package.outputs.source_zip }}
         run: |
           gh release create "${GITHUB_REF_NAME}" \
-            target/XrWarp-2.2.0.jar \
-            target/XrWarp-2.2.0.jar.sha256 \
+            "${JAR}" \
+            "${SOURCE_ZIP}" \
+            SHA256SUMS.txt \
             --title "XrWarp ${GITHUB_REF_NAME}" \
             --generate-notes \
             --verify-tag
