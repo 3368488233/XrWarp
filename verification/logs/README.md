@@ -43,7 +43,8 @@
 
 ## 首轮整改与发布历史证据（保留）
 
-- `github-actions-release-20261217.txt`：首轮提交 `6e72d6c` 的 CI run 50090261405、Release run 50090270246、旧 Release id 486605173、旧三资产（JAR SHA-256 `605c1cdf…7749`、source zip `f98ef140…8457`）与下载校验记录；本轮修复后重建 Release 的校验记录见后续 `github-actions-release-*.txt`。
+
+- `github-actions-release-20261217.txt`：首轮提交 `6e72d6c` 的 CI run 50090261405、Release run 50090270246、旧 Release id 486605173、旧三资产（JAR SHA-256 `605c1cdf…7749`、source zip `f98ef140…8457`）与下载校验记录（历史保留）；本轮重建 Release 的实际 run/Release id、资产哈希与下载校验记录补记于 main 后续提交（`github-actions-release-*.txt`）。
 - `mariadb-final-2.3.1-*` 已由本轮最终 JAR 复验结果覆盖；`server-matrix-20261217-*` 等首轮矩阵证据保留作历史记录（最终验收以 `server-matrix-20261218-003615-*` 为准）。
 
 ## 整改前历史基线（`baseline-pre-remediation/`，不作为最终结果）

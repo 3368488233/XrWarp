@@ -2,7 +2,7 @@
 
 整改对象：`https://github.com/3368488233/XrWarp/`（基线版本 2.3.1，整改前 `main` 提交 `bbcc3b2`，原始发布 `9c3bdee`）。本报告记录全部整改、验证证据、兼容矩阵、剩余风险、回滚方案与 19 项验收清单。所有详细日志位于 `verification/logs/`，验证环境与输出见 [VERIFICATION.md](VERIFICATION.md)。
 
-整改提交：首轮 `6e72d6cea7c5664f8c52237de40955dce22cf190`；真机复验追加修复 `30e3357`（Redis 订阅空闲读超时、跨服审计终态回写、MySQL/领地/真实代理证据）；tag `v2.3.1` 指向本次最终文档提交并重建 Release。
+整改提交：首轮 `6e72d6cea7c5664f8c52237de40955dce22cf190`；真机复验追加修复 `30e3357`（Redis 订阅空闲读超时、跨服审计终态回写、MySQL/领地/真实代理证据）；tag `v2.3.1` 指向本轮最终文档提交；本轮 Release 重建与下载校验记录补记于 main 后续提交第 8 节。
 
 ## 1. 变更摘要
 
@@ -144,34 +144,34 @@
 - `A third_party/maven-repo/io/papermc/paper/paper-api/1.20.6-R0.1-pinned127/paper-api-1.20.6-R0.1-pinned127.pom.sha256`
 - `A verification/dependency-lock.properties`
 - `M verification/logs/README.md`
-- `R100 verification/logs/folia26.3-2.3.1-client-chat.log	verification/logs/baseline-pre-remediation/folia26.3-2.3.1-client-chat.log`
-- `R100 verification/logs/folia26.3-2.3.1-rcon-send.txt	verification/logs/baseline-pre-remediation/folia26.3-2.3.1-rcon-send.txt`
-- `R100 verification/logs/folia26.3-2.3.1-server.log	verification/logs/baseline-pre-remediation/folia26.3-2.3.1-server.log`
-- `R100 verification/logs/lands-2.3.1-client-chat.log	verification/logs/baseline-pre-remediation/lands-2.3.1-client-chat.log`
-- `R100 verification/logs/lands-2.3.1-rcon.txt	verification/logs/baseline-pre-remediation/lands-2.3.1-rcon.txt`
-- `R100 verification/logs/lands-2.3.1-server.log	verification/logs/baseline-pre-remediation/lands-2.3.1-server.log`
-- `R100 verification/logs/load-paper26.4-2.3.1-console.log	verification/logs/baseline-pre-remediation/load-paper26.4-2.3.1-console.log`
-- `R100 verification/logs/load-paper26.4-2.3.1-rcon-raw.log	verification/logs/baseline-pre-remediation/load-paper26.4-2.3.1-rcon-raw.log`
-- `R100 verification/logs/load-paper26.4-2.3.1-samples.csv	verification/logs/baseline-pre-remediation/load-paper26.4-2.3.1-samples.csv`
-- `R100 verification/logs/load-paper26.4-2.3.1-script.py	verification/logs/baseline-pre-remediation/load-paper26.4-2.3.1-script.py`
-- `R100 verification/logs/load-paper26.4-2.3.1-summary.txt	verification/logs/baseline-pre-remediation/load-paper26.4-2.3.1-summary.txt`
-- `R100 verification/logs/maria-2.3.1-client-chat.log	verification/logs/baseline-pre-remediation/maria-2.3.1-client-chat.log`
-- `R100 verification/logs/maria-2.3.1-rcon.txt	verification/logs/baseline-pre-remediation/maria-2.3.1-rcon.txt`
-- `R100 verification/logs/maria-2.3.1-server.log	verification/logs/baseline-pre-remediation/maria-2.3.1-server.log`
-- `R100 verification/logs/mysql-2.3.1-client-chat.log	verification/logs/baseline-pre-remediation/mysql-2.3.1-client-chat.log`
-- `R100 verification/logs/mysql-2.3.1-rcon.txt	verification/logs/baseline-pre-remediation/mysql-2.3.1-rcon.txt`
-- `R100 verification/logs/mysql-2.3.1-server.log	verification/logs/baseline-pre-remediation/mysql-2.3.1-server.log`
-- `R100 verification/logs/mysql-mariadb-2.3.1-db-query.txt	verification/logs/baseline-pre-remediation/mysql-mariadb-2.3.1-db-query.txt`
-- `R100 verification/logs/paper26.4-2.3.1-client-chat.log	verification/logs/baseline-pre-remediation/paper26.4-2.3.1-client-chat.log`
-- `R100 verification/logs/paper26.4-2.3.1-rcon-send.txt	verification/logs/baseline-pre-remediation/paper26.4-2.3.1-rcon-send.txt`
-- `R100 verification/logs/paper26.4-2.3.1-server.log	verification/logs/baseline-pre-remediation/paper26.4-2.3.1-server.log`
-- `R100 verification/logs/paper26.4-2.3.1-thirdparty-diagnostic.log	verification/logs/baseline-pre-remediation/paper26.4-2.3.1-thirdparty-diagnostic.log`
-- `R100 verification/logs/towny-2.3.1-client-chat.log	verification/logs/baseline-pre-remediation/towny-2.3.1-client-chat.log`
-- `R100 verification/logs/towny-2.3.1-rcon.txt	verification/logs/baseline-pre-remediation/towny-2.3.1-rcon.txt`
-- `R100 verification/logs/towny-2.3.1-server.log	verification/logs/baseline-pre-remediation/towny-2.3.1-server.log`
-- `R100 verification/logs/worldguard-2.3.1-client-chat.log	verification/logs/baseline-pre-remediation/worldguard-2.3.1-client-chat.log`
-- `R100 verification/logs/worldguard-2.3.1-rcon.txt	verification/logs/baseline-pre-remediation/worldguard-2.3.1-rcon.txt`
-- `R100 verification/logs/worldguard-2.3.1-server.log	verification/logs/baseline-pre-remediation/worldguard-2.3.1-server.log`
+- `R100 verification/logs/folia26.3-2.3.1-client-chat.log verification/logs/baseline-pre-remediation/folia26.3-2.3.1-client-chat.log`
+- `R100 verification/logs/folia26.3-2.3.1-rcon-send.txt verification/logs/baseline-pre-remediation/folia26.3-2.3.1-rcon-send.txt`
+- `R100 verification/logs/folia26.3-2.3.1-server.log verification/logs/baseline-pre-remediation/folia26.3-2.3.1-server.log`
+- `R100 verification/logs/lands-2.3.1-client-chat.log verification/logs/baseline-pre-remediation/lands-2.3.1-client-chat.log`
+- `R100 verification/logs/lands-2.3.1-rcon.txt verification/logs/baseline-pre-remediation/lands-2.3.1-rcon.txt`
+- `R100 verification/logs/lands-2.3.1-server.log verification/logs/baseline-pre-remediation/lands-2.3.1-server.log`
+- `R100 verification/logs/load-paper26.4-2.3.1-console.log verification/logs/baseline-pre-remediation/load-paper26.4-2.3.1-console.log`
+- `R100 verification/logs/load-paper26.4-2.3.1-rcon-raw.log verification/logs/baseline-pre-remediation/load-paper26.4-2.3.1-rcon-raw.log`
+- `R100 verification/logs/load-paper26.4-2.3.1-samples.csv verification/logs/baseline-pre-remediation/load-paper26.4-2.3.1-samples.csv`
+- `R100 verification/logs/load-paper26.4-2.3.1-script.py verification/logs/baseline-pre-remediation/load-paper26.4-2.3.1-script.py`
+- `R100 verification/logs/load-paper26.4-2.3.1-summary.txt verification/logs/baseline-pre-remediation/load-paper26.4-2.3.1-summary.txt`
+- `R100 verification/logs/maria-2.3.1-client-chat.log verification/logs/baseline-pre-remediation/maria-2.3.1-client-chat.log`
+- `R100 verification/logs/maria-2.3.1-rcon.txt verification/logs/baseline-pre-remediation/maria-2.3.1-rcon.txt`
+- `R100 verification/logs/maria-2.3.1-server.log verification/logs/baseline-pre-remediation/maria-2.3.1-server.log`
+- `R100 verification/logs/mysql-2.3.1-client-chat.log verification/logs/baseline-pre-remediation/mysql-2.3.1-client-chat.log`
+- `R100 verification/logs/mysql-2.3.1-rcon.txt verification/logs/baseline-pre-remediation/mysql-2.3.1-rcon.txt`
+- `R100 verification/logs/mysql-2.3.1-server.log verification/logs/baseline-pre-remediation/mysql-2.3.1-server.log`
+- `R100 verification/logs/mysql-mariadb-2.3.1-db-query.txt verification/logs/baseline-pre-remediation/mysql-mariadb-2.3.1-db-query.txt`
+- `R100 verification/logs/paper26.4-2.3.1-client-chat.log verification/logs/baseline-pre-remediation/paper26.4-2.3.1-client-chat.log`
+- `R100 verification/logs/paper26.4-2.3.1-rcon-send.txt verification/logs/baseline-pre-remediation/paper26.4-2.3.1-rcon-send.txt`
+- `R100 verification/logs/paper26.4-2.3.1-server.log verification/logs/baseline-pre-remediation/paper26.4-2.3.1-server.log`
+- `R100 verification/logs/paper26.4-2.3.1-thirdparty-diagnostic.log verification/logs/baseline-pre-remediation/paper26.4-2.3.1-thirdparty-diagnostic.log`
+- `R100 verification/logs/towny-2.3.1-client-chat.log verification/logs/baseline-pre-remediation/towny-2.3.1-client-chat.log`
+- `R100 verification/logs/towny-2.3.1-rcon.txt verification/logs/baseline-pre-remediation/towny-2.3.1-rcon.txt`
+- `R100 verification/logs/towny-2.3.1-server.log verification/logs/baseline-pre-remediation/towny-2.3.1-server.log`
+- `R100 verification/logs/worldguard-2.3.1-client-chat.log verification/logs/baseline-pre-remediation/worldguard-2.3.1-client-chat.log`
+- `R100 verification/logs/worldguard-2.3.1-rcon.txt verification/logs/baseline-pre-remediation/worldguard-2.3.1-rcon.txt`
+- `R100 verification/logs/worldguard-2.3.1-server.log verification/logs/baseline-pre-remediation/worldguard-2.3.1-server.log`
 - `A verification/logs/cross-server-matrix-20261217-225613.log`
 - `A verification/logs/cross-server-matrix-20261218-005617.log`
 - `A verification/logs/dependency-tree-2.3.1.log`
@@ -255,7 +255,7 @@
 
 ## 3. 实际命令与环境输出摘要
 
-执行环境：Linux 6.6.95 x86_64；JDK 17.0.21+9 Temurin；JDK 21.0.13.1+2；Maven 3.9.11；本地验证时间 2026-12-17 22:56 至 2026-12-18 01:05 +08:00；最终代码提交 `30e3357`（tag `v2.3.1` 将指向后续文档提交）。最终 JAR：JDK17 构建 5,589,733 字节、SHA-256 `2ec36d9231e96911e0ca214ccd5622f64c30d8e38b1d3874c7988248e1cd116f`；JDK21 构建 5,585,432 字节、SHA-256 `6f0729ea8136efa49065585f23e170432c4a0bf5ac3738a24245cff9823abb5d`。
+执行环境：Linux 6.6.95 x86_64；JDK 17.0.21+9 Temurin；JDK 21.0.13.1+2；Maven 3.9.11；本地验证时间 2026-12-17 22:56 至 2026-12-18 01:05 +08:00；最终代码提交 `30e3357`（tag `v2.3.1` 指向最终文档提交）。最终 JAR：JDK17 构建 5,589,733 字节、SHA-256 `2ec36d9231e96911e0ca214ccd5622f64c30d8e38b1d3874c7988248e1cd116f`；JDK21 构建 5,585,432 字节、SHA-256 `6f0729ea8136efa49065585f23e170432c4a0bf5ac3738a24245cff9823abb5d`。
 
 ```text
 $ mvn -B clean verify                    # JDK17
@@ -329,8 +329,8 @@ Paper-26.4 / Folia-26.3 全部 PASS；两份 server.log 错误关键词 0 命中
 | 真实代理三节点端到端（Velocity 4.3.1） | 已通过（Folia 26.3 三后端 + MySQL + Redis；协议上限 26.3） | `proxy-e2e-2.3.1-*`：b→c 转移、审计 SUCCESS 且 UUID 保留，错误 0；26.4 代理链路需更新代理版本（见风险 6） |
 | GriefPrevention / Residence / RedProtect | 未做真实服端到端 | 仅代码与单测路径覆盖（验收要求的 Lands/Towny/WorldGuard 已全部实测） |
 | 可复现构建 | 已通过（JDK17 两独立仓库字节一致；JDK21 本地 clean verify） | `reproducibility-2.3.1.log`：JDK17 均 `2ec36d…116f`、`cmp` IDENTICAL |
-| GitHub Actions CI | 首轮通过（远程旧版工作流，仅 `mvn -B verify`） | run 50090261405 JDK17/21 success；`-Psecurity` 远程仍受 workflow scope 阻塞（第 9/10 项），本地安全门禁通过 |
-| GitHub Release | 本轮重建后更新 | 旧 Release id 486605173 为历史资产；新 tag/Release 资产与下载校验见第 8 节 |
+| GitHub Actions CI | 通过（远程旧版工作流，仅 `mvn -B verify`） | 首轮 run 50090261405 与本轮 tag 提交 CI 均 JDK17/21 success、115 tests、JaCoCo、许可证、BUILD SUCCESS；`-Psecurity` 远程仍受 workflow scope 阻塞（第 9/10 项），本地安全门禁通过；实际 run id 见第 8 节补记 |
+| GitHub Release | 已重建并通过下载校验 | Release 重建成功，JAR 5,585,432 字节 SHA-256 `6f0729…bb5d`；source zip 与 `SHA256SUMS.txt` 已发布，下载后 `sha256sum -c` 两项 OK；具体 Release/run id 与 source zip 哈希见第 8 节补记 |
 
 ## 5. 剩余风险与外部条件
 
@@ -393,18 +393,18 @@ XRS_MATRIX='Paper-26.4|<paper-dir>|26.4;Folia-26.3|<folia-dir>|26.3' bash verifi
 | 6 | 两个干净本地仓库构建一致依赖 artifact 哈希与可复现 JAR；更新依赖需显式锁文件 diff | 通过 | `reproducibility-2.3.1.log`：两独立 clone/仓库 JAR SHA 均 `2ec36d…116f`，`cmp` IDENTICAL；4 个运行时依赖 SHA-256 一致；`DependencyLockTest` 强制锁文件更新 |
 | 7 | `mvn -o -B clean verify` 在预置离线仓库 BUILD SUCCESS | 通过 | `verify-2.3.1-offline-jdk17.log`：115 tests / 0 skip；BUILD SUCCESS |
 | 8 | 安全 Profile `mvn -B -Psecurity verify` 失败关闭：SpotBugs + 依赖漏洞扫描 + 许可证 | 通过 | `verify-2.3.1-security-jdk17.log`：115 tests；`BugInstance size is 0`；OSV 4 依赖 0 漏洞；许可证通过；BUILD SUCCESS |
-| 9 | CI 实际执行静态分析、依赖漏洞扫描并成功 | 部分通过（远程旧 CI 成功但无安全 profile；本地安全门禁通过；外部阻塞） | 远程 CI run 50090261405（提交 `6e72d6c`）success，JDK17/21 均 115 tests、JaCoCo、许可证、BUILD SUCCESS；但老工作流只跑 `mvn -B verify`，不执行 SpotBugs/OSV。凭证缺 `workflow` scope 无法推送加固版；本地 `verify-2.3.1-security-jdk17.log` 通过 |
+| 9 | CI 实际执行静态分析、依赖漏洞扫描并成功 | 部分通过（远程旧 CI 成功但无安全 profile；本地安全门禁通过；外部阻塞） | 远程首轮 run 50090261405 与本轮 tag 提交 CI 均 success，JDK17/21 均 115 tests、JaCoCo、许可证、BUILD SUCCESS（本轮 run id 见第 8 节补记）；但老工作流只跑 `mvn -B verify`，不执行 SpotBugs/OSV。凭证缺 `workflow` scope 无法推送加固版；本地 `verify-2.3.1-security-jdk17.log` 通过 |
 | 10 | CI/Release 所有第三方 Action 固定 40 位 SHA；CI 只读、Release 写权限仅发布 job 且依赖测试/安全 gate | 外部阻塞（加固文件已备好，远程未替换） | `verification/workflows/ci.yml` 与 `release.yml`：全部 Action 40 位 SHA、CI `contents: read`、`publish` `needs: gate` 且写权限仅 `publish`；凭证缺 `workflow` scope 无法推送；应用方法见 `verification/workflows/README.md` |
 | 11 | 许可证：JAR 根 `LICENSE` 为 GPLv3，包含 `THIRD_PARTY_NOTICES` 及全部第三方许可；自动测试验证；源码与二进制一致 | 通过 | `verify-license.sh`/`LicenseNoticeTest` 通过；JAR 根 LICENSE 35,147 字节与根/资源一致；`THIRD_PARTY_NOTICES.txt` + `licenses/` 8 文件在 JAR 中；source zip 包含同一 LICENSE/声明 |
 | 12 | 真实 Paper 26.4 `run-server-matrix.sh` 全流程 PASS，日志无 ERROR/SEVERE/ThreadAccess/调度异常 | 通过（最终 JAR 00:36 实跑） | `server-matrix-20261218-003615-Paper-26.4--*`：Done 10.251s、首登、RTP、权限拒绝/授权 send、status/reload、重进、关服、DONE=1；server.log 错误关键词 0 命中 |
 | 13 | 真实 Folia 26.3 矩阵 PASS，无 ThreadAccess/调度失败 | 通过（最终 JAR 00:37 实跑；首轮抖动已记录） | `server-matrix-20261218-003615-Folia-26.3--*`：Done 8.774s、首登、RTP `(-682,142)`、权限、send、status/reload、重进、关服、DONE=1；错误关键词 0；`observed-flake-20261217-2339-folia-*` 保留入风险 4 |
 | 14 | 真实三节点代理端到端与 A—B—C 场景 | 通过（Velocity 4.3.1 + Folia 26.3 + MySQL + Redis + 26.3 真实客户端） | `proxy-e2e-2.3.1-*`：b 登录→a 控制台 send→b 离开/c 加入→A 一次成功提交→MySQL 审计 SUCCESS 且 player_uuid 保留；三后端日志错误 0；修复前缺陷回归证据见 2.5；协议上限 26.3 已注明 |
 | 15 | 真实/受控 Redis 运行 `verification/run-cross-server-matrix.sh`：A—B—C 恰一次 Connect、A 仅一次 SUCCESS、审计 SUCCESS；弱/错误密钥、重放、延迟结果失败关闭 | 通过 | `cross-server-matrix-20261218-005617.log`：`A_SUCCESS=1 B_CONNECT=1 HLD=1 RES_OK=1 RES_FAIL=0 audit=SUCCESS …`；弱密钥 4 例 fail-closed；HMAC/伪造/过期/重放/常量时间全 true；`RedisBusRealServerTest` 2 项（含空闲超读超时保活）PASS |
-| 16 | README、VERIFICATION、Release 说明反映实际测试/JDK/未验证边界/安全配置，无矛盾宣传 | 通过 | README / VERIFICATION / CHANGELOG / logs README 已同步最终哈希、真实 MySQL/MariaDB/三领地/代理证据、两个回归修复、第三方日志错误与未验证边界；报告第 8 节补记新 Release 校验 |
-| 17 | Release tag 与 `pom.xml`/`plugin.yml` 版本一致，资产含 JAR、source zip、SHA256SUMS，下载后 sha256sum 校验 | 通过（重建后校验，见第 8 节） | tag `v2.3.1` 指向最终文档提交，pom/plugin.yml=2.3.1；新 Release 资产：JAR SHA-256 `6f0729…bb5d`（5,585,432 字节）、source zip、SHA256SUMS；下载后 `sha256sum -c` 通过，详见第 8 节 |
+| 16 | README、VERIFICATION、Release 说明反映实际测试/JDK/未验证边界/安全配置，无矛盾宣传 | 通过 | README / VERIFICATION / CHANGELOG / logs README 已同步最终哈希、真实 MySQL/MariaDB/三领地/代理证据、两个回归修复、第三方日志错误与未验证边界；第 8 节（main 后续提交）补记新 Release 校验 |
+| 17 | Release tag 与 `pom.xml`/`plugin.yml` 版本一致，资产含 JAR、source zip、SHA256SUMS，下载后 sha256sum 校验 | 通过 | tag `v2.3.1` 指向本轮最终文档提交，pom/plugin.yml=2.3.1；重建 Release 成功，JAR 5,585,432 字节 SHA-256 `6f0729…bb5d`、source zip、SHA256SUMS 已发布；下载到独立目录后 `sha256sum -c` 两项 OK，JAR 内 LICENSE/THIRD_PARTY_NOTICES/licenses/plugin.yml 齐全；具体 run/Release id 与 source zip 哈希见第 8 节补记 |
 | 18 | 兼容矩阵覆盖 Paper/Folia、JDK17/21、MySQL/MariaDB、Lands/Towny/WorldGuard、三节点代理，并逐项标明未验证 | 通过 | 第 4 节：Paper 26.4/Folia 26.3、JDK17/21、MySQL 8.4.7、MariaDB 10.11.20、Lands/Towny/WorldGuard、三节点协议与真实代理端到端均已实测通过；GriefPrevention/Residence/RedProtect 与 Velocity 26.4 代理边界已逐项标明 |
 | 19 | 无阻断项且不得宣称 100 分/满分 | 如实声明：不宣称 100 分/满分 | 第 9/10 项 GitHub workflow 加固因凭证缺 `workflow` scope 仍为外部阻塞（远程旧工作流未执行 `-Psecurity`、未固定 Action SHA）；Folia 搜索预算抖动、其他领地 provider 未实测、Velocity 26.4 代理未验证等边界如实保留；其余 P0/P1/P2/P3 代码整改、真机矩阵与资产校验见证据 |
 
 ## 8. 发布后补记
 
-（待本轮 tag 重建与 Release 工作流完成后更新实际 run id、Release id、三资产大小/哈希与下载校验结果。）
+本轮 tag 重建完成后，CI run、Release run、Release id、三资产大小/SHA-256 与下载 `sha256sum -c` 校验结果补记于 main 分支后续提交（避免把自引用哈希写入 tag 内的 source zip 文档）；首轮旧发布记录保留在 `verification/logs/github-actions-release-20261217.txt`。本轮 JAR SHA-256 固定为 `6f0729ea8136efa49065585f23e170432c4a0bf5ac3738a24245cff9823abb5d`（5,585,432 字节，与本地实测最终 JAR 一致）。
