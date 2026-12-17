@@ -340,7 +340,7 @@ Paper 的旁观相机可能让服务端日志出现 `moved too quickly` 警告�
 - **长时高负载压测（10 分钟 / 120 采样）**：Paper 26.4 每 5 秒强制 `xrwarpadmin pool scan world 200`；稳态 TPS 20.0、MSPT `avg_5s` 0.5..1.8 ms（平均 0.757，p95 1.1）、队列上限/背压/容量丢弃按设计生效，线程 66..69、FD 187..309 无持续泄漏；队列满丢弃已从 `OTHER` 系统失败修正为 `PRESSURE` 压力计数，修复后重跑日志中系统失败告警 0 条、XrWarp 异常 0 条。
 - **旧 2.1.0 H2 迁移**：`LegacyH2Migrator` 自动检测、导出 TSV、按 UUID 合并且不覆盖已有记录、成功后改名留档；坏库尝试 `Recover` 并保留原文件，`/xrwarpadmin migrate` 可复查；3 个单测覆盖。
 - 已知限制：Paper 26.4 与 CMI/LuckPerms/Multiverse/Vault 同服时，旧第三方命令节点在命令树同步时会触发 `Invalid argument type: string()`（诊断日志 `paper26.4-2.3.1-thirdparty-diagnostic.log`），不影响仅加载 XrWarp 的干净环境，也不是 XrWarp 的命令节点；BungeeCord/Velocity 真实代理闭环、真实 GriefPrevention/Residence/RedProtect、多后端共享 Redis 尚无仓库内实机日志。
-- GitHub Actions 的 JDK 17/21 矩阵与 `v2.3.1` 标签 Release 实跑记录见 `VERIFICATION.md`。
+- GitHub Actions：main 提交 `9c3bdee` 的 JDK 17/21 矩阵 CI 运行 `50001348528` success；`v2.3.1` 标签 Release 运行 `50001364102` success，已在 <https://github.com/3368488233/XrWarp/releases/tag/v2.3.1> 发布 `XrWarp-2.3.1.jar`、`XrWarp-source-2.3.1.zip` 与 `SHA256SUMS.txt`，下载后 `sha256sum -c` 通过（详见 `VERIFICATION.md` 第 5 节）。
 
 ## 构建
 
