@@ -97,8 +97,12 @@ Paper 26.4-53（Java 25，`-Xms512M -Xmx1G -XX:+UseG1GC -XX:+ParallelRefProcEnab
 
 `.github/workflows/release.yml` 在推送 `v*` 标签时：解析 `pom.xml` 版本并校验标签一致 → JDK 21 `mvn -B verify` → `git archive` 生成 `XrWarp-source-<版本>.zip` 与 `XrWarp-<版本>.jar` → 输出 `SHA256SUMS.txt` → `gh release create` 上传三个文件。
 
-- v2.3.1 标签实跑记录：见本节下方的 GitHub Actions 运行编号与 Release 链接（由 tag 推送后回填）。
-- 2.3.1 历史 CI 记录：运行 `49975366191`（提交 `3598744`）与后续 main 推送运行见 GitHub Actions 页面；JDK 17/21 矩阵均执行 `mvn -B verify`。
+- **v2.3.1 标签实跑成功**：标签 `v2.3.1` 指向提交 `9c3bdee`；Release 工作流运行 `50001364102`（<https://github.com/3368488233/XrWarp/actions/runs/50001364102>）状态 success（1m2s），完整执行了标签/版本校验、JDK 21 `mvn -B verify`、源码归档、SHA-256 与 `gh release create`；Release 页面 <https://github.com/3368488233/XrWarp/releases/tag/v2.3.1> 已生成三个资产并已下载校验 `sha256sum -c SHA256SUMS.txt` 通过：
+  - `XrWarp-2.3.1.jar`（6,841,229 字节，SHA-256 `b97aaba97b08423ff5647c1fc1e3152dcb9e99299bb4f81e36d2218215051b41`）
+  - `XrWarp-source-2.3.1.zip`（2,041,112 字节，SHA-256 `0d8eb42a3386a610f28d0bfde9bd6c5bc332024a7b7aeaf4a5fdc522f5f1dc5c`）
+  - `SHA256SUMS.txt`
+- Release 资产 jar 与第 1 节本地 JDK 21 `clean verify` jar 的 3314 个 zip 条目内容逐一 SHA-256 相同，仅 zip 时间戳不同；本地交付包与 Release 资产均以各自 `SHA256SUMS` 为准。
+- main 分支提交 `9c3bdee` 的 CI 运行 `50001348528`（<https://github.com/3368488233/XrWarp/actions/runs/50001348528>）JDK 17/21 矩阵均 success（59s）；历史 CI 运行 `49975366191`（提交 `3598744`）与 `50001030039` 亦通过。
 
 ## 6. 现有 Paper 21 实机截图归档
 
