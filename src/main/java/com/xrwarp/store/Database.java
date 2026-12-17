@@ -311,21 +311,5 @@ public final class Database implements AutoCloseable {
                     + " pos_y=VALUES(pos_y), pos_z=VALUES(pos_z), yaw=VALUES(yaw),"
                     + " pitch=VALUES(pitch), updated_at=VALUES(updated_at)";
         }
-
-        public String upsertTransfer(String table) {
-            if (this == H2) {
-                return "MERGE INTO " + table + " (request_id, player_uuid, player_name,"
-                        + " source_server, target_server, transfer_state, detail,"
-                        + " created_at, updated_at) KEY (request_id) VALUES (?,?,?,?,?,?,?,?,?)";
-            }
-            return "INSERT INTO " + table + " (request_id, player_uuid, player_name,"
-                    + " source_server, target_server, transfer_state, detail,"
-                    + " created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?)"
-                    + " ON DUPLICATE KEY UPDATE player_name=VALUES(player_name),"
-                    + " source_server=VALUES(source_server),"
-                    + " target_server=VALUES(target_server),"
-                    + " transfer_state=VALUES(transfer_state), detail=VALUES(detail),"
-                    + " updated_at=VALUES(updated_at)";
-        }
     }
 }

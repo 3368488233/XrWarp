@@ -1,0 +1,59 @@
+JOINED_OK
+[00:54:38 INFO]: [SpigotLibraryLoader] [eco] Loaded library /tmp/xr-claim-towny/libraries/net/kyori/adventure-text-serializer-legacy/5.0.1/adventure-text-serializer-legacy-5.0.1.jar
+[00:54:38 INFO]: [SpigotLibraryLoader] [eco] Loaded library /tmp/xr-claim-towny/libraries/net/kyori/adventure-text-minimessage/5.0.1/adventure-text-minimessage-5.0.1.jar
+[00:54:38 INFO]: [SpigotLibraryLoader] [eco] Loaded library /tmp/xr-claim-towny/libraries/com/github/ben-manes/caffeine/caffeine/3.2.3/caffeine-3.2.3.jar
+[00:54:38 INFO]: [SpigotLibraryLoader] [eco] Loaded library /tmp/xr-claim-towny/libraries/org/jspecify/jspecify/1.0.0/jspecify-1.0.0.jar
+[00:54:38 INFO]: [SpigotLibraryLoader] [eco] Loaded library /tmp/xr-claim-towny/libraries/com/google/errorprone/error_prone_annotations/2.43.0/error_prone_annotations-2.43.0.jar
+[00:54:54 INFO]: [Towny] Loading server plugin Towny v0.103.2.0
+[00:54:58 INFO]: [Towny] Enabling Towny v0.103.2.0
+[00:54:58 INFO]: ====================      Towny      ========================
+[00:54:58 INFO]: [Towny] Successfully loaded translations for 45 languages.
+[00:54:58 INFO]: [Towny] Config: Loaded 9 townblock types: default, bank, shop, wilds, inn, farm, embassy, arena, jail.
+[00:54:58 INFO]: [Towny] Database: [Load] flatfile [Save] flatfile
+[00:54:58 INFO]: [Towny] Database: Loaded in 23ms.
+[00:54:58 INFO]: [Towny] Cleaning up old backups...
+[00:54:58 INFO]: [Towny] Could not delete old backups.
+[00:54:58 INFO]: [Towny] Making backup...
+[00:54:58 INFO]: [Towny] Time until a New Day: 11 hours, 5 minutes, 2 seconds
+[00:54:58 INFO]: [Towny] Searching for third-party plugins...
+[00:54:58 INFO]: [Towny] Plugins found: 
+[00:54:58 INFO]: [Towny] Checking for updates...
+[00:54:58 INFO]: [Towny]   Permissions: TownyPerms, LuckPerms v5.5.71
+[00:54:58 INFO]: [Towny]   Warning: No compatible Economy plugins found. If you
+                           false in your Towny config.yml.
+[00:54:58 INFO]: [Towny] Towny flatfiles and settings successfully backed up.
+[00:54:59 INFO]: [Towny] Version: 0.103.2.0 - Plugin Enabled
+[00:54:59 INFO]: [Towny] No new updates found.
+[00:54:59 INFO]: [com.xrwarp.libs.hikari.pool.HikariPool] XrWarp-DB - Added connection conn1: url=jdbc:h2:file:/tmp/xr-claim-towny/plugins/XrWarp/data/xrwarp user=
+[00:54:59 INFO]: [XrWarp] 存储后端已连接：H2 文件 /tmp/xr-claim-towny/plugins/XrWarp/data/xrwarp，表前缀=xrwarp_
+[00:54:59 INFO]: [XrWarp] 首次进服记录按 UUID 查询（不预载全表），后端=H2 文件 /tmp/xr-claim-towny/plugins/XrWarp/data/xrwarp，当前记录=0 条，读缓存上限=4096 TTL=300000ms
+[00:54:59 INFO]: [XrWarp] XrWarp 已启用：进服=false，随机传送=true，跨服=关闭，存储=H2 文件 /tmp/xr-claim-towny/plugins/XrWarp/data/xrwarp，可用领地 provider=1
+[00:55:05 INFO]: - lands 可用=false 连续异常=0
+[00:55:05 INFO]: - towny 可用=true 连续异常=0
+[00:55:05 INFO]: - worldguard 可用=false 连续异常=0
+[00:55:05 INFO]: - griefprevention 可用=false 连续异常=0
+[00:55:05 INFO]: - residence 可用=false 连续异常=0
+[00:55:05 INFO]: - redprotect 可用=false 连续异常=0
+[00:55:18 INFO]: UUID of player Town84Test is b1a6c5f7-eb8a-3748-8207-403f9dbf9e33
+[00:55:21 INFO]: System chat: Town84Test joined the game
+[00:55:21 INFO]: Town84Test[/127.0.0.1:56840] logged in with entity id 1 at ([minecraft:overworld]-0.5, -60.0, -4.5)
+[00:55:23 INFO]: System chat: Made Town84Test a server operator
+[00:55:26 INFO]: Town84Test issued server command: /xrwarp rtp world
+[00:55:39 INFO]: 候选：落点=0，地形=0，群系=0，领地=0，边界=0，坏区块=0，超时=0，其他=0
+[00:55:42 INFO]: Town84Test issued server command: /town new TestTown
+[00:55:42 INFO]: [Towny] [Global Message] Town84Test 建立了一个名为 TestTown 的城镇
+[00:55:52 INFO]: Town84Test issued server command: /xrwarp rtp world
+[00:56:03 INFO]: 候选：落点=0，地形=0，群系=0，领地=17，边界=0，坏区块=0，超时=0，其他=0
+[00:56:05 INFO]: [Towny] Disabling Towny v0.103.2.0
+[00:56:05 INFO]: [Towny] Finishing File IO Tasks...
+[00:56:05 INFO]: [Towny] Finishing Universe Tasks...
+[00:56:05 INFO]: [Towny] Version: 0.103.2.0 - Plugin Disabled
+[00:56:05 INFO]: Town84Test lost connection: Server closed
+===CLIENT
+[00:55:21] [Render thread/INFO]: [System] [CHAT] Town84Test加入了游戏
+[00:55:23] [Render thread/INFO]: [System] [CHAT] [Server: 已将Town84Test设为服务器管理员]
+[00:55:26] [Render thread/INFO]: [System] [CHAT] [XrWarp] 已随机传送到 world（5, 10）
+[00:55:42] [Render thread/INFO]: [System] [CHAT] [Towny] Town84Test 建立了一个名为 TestTown 的城镇
+[00:55:57] [Render thread/INFO]: [System] [CHAT] [XrWarp] 正在寻找安全落点，请稍候…
+[00:55:59] [Render thread/INFO]: [System] [CHAT] [XrWarp] 未找到安全落点，请稍后再试
+[00:56:05] [Render thread/INFO]: [System] [CHAT] [Server: 正在关闭服务器]
