@@ -1,0 +1,525 @@
+Starting org.bukkit.craftbukkit.Main
+2026-12-17T16:51:27.995409152Z ServerMain WARN Advanced terminal features are not available in this environment
+[00:51:28 INFO]: [bootstrap] Running Java 25 (OpenJDK 64-Bit Server VM 25.0.5+8-LTS; Eclipse Adoptium Temurin-25.0.5+8) on Linux 6.6.95.bck.4-rc6-amd64 (amd64)
+[00:51:28 INFO]: [bootstrap] Loading Paper 26.4-53-main@e19204b (2026-12-08T20:29:56Z) for Minecraft 26.4
+[00:51:28 INFO]: [PluginInitializerManager] Initializing plugins...
+[00:51:28 INFO]: [PluginInitializerManager] Initialized 8 plugins
+[00:51:28 INFO]: [PluginInitializerManager] Bukkit plugins (8):
+ - EcoEnchants (2026.46), Lands (9.3.0), LuckPerms (5.5.71), TestWorld (1.0.0), Vault (1.7.3-b131), XrWarp (2.3.1), eco (2026.46), libreforge (2026.46)
+[00:51:32 INFO]: [ca.spottedleaf.dataconverter.minecraft.datatypes.MCTypeRegistry] Initialising converters for DataConverter...
+[00:51:32 INFO]: [com.destroystokyo.paper.profile.PaperServicesDiscoveryService] Environment: Environment[discoveryUrl=https://discovery.minecraftservices.com/minecraft/client, name=PROD]
+[00:51:32 INFO]: [ca.spottedleaf.dataconverter.minecraft.datatypes.MCTypeRegistry] Finished initialising converters for DataConverter in 447.9ms
+[00:51:32 INFO]: Found new data pack paper, loading it automatically
+[00:51:33 INFO]: No existing world data, creating new world
+[00:51:33 ERROR]: No key layers in MapLike[{}]
+[00:51:34 INFO]: Loaded 1919 advancements
+[00:51:34 INFO]: Starting minecraft server version 26.4
+[00:51:34 INFO]: Loading properties
+[00:51:34 INFO]: [ca.spottedleaf.moonrise.common.util.FMA] FMA supported: true (CPU feature flag)
+[00:51:34 INFO]: [MoonriseCommon] Paper is using 1 worker threads, 1 I/O threads
+[00:51:34 INFO]: This server is running Paper version 26.4-53-main@e19204b (2026-12-08T20:29:56Z) (Implementing API version 26.4.build.53-alpha)
+[00:51:34 INFO]: [spark] This server bundles the spark profiler. For more information please visit https://docs.papermc.io/paper/profiling
+[00:51:34 INFO]: Default game type: SURVIVAL
+[00:51:34 INFO]: Starting Minecraft server on 127.0.0.1:47702
+[00:51:34 INFO]: Paper: Using libdeflate (Linux x86_64) compression from Velocity.
+[00:51:34 INFO]: Paper: Using OpenSSL 3.x.x (Linux x86_64) cipher from Velocity.
+[00:51:34 INFO]: [SpigotLibraryLoader] [Lands] Loading 10 libraries... please wait
+[00:51:35 INFO]: [SpigotLibraryLoader] [Lands] Loaded library /tmp/xr-claim-lands/libraries/org/redisson/redisson/3.48.0/redisson-3.48.0.jar
+[00:51:35 INFO]: [SpigotLibraryLoader] [Lands] Loaded library /tmp/xr-claim-lands/libraries/io/netty/netty-common/4.1.121.Final/netty-common-4.1.121.Final.jar
+[00:51:35 INFO]: [SpigotLibraryLoader] [Lands] Loaded library /tmp/xr-claim-lands/libraries/io/netty/netty-codec/4.1.121.Final/netty-codec-4.1.121.Final.jar
+[00:51:35 INFO]: [SpigotLibraryLoader] [Lands] Loaded library /tmp/xr-claim-lands/libraries/io/netty/netty-buffer/4.1.121.Final/netty-buffer-4.1.121.Final.jar
+[00:51:35 INFO]: [SpigotLibraryLoader] [Lands] Loaded library /tmp/xr-claim-lands/libraries/io/netty/netty-transport/4.1.121.Final/netty-transport-4.1.121.Final.jar
+[00:51:35 INFO]: [SpigotLibraryLoader] [Lands] Loaded library /tmp/xr-claim-lands/libraries/io/netty/netty-resolver/4.1.121.Final/netty-resolver-4.1.121.Final.jar
+[00:51:35 INFO]: [SpigotLibraryLoader] [Lands] Loaded library /tmp/xr-claim-lands/libraries/io/netty/netty-resolver-dns/4.1.121.Final/netty-resolver-dns-4.1.121.Final.jar
+[00:51:35 INFO]: [SpigotLibraryLoader] [Lands] Loaded library /tmp/xr-claim-lands/libraries/io/netty/netty-codec-dns/4.1.121.Final/netty-codec-dns-4.1.121.Final.jar
+[00:51:35 INFO]: [SpigotLibraryLoader] [Lands] Loaded library /tmp/xr-claim-lands/libraries/io/netty/netty-handler/4.1.121.Final/netty-handler-4.1.121.Final.jar
+[00:51:35 INFO]: [SpigotLibraryLoader] [Lands] Loaded library /tmp/xr-claim-lands/libraries/io/netty/netty-transport-native-unix-common/4.1.121.Final/netty-transport-native-unix-common-4.1.121.Final.jar
+[00:51:35 INFO]: [SpigotLibraryLoader] [Lands] Loaded library /tmp/xr-claim-lands/libraries/javax/cache/cache-api/1.1.1/cache-api-1.1.1.jar
+[00:51:35 INFO]: [SpigotLibraryLoader] [Lands] Loaded library /tmp/xr-claim-lands/libraries/io/projectreactor/reactor-core/3.6.2/reactor-core-3.6.2.jar
+[00:51:35 INFO]: [SpigotLibraryLoader] [Lands] Loaded library /tmp/xr-claim-lands/libraries/org/reactivestreams/reactive-streams/1.0.4/reactive-streams-1.0.4.jar
+[00:51:35 INFO]: [SpigotLibraryLoader] [Lands] Loaded library /tmp/xr-claim-lands/libraries/io/reactivex/rxjava3/rxjava/3.1.8/rxjava-3.1.8.jar
+[00:51:35 INFO]: [SpigotLibraryLoader] [Lands] Loaded library /tmp/xr-claim-lands/libraries/com/esotericsoftware/kryo/5.6.2/kryo-5.6.2.jar
+[00:51:35 INFO]: [SpigotLibraryLoader] [Lands] Loaded library /tmp/xr-claim-lands/libraries/com/esotericsoftware/reflectasm/1.11.9/reflectasm-1.11.9.jar
+[00:51:35 INFO]: [SpigotLibraryLoader] [Lands] Loaded library /tmp/xr-claim-lands/libraries/org/objenesis/objenesis/3.4/objenesis-3.4.jar
+[00:51:35 INFO]: [SpigotLibraryLoader] [Lands] Loaded library /tmp/xr-claim-lands/libraries/com/esotericsoftware/minlog/1.3.1/minlog-1.3.1.jar
+[00:51:35 INFO]: [SpigotLibraryLoader] [Lands] Loaded library /tmp/xr-claim-lands/libraries/com/fasterxml/jackson/core/jackson-annotations/2.18.2/jackson-annotations-2.18.2.jar
+[00:51:35 INFO]: [SpigotLibraryLoader] [Lands] Loaded library /tmp/xr-claim-lands/libraries/com/fasterxml/jackson/dataformat/jackson-dataformat-yaml/2.18.2/jackson-dataformat-yaml-2.18.2.jar
+[00:51:35 INFO]: [SpigotLibraryLoader] [Lands] Loaded library /tmp/xr-claim-lands/libraries/org/yaml/snakeyaml/2.3/snakeyaml-2.3.jar
+[00:51:35 INFO]: [SpigotLibraryLoader] [Lands] Loaded library /tmp/xr-claim-lands/libraries/com/fasterxml/jackson/core/jackson-core/2.18.2/jackson-core-2.18.2.jar
+[00:51:35 INFO]: [SpigotLibraryLoader] [Lands] Loaded library /tmp/xr-claim-lands/libraries/com/fasterxml/jackson/core/jackson-databind/2.18.2/jackson-databind-2.18.2.jar
+[00:51:35 INFO]: [SpigotLibraryLoader] [Lands] Loaded library /tmp/xr-claim-lands/libraries/com/fasterxml/jackson/datatype/jackson-datatype-jsr310/2.18.2/jackson-datatype-jsr310-2.18.2.jar
+[00:51:35 INFO]: [SpigotLibraryLoader] [Lands] Loaded library /tmp/xr-claim-lands/libraries/net/bytebuddy/byte-buddy/1.15.3/byte-buddy-1.15.3.jar
+[00:51:35 INFO]: [SpigotLibraryLoader] [Lands] Loaded library /tmp/xr-claim-lands/libraries/org/jodd/jodd-util/6.3.0/jodd-util-6.3.0.jar
+[00:51:35 INFO]: [SpigotLibraryLoader] [Lands] Loaded library /tmp/xr-claim-lands/libraries/org/apache/commons/commons-lang3/3.17.0/commons-lang3-3.17.0.jar
+[00:51:35 INFO]: [SpigotLibraryLoader] [Lands] Loaded library /tmp/xr-claim-lands/libraries/com/zaxxer/HikariCP/4.0.3/HikariCP-4.0.3.jar
+[00:51:35 INFO]: [SpigotLibraryLoader] [Lands] Loaded library /tmp/xr-claim-lands/libraries/org/slf4j/slf4j-jdk14/1.7.32/slf4j-jdk14-1.7.32.jar
+[00:51:35 INFO]: [SpigotLibraryLoader] [Lands] Loaded library /tmp/xr-claim-lands/libraries/org/slf4j/slf4j-api/1.7.32/slf4j-api-1.7.32.jar
+[00:51:35 INFO]: [SpigotLibraryLoader] [Lands] Loaded library /tmp/xr-claim-lands/libraries/net/kyori/adventure-api/4.26.1/adventure-api-4.26.1.jar
+[00:51:35 INFO]: [SpigotLibraryLoader] [Lands] Loaded library /tmp/xr-claim-lands/libraries/net/kyori/adventure-key/4.26.1/adventure-key-4.26.1.jar
+[00:51:35 INFO]: [SpigotLibraryLoader] [Lands] Loaded library /tmp/xr-claim-lands/libraries/net/kyori/examination-api/1.3.0/examination-api-1.3.0.jar
+[00:51:35 INFO]: [SpigotLibraryLoader] [Lands] Loaded library /tmp/xr-claim-lands/libraries/net/kyori/examination-string/1.3.0/examination-string-1.3.0.jar
+[00:51:35 INFO]: [SpigotLibraryLoader] [Lands] Loaded library /tmp/xr-claim-lands/libraries/org/jetbrains/annotations/26.0.2-1/annotations-26.0.2-1.jar
+[00:51:35 INFO]: [SpigotLibraryLoader] [Lands] Loaded library /tmp/xr-claim-lands/libraries/net/kyori/adventure-text-minimessage/4.26.1/adventure-text-minimessage-4.26.1.jar
+[00:51:35 INFO]: [SpigotLibraryLoader] [Lands] Loaded library /tmp/xr-claim-lands/libraries/net/kyori/adventure-text-serializer-legacy/4.26.1/adventure-text-serializer-legacy-4.26.1.jar
+[00:51:35 INFO]: [SpigotLibraryLoader] [Lands] Loaded library /tmp/xr-claim-lands/libraries/net/kyori/adventure-text-serializer-plain/4.26.1/adventure-text-serializer-plain-4.26.1.jar
+[00:51:35 INFO]: [SpigotLibraryLoader] [Lands] Loaded library /tmp/xr-claim-lands/libraries/net/kyori/adventure-text-serializer-gson/4.26.1/adventure-text-serializer-gson-4.26.1.jar
+[00:51:35 INFO]: [SpigotLibraryLoader] [Lands] Loaded library /tmp/xr-claim-lands/libraries/net/kyori/adventure-text-serializer-json/4.26.1/adventure-text-serializer-json-4.26.1.jar
+[00:51:35 INFO]: [SpigotLibraryLoader] [Lands] Loaded library /tmp/xr-claim-lands/libraries/net/kyori/option/1.1.0/option-1.1.0.jar
+[00:51:35 INFO]: [SpigotLibraryLoader] [Lands] Loaded library /tmp/xr-claim-lands/libraries/org/jspecify/jspecify/1.0.0/jspecify-1.0.0.jar
+[00:51:35 INFO]: [SpigotLibraryLoader] [Lands] Loaded library /tmp/xr-claim-lands/libraries/com/google/code/gson/gson/2.8.0/gson-2.8.0.jar
+[00:51:35 INFO]: [SpigotLibraryLoader] [Lands] Loaded library /tmp/xr-claim-lands/libraries/com/google/auto/service/auto-service-annotations/1.1.1/auto-service-annotations-1.1.1.jar
+[00:51:35 INFO]: [SpigotLibraryLoader] [Lands] Loaded library /tmp/xr-claim-lands/libraries/net/kyori/adventure-text-serializer-commons/4.26.1/adventure-text-serializer-commons-4.26.1.jar
+[00:51:35 INFO]: [SpigotLibraryLoader] [eco] Loading 14 libraries... please wait
+[00:51:36 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/google/code/gson/gson-parent/2.11.0/gson-parent-2.11.0.pom
+[00:51:37 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/google/errorprone/error_prone_annotations/2.27.0/error_prone_annotations-2.27.0.pom
+[00:51:38 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/google/errorprone/error_prone_parent/2.27.0/error_prone_parent-2.27.0.pom
+[00:51:43 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/hotmoka/toml4j/0.7.3/toml4j-0.7.3.pom
+[00:51:44 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/google/code/gson/gson/2.8.9/gson-2.8.9.pom
+[00:51:50 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/google/code/gson/gson-parent/2.8.9/gson-parent-2.8.9.pom
+[00:51:51 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/net/kyori/adventure-api/5.0.1/adventure-api-5.0.1.pom
+[00:51:52 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/net/kyori/adventure-bom/5.0.1/adventure-bom-5.0.1.pom
+[00:51:53 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/net/kyori/adventure-key/5.0.1/adventure-key-5.0.1.pom
+[00:51:54 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/jetbrains/annotations/26.1.0/annotations-26.1.0.pom
+[00:51:54 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/net/kyori/adventure-text-serializer-gson/5.0.1/adventure-text-serializer-gson-5.0.1.pom
+[00:51:55 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/net/kyori/adventure-text-serializer-json/5.0.1/adventure-text-serializer-json-5.0.1.pom
+[00:51:56 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/net/kyori/adventure-text-serializer-commons/5.0.1/adventure-text-serializer-commons-5.0.1.pom
+[00:51:57 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/google/code/gson/gson/2.13.2/gson-2.13.2.pom
+[00:51:58 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/google/code/gson/gson-parent/2.13.2/gson-parent-2.13.2.pom
+[00:51:59 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/google/errorprone/error_prone_annotations/2.41.0/error_prone_annotations-2.41.0.pom
+[00:51:59 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/google/errorprone/error_prone_parent/2.41.0/error_prone_parent-2.41.0.pom
+[00:52:00 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/net/kyori/adventure-text-serializer-legacy/5.0.1/adventure-text-serializer-legacy-5.0.1.pom
+[00:52:01 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/net/kyori/adventure-text-minimessage/5.0.1/adventure-text-minimessage-5.0.1.pom
+[00:52:02 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/github/ben-manes/caffeine/caffeine/3.2.3/caffeine-3.2.3.pom
+[00:52:03 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/google/errorprone/error_prone_annotations/2.43.0/error_prone_annotations-2.43.0.pom
+[00:52:04 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/google/errorprone/error_prone_parent/2.43.0/error_prone_parent-2.43.0.pom
+[00:52:04 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/mysql/mysql-connector-j/9.6.0/mysql-connector-j-9.6.0.jar
+[00:52:06 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/mariadb/jdbc/mariadb-java-client/2.7.12/mariadb-java-client-2.7.12.jar
+[00:52:07 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/zaxxer/HikariCP/7.0.2/HikariCP-7.0.2.jar
+[00:52:07 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/checkerframework/checker-qual/3.49.3/checker-qual-3.49.3.jar
+[00:52:07 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/postgresql/postgresql/42.7.7/postgresql-42.7.7.jar
+[00:52:07 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/xerial/sqlite-jdbc/3.51.0.0/sqlite-jdbc-3.51.0.0.jar
+[00:52:07 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/slf4j/slf4j-api/2.0.17/slf4j-api-2.0.17.jar
+[00:52:07 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/google/protobuf/protobuf-java/4.31.1/protobuf-java-4.31.1.jar
+[00:52:07 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/net/kyori/adventure-platform-bukkit/4.4.1/adventure-platform-bukkit-4.4.1.jar
+[00:52:07 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/net/kyori/adventure-platform-api/4.4.1/adventure-platform-api-4.4.1.jar
+[00:52:08 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/net/kyori/adventure-text-serializer-bungeecord/4.4.1/adventure-text-serializer-bungeecord-4.4.1.jar
+[00:52:08 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/net/kyori/adventure-nbt/4.21.0/adventure-nbt-4.21.0.jar
+[00:52:08 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/net/kyori/adventure-text-serializer-gson-legacy-impl/4.21.0/adventure-text-serializer-gson-legacy-impl-4.21.0.jar
+[00:52:08 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/net/kyori/adventure-text-serializer-json-legacy-impl/4.21.0/adventure-text-serializer-json-legacy-impl-4.21.0.jar
+[00:52:08 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/net/kyori/adventure-platform-facet/4.4.1/adventure-platform-facet-4.4.1.jar
+[00:52:09 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/net/kyori/adventure-platform-viaversion/4.4.1/adventure-platform-viaversion-4.4.1.jar
+[00:52:09 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/mongodb/mongodb-driver-kotlin-coroutine/5.6.2/mongodb-driver-kotlin-coroutine-5.6.2.jar
+[00:52:09 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/mongodb/bson/5.6.2/bson-5.6.2.jar
+[00:52:09 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/mongodb/mongodb-driver-reactivestreams/5.6.2/mongodb-driver-reactivestreams-5.6.2.jar
+[00:52:09 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/mongodb/mongodb-driver-core/5.6.2/mongodb-driver-core-5.6.2.jar
+[00:52:09 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/mongodb/bson-record-codec/5.6.2/bson-record-codec-5.6.2.jar
+[00:52:09 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/projectreactor/reactor-core/3.5.0/reactor-core-3.5.0.jar
+[00:52:09 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/1.6.4/kotlinx-coroutines-core-jvm-1.6.4.jar
+[00:52:09 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-core/1.6.4/kotlinx-coroutines-core-1.6.4.jar
+[00:52:10 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/jetbrains/kotlin/kotlin-stdlib-common/1.6.21/kotlin-stdlib-common-1.6.21.jar
+[00:52:10 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/jetbrains/kotlin/kotlin-stdlib-jdk8/1.8.10/kotlin-stdlib-jdk8-1.8.10.jar
+[00:52:10 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/jetbrains/kotlin/kotlin-stdlib/1.8.10/kotlin-stdlib-1.8.10.jar
+[00:52:10 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/jetbrains/kotlin/kotlin-stdlib-jdk7/1.8.10/kotlin-stdlib-jdk7-1.8.10.jar
+[00:52:10 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-reactive/1.6.4/kotlinx-coroutines-reactive-1.6.4.jar
+[00:52:10 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/mongodb/bson-kotlin/5.6.2/bson-kotlin-5.6.2.jar
+[00:52:10 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/jetbrains/kotlin/kotlin-reflect/1.8.10/kotlin-reflect-1.8.10.jar
+[00:52:10 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/apache/commons/commons-pool2/2.12.0/commons-pool2-2.12.0.jar
+[00:52:10 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/redis/clients/jedis/5.2.0/jedis-5.2.0.jar
+[00:52:11 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/json/json/20240303/json-20240303.jar
+[00:52:11 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/google/code/gson/gson/2.11.0/gson-2.11.0.jar
+[00:52:11 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/hotmoka/toml4j/0.7.3/toml4j-0.7.3.jar
+[00:52:11 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/net/kyori/adventure-api/5.0.1/adventure-api-5.0.1.jar
+[00:52:11 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/jetbrains/annotations/26.1.0/annotations-26.1.0.jar
+[00:52:11 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/net/kyori/adventure-key/5.0.1/adventure-key-5.0.1.jar
+[00:52:11 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/net/kyori/adventure-text-serializer-gson/5.0.1/adventure-text-serializer-gson-5.0.1.jar
+[00:52:11 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/net/kyori/adventure-text-serializer-json/5.0.1/adventure-text-serializer-json-5.0.1.jar
+[00:52:11 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/net/kyori/adventure-text-serializer-commons/5.0.1/adventure-text-serializer-commons-5.0.1.jar
+[00:52:11 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/net/kyori/adventure-text-serializer-legacy/5.0.1/adventure-text-serializer-legacy-5.0.1.jar
+[00:52:11 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/net/kyori/adventure-text-minimessage/5.0.1/adventure-text-minimessage-5.0.1.jar
+[00:52:12 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/github/ben-manes/caffeine/caffeine/3.2.3/caffeine-3.2.3.jar
+[00:52:12 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/google/errorprone/error_prone_annotations/2.43.0/error_prone_annotations-2.43.0.jar
+[00:52:16 INFO]: [SpigotLibraryLoader] [eco] Loaded library /tmp/xr-claim-lands/libraries/com/mysql/mysql-connector-j/9.6.0/mysql-connector-j-9.6.0.jar
+[00:52:16 INFO]: [SpigotLibraryLoader] [eco] Loaded library /tmp/xr-claim-lands/libraries/com/google/protobuf/protobuf-java/4.31.1/protobuf-java-4.31.1.jar
+[00:52:16 INFO]: [SpigotLibraryLoader] [eco] Loaded library /tmp/xr-claim-lands/libraries/org/mariadb/jdbc/mariadb-java-client/2.7.12/mariadb-java-client-2.7.12.jar
+[00:52:16 INFO]: [SpigotLibraryLoader] [eco] Loaded library /tmp/xr-claim-lands/libraries/org/postgresql/postgresql/42.7.7/postgresql-42.7.7.jar
+[00:52:16 INFO]: [SpigotLibraryLoader] [eco] Loaded library /tmp/xr-claim-lands/libraries/org/checkerframework/checker-qual/3.49.3/checker-qual-3.49.3.jar
+[00:52:16 INFO]: [SpigotLibraryLoader] [eco] Loaded library /tmp/xr-claim-lands/libraries/org/xerial/sqlite-jdbc/3.51.0.0/sqlite-jdbc-3.51.0.0.jar
+[00:52:16 INFO]: [SpigotLibraryLoader] [eco] Loaded library /tmp/xr-claim-lands/libraries/com/zaxxer/HikariCP/7.0.2/HikariCP-7.0.2.jar
+[00:52:16 INFO]: [SpigotLibraryLoader] [eco] Loaded library /tmp/xr-claim-lands/libraries/org/slf4j/slf4j-api/2.0.17/slf4j-api-2.0.17.jar
+[00:52:16 INFO]: [SpigotLibraryLoader] [eco] Loaded library /tmp/xr-claim-lands/libraries/net/kyori/adventure-platform-bukkit/4.4.1/adventure-platform-bukkit-4.4.1.jar
+[00:52:16 INFO]: [SpigotLibraryLoader] [eco] Loaded library /tmp/xr-claim-lands/libraries/net/kyori/adventure-platform-api/4.4.1/adventure-platform-api-4.4.1.jar
+[00:52:16 INFO]: [SpigotLibraryLoader] [eco] Loaded library /tmp/xr-claim-lands/libraries/net/kyori/adventure-text-serializer-bungeecord/4.4.1/adventure-text-serializer-bungeecord-4.4.1.jar
+[00:52:16 INFO]: [SpigotLibraryLoader] [eco] Loaded library /tmp/xr-claim-lands/libraries/net/kyori/adventure-nbt/4.21.0/adventure-nbt-4.21.0.jar
+[00:52:16 INFO]: [SpigotLibraryLoader] [eco] Loaded library /tmp/xr-claim-lands/libraries/net/kyori/examination-api/1.3.0/examination-api-1.3.0.jar
+[00:52:16 INFO]: [SpigotLibraryLoader] [eco] Loaded library /tmp/xr-claim-lands/libraries/net/kyori/examination-string/1.3.0/examination-string-1.3.0.jar
+[00:52:16 INFO]: [SpigotLibraryLoader] [eco] Loaded library /tmp/xr-claim-lands/libraries/net/kyori/adventure-text-serializer-gson-legacy-impl/4.21.0/adventure-text-serializer-gson-legacy-impl-4.21.0.jar
+[00:52:16 INFO]: [SpigotLibraryLoader] [eco] Loaded library /tmp/xr-claim-lands/libraries/net/kyori/adventure-text-serializer-json-legacy-impl/4.21.0/adventure-text-serializer-json-legacy-impl-4.21.0.jar
+[00:52:16 INFO]: [SpigotLibraryLoader] [eco] Loaded library /tmp/xr-claim-lands/libraries/net/kyori/adventure-platform-facet/4.4.1/adventure-platform-facet-4.4.1.jar
+[00:52:16 INFO]: [SpigotLibraryLoader] [eco] Loaded library /tmp/xr-claim-lands/libraries/net/kyori/adventure-platform-viaversion/4.4.1/adventure-platform-viaversion-4.4.1.jar
+[00:52:16 INFO]: [SpigotLibraryLoader] [eco] Loaded library /tmp/xr-claim-lands/libraries/org/mongodb/mongodb-driver-kotlin-coroutine/5.6.2/mongodb-driver-kotlin-coroutine-5.6.2.jar
+[00:52:16 INFO]: [SpigotLibraryLoader] [eco] Loaded library /tmp/xr-claim-lands/libraries/org/mongodb/bson/5.6.2/bson-5.6.2.jar
+[00:52:16 INFO]: [SpigotLibraryLoader] [eco] Loaded library /tmp/xr-claim-lands/libraries/org/mongodb/mongodb-driver-reactivestreams/5.6.2/mongodb-driver-reactivestreams-5.6.2.jar
+[00:52:16 INFO]: [SpigotLibraryLoader] [eco] Loaded library /tmp/xr-claim-lands/libraries/org/mongodb/mongodb-driver-core/5.6.2/mongodb-driver-core-5.6.2.jar
+[00:52:16 INFO]: [SpigotLibraryLoader] [eco] Loaded library /tmp/xr-claim-lands/libraries/org/mongodb/bson-record-codec/5.6.2/bson-record-codec-5.6.2.jar
+[00:52:16 INFO]: [SpigotLibraryLoader] [eco] Loaded library /tmp/xr-claim-lands/libraries/org/reactivestreams/reactive-streams/1.0.4/reactive-streams-1.0.4.jar
+[00:52:16 INFO]: [SpigotLibraryLoader] [eco] Loaded library /tmp/xr-claim-lands/libraries/io/projectreactor/reactor-core/3.5.0/reactor-core-3.5.0.jar
+[00:52:16 INFO]: [SpigotLibraryLoader] [eco] Loaded library /tmp/xr-claim-lands/libraries/org/jetbrains/kotlinx/kotlinx-coroutines-core/1.6.4/kotlinx-coroutines-core-1.6.4.jar
+[00:52:16 INFO]: [SpigotLibraryLoader] [eco] Loaded library /tmp/xr-claim-lands/libraries/org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/1.6.4/kotlinx-coroutines-core-jvm-1.6.4.jar
+[00:52:16 INFO]: [SpigotLibraryLoader] [eco] Loaded library /tmp/xr-claim-lands/libraries/org/jetbrains/kotlin/kotlin-stdlib-common/1.6.21/kotlin-stdlib-common-1.6.21.jar
+[00:52:16 INFO]: [SpigotLibraryLoader] [eco] Loaded library /tmp/xr-claim-lands/libraries/org/jetbrains/kotlin/kotlin-stdlib-jdk8/1.8.10/kotlin-stdlib-jdk8-1.8.10.jar
+[00:52:16 INFO]: [SpigotLibraryLoader] [eco] Loaded library /tmp/xr-claim-lands/libraries/org/jetbrains/kotlin/kotlin-stdlib/1.8.10/kotlin-stdlib-1.8.10.jar
+[00:52:16 INFO]: [SpigotLibraryLoader] [eco] Loaded library /tmp/xr-claim-lands/libraries/org/jetbrains/kotlin/kotlin-stdlib-jdk7/1.8.10/kotlin-stdlib-jdk7-1.8.10.jar
+[00:52:16 INFO]: [SpigotLibraryLoader] [eco] Loaded library /tmp/xr-claim-lands/libraries/org/jetbrains/kotlinx/kotlinx-coroutines-reactive/1.6.4/kotlinx-coroutines-reactive-1.6.4.jar
+[00:52:16 INFO]: [SpigotLibraryLoader] [eco] Loaded library /tmp/xr-claim-lands/libraries/org/mongodb/bson-kotlin/5.6.2/bson-kotlin-5.6.2.jar
+[00:52:16 INFO]: [SpigotLibraryLoader] [eco] Loaded library /tmp/xr-claim-lands/libraries/org/jetbrains/kotlin/kotlin-reflect/1.8.10/kotlin-reflect-1.8.10.jar
+[00:52:16 INFO]: [SpigotLibraryLoader] [eco] Loaded library /tmp/xr-claim-lands/libraries/redis/clients/jedis/5.2.0/jedis-5.2.0.jar
+[00:52:16 INFO]: [SpigotLibraryLoader] [eco] Loaded library /tmp/xr-claim-lands/libraries/org/apache/commons/commons-pool2/2.12.0/commons-pool2-2.12.0.jar
+[00:52:16 INFO]: [SpigotLibraryLoader] [eco] Loaded library /tmp/xr-claim-lands/libraries/org/json/json/20240303/json-20240303.jar
+[00:52:16 INFO]: [SpigotLibraryLoader] [eco] Loaded library /tmp/xr-claim-lands/libraries/com/google/code/gson/gson/2.11.0/gson-2.11.0.jar
+[00:52:16 INFO]: [SpigotLibraryLoader] [eco] Loaded library /tmp/xr-claim-lands/libraries/io/hotmoka/toml4j/0.7.3/toml4j-0.7.3.jar
+[00:52:16 INFO]: [SpigotLibraryLoader] [eco] Loaded library /tmp/xr-claim-lands/libraries/net/kyori/adventure-api/5.0.1/adventure-api-5.0.1.jar
+[00:52:16 INFO]: [SpigotLibraryLoader] [eco] Loaded library /tmp/xr-claim-lands/libraries/net/kyori/adventure-key/5.0.1/adventure-key-5.0.1.jar
+[00:52:16 INFO]: [SpigotLibraryLoader] [eco] Loaded library /tmp/xr-claim-lands/libraries/org/jetbrains/annotations/26.1.0/annotations-26.1.0.jar
+[00:52:16 INFO]: [SpigotLibraryLoader] [eco] Loaded library /tmp/xr-claim-lands/libraries/net/kyori/adventure-text-serializer-gson/5.0.1/adventure-text-serializer-gson-5.0.1.jar
+[00:52:16 INFO]: [SpigotLibraryLoader] [eco] Loaded library /tmp/xr-claim-lands/libraries/net/kyori/adventure-text-serializer-json/5.0.1/adventure-text-serializer-json-5.0.1.jar
+[00:52:16 INFO]: [SpigotLibraryLoader] [eco] Loaded library /tmp/xr-claim-lands/libraries/net/kyori/option/1.1.0/option-1.1.0.jar
+[00:52:16 INFO]: [SpigotLibraryLoader] [eco] Loaded library /tmp/xr-claim-lands/libraries/com/google/auto/service/auto-service-annotations/1.1.1/auto-service-annotations-1.1.1.jar
+[00:52:16 INFO]: [SpigotLibraryLoader] [eco] Loaded library /tmp/xr-claim-lands/libraries/net/kyori/adventure-text-serializer-commons/5.0.1/adventure-text-serializer-commons-5.0.1.jar
+[00:52:16 INFO]: [SpigotLibraryLoader] [eco] Loaded library /tmp/xr-claim-lands/libraries/net/kyori/adventure-text-serializer-legacy/5.0.1/adventure-text-serializer-legacy-5.0.1.jar
+[00:52:16 INFO]: [SpigotLibraryLoader] [eco] Loaded library /tmp/xr-claim-lands/libraries/net/kyori/adventure-text-minimessage/5.0.1/adventure-text-minimessage-5.0.1.jar
+[00:52:16 INFO]: [SpigotLibraryLoader] [eco] Loaded library /tmp/xr-claim-lands/libraries/com/github/ben-manes/caffeine/caffeine/3.2.3/caffeine-3.2.3.jar
+[00:52:16 INFO]: [SpigotLibraryLoader] [eco] Loaded library /tmp/xr-claim-lands/libraries/org/jspecify/jspecify/1.0.0/jspecify-1.0.0.jar
+[00:52:16 INFO]: [SpigotLibraryLoader] [eco] Loaded library /tmp/xr-claim-lands/libraries/com/google/errorprone/error_prone_annotations/2.43.0/error_prone_annotations-2.43.0.jar
+[00:52:16 ERROR]: [eco] Fatal error with proxies! This plugin can't load.
+[00:52:16 ERROR]: [ModernPluginLoadingStrategy] Could not load plugin 'eco-2026.46.jar' in folder 'plugins'
+org.bukkit.plugin.InvalidPluginException: Exception initializing main class `com.willfp.eco.internal.spigot.EcoImpl'
+	at org.bukkit.plugin.java.PluginClassLoader.<init>(PluginClassLoader.java:117) ~[paper-api-26.4.build.53-alpha.jar:?]
+	at io.papermc.paper.plugin.provider.type.spigot.SpigotPluginProvider.createInstance(SpigotPluginProvider.java:125) ~[paper-26.4.jar:26.4-53-e19204b]
+	at io.papermc.paper.plugin.provider.type.spigot.SpigotPluginProvider.createInstance(SpigotPluginProvider.java:35) ~[paper-26.4.jar:26.4-53-e19204b]
+	at io.papermc.paper.plugin.entrypoint.strategy.modern.ModernPluginLoadingStrategy.loadProviders(ModernPluginLoadingStrategy.java:116) ~[paper-26.4.jar:26.4-53-e19204b]
+	at io.papermc.paper.plugin.storage.SimpleProviderStorage.enter(SimpleProviderStorage.java:38) ~[paper-26.4.jar:26.4-53-e19204b]
+	at io.papermc.paper.plugin.entrypoint.LaunchEntryPointHandler.enter(LaunchEntryPointHandler.java:39) ~[paper-26.4.jar:26.4-53-e19204b]
+	at org.bukkit.craftbukkit.CraftServer.loadPlugins(CraftServer.java:480) ~[paper-26.4.jar:26.4-53-e19204b]
+	at net.minecraft.server.dedicated.DedicatedServer.initServer(DedicatedServer.java:298) ~[paper-26.4.jar:26.4-53-e19204b]
+	at net.minecraft.server.MinecraftServer.runServer(MinecraftServer.java:1256) ~[paper-26.4.jar:26.4-53-e19204b]
+	at net.minecraft.server.MinecraftServer.lambda$spin$0(MinecraftServer.java:302) ~[paper-26.4.jar:26.4-53-e19204b]
+	at java.base/java.lang.Thread.run(Thread.java:1474) ~[?:?]
+Caused by: java.lang.reflect.InvocationTargetException
+	at java.base/jdk.internal.reflect.DirectConstructorHandleAccessor.newInstance(DirectConstructorHandleAccessor.java:74) ~[?:?]
+	at java.base/java.lang.reflect.Constructor.newInstanceWithCaller(Constructor.java:499) ~[?:?]
+	at java.base/java.lang.reflect.Constructor.newInstance(Constructor.java:483) ~[?:?]
+	at org.bukkit.plugin.java.PluginClassLoader.<init>(PluginClassLoader.java:109) ~[paper-api-26.4.build.53-alpha.jar:?]
+	... 10 more
+Caused by: com.willfp.eco.core.proxy.exceptions.ProxyError: Could not initialize proxy.
+	at eco-2026.46.jar//com.willfp.eco.internal.proxy.EcoProxyFactory.proxyErrorFrom(EcoProxyFactory.kt:47) ~[?:?]
+	at eco-2026.46.jar//com.willfp.eco.internal.proxy.EcoProxyFactory.getProxy(EcoProxyFactory.kt:37) ~[?:?]
+	at eco-2026.46.jar//com.willfp.eco.core.EcoPlugin.getProxy(EcoPlugin.java:1097) ~[?:?]
+	at eco-2026.46.jar//com.willfp.eco.internal.spigot.EcoImpl.formatMiniMessage(EcoImpl.kt:575) ~[?:?]
+	at eco-2026.46.jar//com.willfp.eco.util.StringUtils.translateMiniMessage(StringUtils.java:515) ~[?:?]
+	at eco-2026.46.jar//com.willfp.eco.util.StringUtils.processFormatting(StringUtils.java:494) ~[?:?]
+	at eco-2026.46.jar//com.willfp.eco.libs.caffeine.cache.LocalLoadingCache.lambda$newMappingFunction$0(LocalLoadingCache.java:185) ~[?:?]
+	at eco-2026.46.jar//com.willfp.eco.libs.caffeine.cache.BoundedLocalCache.lambda$doComputeIfAbsent$0(BoundedLocalCache.java:2707) ~[?:?]
+	at java.base/java.util.concurrent.ConcurrentHashMap.compute(ConcurrentHashMap.java:1932) ~[?:?]
+	at eco-2026.46.jar//com.willfp.eco.libs.caffeine.cache.BoundedLocalCache.doComputeIfAbsent(BoundedLocalCache.java:2705) ~[?:?]
+	at eco-2026.46.jar//com.willfp.eco.libs.caffeine.cache.BoundedLocalCache.computeIfAbsent(BoundedLocalCache.java:2686) ~[?:?]
+	at eco-2026.46.jar//com.willfp.eco.libs.caffeine.cache.LocalCache.computeIfAbsent(LocalCache.java:112) ~[?:?]
+	at eco-2026.46.jar//com.willfp.eco.libs.caffeine.cache.LocalLoadingCache.get(LocalLoadingCache.java:60) ~[?:?]
+	at eco-2026.46.jar//com.willfp.eco.internal.cache.CaffeineEcoCache.get(CaffeineEcoCache.java:76) ~[?:?]
+	at eco-2026.46.jar//com.willfp.eco.util.StringUtils.format(StringUtils.java:397) ~[?:?]
+	at eco-2026.46.jar//com.willfp.eco.util.StringUtils.format(StringUtils.java:310) ~[?:?]
+	at eco-2026.46.jar//com.willfp.eco.internal.logging.EcoLogger.info(EcoLogger.kt:11) ~[?:?]
+	at eco-2026.46.jar//com.willfp.eco.core.EcoPlugin.<init>(EcoPlugin.java:373) ~[?:?]
+	at eco-2026.46.jar//com.willfp.eco.core.EcoPlugin.<init>(EcoPlugin.java:219) ~[?:?]
+	at eco-2026.46.jar//com.willfp.eco.internal.spigot.EcoSpigotPlugin.<init>(EcoSpigotPlugin.kt:257) ~[?:?]
+	at eco-2026.46.jar//com.willfp.eco.internal.spigot.EcoImpl.<init>(EcoImpl.kt:138) ~[?:?]
+	at java.base/jdk.internal.reflect.DirectConstructorHandleAccessor.newInstance(DirectConstructorHandleAccessor.java:62) ~[?:?]
+	... 13 more
+Caused by: com.willfp.eco.core.proxy.exceptions.UnsupportedVersionError: You're running an unsupported server version: v26_4
+	at eco-2026.46.jar//com.willfp.eco.internal.proxy.EcoProxyFactory.proxyErrorFrom(EcoProxyFactory.kt:49) ~[?:?]
+	... 34 more
+[00:52:16 ERROR]: [eco] Fatal error with proxies! This plugin can't load.
+[00:52:16 ERROR]: [ModernPluginLoadingStrategy] Could not load plugin 'libreforge-2026.46.jar' in folder 'plugins'
+org.bukkit.plugin.InvalidPluginException: Exception initializing main class `com.willfp.libreforge.LibreforgeSpigotPlugin'
+	at org.bukkit.plugin.java.PluginClassLoader.<init>(PluginClassLoader.java:117) ~[paper-api-26.4.build.53-alpha.jar:?]
+	at io.papermc.paper.plugin.provider.type.spigot.SpigotPluginProvider.createInstance(SpigotPluginProvider.java:125) ~[paper-26.4.jar:26.4-53-e19204b]
+	at io.papermc.paper.plugin.provider.type.spigot.SpigotPluginProvider.createInstance(SpigotPluginProvider.java:35) ~[paper-26.4.jar:26.4-53-e19204b]
+	at io.papermc.paper.plugin.entrypoint.strategy.modern.ModernPluginLoadingStrategy.loadProviders(ModernPluginLoadingStrategy.java:116) ~[paper-26.4.jar:26.4-53-e19204b]
+	at io.papermc.paper.plugin.storage.SimpleProviderStorage.enter(SimpleProviderStorage.java:38) ~[paper-26.4.jar:26.4-53-e19204b]
+	at io.papermc.paper.plugin.entrypoint.LaunchEntryPointHandler.enter(LaunchEntryPointHandler.java:39) ~[paper-26.4.jar:26.4-53-e19204b]
+	at org.bukkit.craftbukkit.CraftServer.loadPlugins(CraftServer.java:480) ~[paper-26.4.jar:26.4-53-e19204b]
+	at net.minecraft.server.dedicated.DedicatedServer.initServer(DedicatedServer.java:298) ~[paper-26.4.jar:26.4-53-e19204b]
+	at net.minecraft.server.MinecraftServer.runServer(MinecraftServer.java:1256) ~[paper-26.4.jar:26.4-53-e19204b]
+	at net.minecraft.server.MinecraftServer.lambda$spin$0(MinecraftServer.java:302) ~[paper-26.4.jar:26.4-53-e19204b]
+	at java.base/java.lang.Thread.run(Thread.java:1474) ~[?:?]
+Caused by: java.lang.reflect.InvocationTargetException
+	at java.base/jdk.internal.reflect.DirectConstructorHandleAccessor.newInstance(DirectConstructorHandleAccessor.java:74) ~[?:?]
+	at java.base/java.lang.reflect.Constructor.newInstanceWithCaller(Constructor.java:499) ~[?:?]
+	at java.base/java.lang.reflect.Constructor.newInstance(Constructor.java:483) ~[?:?]
+	at org.bukkit.plugin.java.PluginClassLoader.<init>(PluginClassLoader.java:109) ~[paper-api-26.4.build.53-alpha.jar:?]
+	... 10 more
+Caused by: com.willfp.eco.core.proxy.exceptions.ProxyError: Could not initialize proxy.
+	at eco-2026.46.jar//com.willfp.eco.internal.proxy.EcoProxyFactory.proxyErrorFrom(EcoProxyFactory.kt:47) ~[?:?]
+	at eco-2026.46.jar//com.willfp.eco.internal.proxy.EcoProxyFactory.getProxy(EcoProxyFactory.kt:37) ~[?:?]
+	at eco-2026.46.jar//com.willfp.eco.core.EcoPlugin.getProxy(EcoPlugin.java:1097) ~[?:?]
+	at eco-2026.46.jar//com.willfp.eco.internal.spigot.EcoImpl.formatMiniMessage(EcoImpl.kt:575) ~[?:?]
+	at eco-2026.46.jar//com.willfp.eco.util.StringUtils.translateMiniMessage(StringUtils.java:515) ~[?:?]
+	at eco-2026.46.jar//com.willfp.eco.util.StringUtils.processFormatting(StringUtils.java:494) ~[?:?]
+	at eco-2026.46.jar//com.willfp.eco.libs.caffeine.cache.LocalLoadingCache.lambda$newMappingFunction$0(LocalLoadingCache.java:185) ~[?:?]
+	at eco-2026.46.jar//com.willfp.eco.libs.caffeine.cache.BoundedLocalCache.lambda$doComputeIfAbsent$0(BoundedLocalCache.java:2707) ~[?:?]
+	at java.base/java.util.concurrent.ConcurrentHashMap.compute(ConcurrentHashMap.java:1932) ~[?:?]
+	at eco-2026.46.jar//com.willfp.eco.libs.caffeine.cache.BoundedLocalCache.doComputeIfAbsent(BoundedLocalCache.java:2705) ~[?:?]
+	at eco-2026.46.jar//com.willfp.eco.libs.caffeine.cache.BoundedLocalCache.computeIfAbsent(BoundedLocalCache.java:2686) ~[?:?]
+	at eco-2026.46.jar//com.willfp.eco.libs.caffeine.cache.LocalCache.computeIfAbsent(LocalCache.java:112) ~[?:?]
+	at eco-2026.46.jar//com.willfp.eco.libs.caffeine.cache.LocalLoadingCache.get(LocalLoadingCache.java:60) ~[?:?]
+	at eco-2026.46.jar//com.willfp.eco.internal.cache.CaffeineEcoCache.get(CaffeineEcoCache.java:76) ~[?:?]
+	at eco-2026.46.jar//com.willfp.eco.util.StringUtils.format(StringUtils.java:397) ~[?:?]
+	at eco-2026.46.jar//com.willfp.eco.util.StringUtils.format(StringUtils.java:310) ~[?:?]
+	at eco-2026.46.jar//com.willfp.eco.internal.logging.EcoLogger.info(EcoLogger.kt:11) ~[?:?]
+	at eco-2026.46.jar//com.willfp.eco.core.EcoPlugin.<init>(EcoPlugin.java:373) ~[?:?]
+	at eco-2026.46.jar//com.willfp.eco.core.EcoPlugin.<init>(EcoPlugin.java:219) ~[?:?]
+	at libreforge-2026.46.jar//com.willfp.libreforge.LibreforgeSpigotPlugin.<init>(LibreforgeSpigotPlugin.kt:103) ~[?:?]
+	at java.base/jdk.internal.reflect.DirectConstructorHandleAccessor.newInstance(DirectConstructorHandleAccessor.java:62) ~[?:?]
+	... 13 more
+Caused by: com.willfp.eco.core.proxy.exceptions.UnsupportedVersionError: You're running an unsupported server version: v26_4
+	at eco-2026.46.jar//com.willfp.eco.internal.proxy.EcoProxyFactory.proxyErrorFrom(EcoProxyFactory.kt:49) ~[?:?]
+	... 33 more
+[00:52:16 ERROR]: [eco] Fatal error with proxies! This plugin can't load.
+[00:52:16 ERROR]: [ModernPluginLoadingStrategy] Could not load plugin 'EcoEnchants-2026.46.jar' in folder 'plugins'
+org.bukkit.plugin.InvalidPluginException: Exception initializing main class `com.willfp.ecoenchants.EcoEnchantsPlugin'
+	at org.bukkit.plugin.java.PluginClassLoader.<init>(PluginClassLoader.java:117) ~[paper-api-26.4.build.53-alpha.jar:?]
+	at io.papermc.paper.plugin.provider.type.spigot.SpigotPluginProvider.createInstance(SpigotPluginProvider.java:125) ~[paper-26.4.jar:26.4-53-e19204b]
+	at io.papermc.paper.plugin.provider.type.spigot.SpigotPluginProvider.createInstance(SpigotPluginProvider.java:35) ~[paper-26.4.jar:26.4-53-e19204b]
+	at io.papermc.paper.plugin.entrypoint.strategy.modern.ModernPluginLoadingStrategy.loadProviders(ModernPluginLoadingStrategy.java:116) ~[paper-26.4.jar:26.4-53-e19204b]
+	at io.papermc.paper.plugin.storage.SimpleProviderStorage.enter(SimpleProviderStorage.java:38) ~[paper-26.4.jar:26.4-53-e19204b]
+	at io.papermc.paper.plugin.entrypoint.LaunchEntryPointHandler.enter(LaunchEntryPointHandler.java:39) ~[paper-26.4.jar:26.4-53-e19204b]
+	at org.bukkit.craftbukkit.CraftServer.loadPlugins(CraftServer.java:480) ~[paper-26.4.jar:26.4-53-e19204b]
+	at net.minecraft.server.dedicated.DedicatedServer.initServer(DedicatedServer.java:298) ~[paper-26.4.jar:26.4-53-e19204b]
+	at net.minecraft.server.MinecraftServer.runServer(MinecraftServer.java:1256) ~[paper-26.4.jar:26.4-53-e19204b]
+	at net.minecraft.server.MinecraftServer.lambda$spin$0(MinecraftServer.java:302) ~[paper-26.4.jar:26.4-53-e19204b]
+	at java.base/java.lang.Thread.run(Thread.java:1474) ~[?:?]
+Caused by: java.lang.reflect.InvocationTargetException
+	at java.base/jdk.internal.reflect.DirectConstructorHandleAccessor.newInstance(DirectConstructorHandleAccessor.java:74) ~[?:?]
+	at java.base/java.lang.reflect.Constructor.newInstanceWithCaller(Constructor.java:499) ~[?:?]
+	at java.base/java.lang.reflect.Constructor.newInstance(Constructor.java:483) ~[?:?]
+	at org.bukkit.plugin.java.PluginClassLoader.<init>(PluginClassLoader.java:109) ~[paper-api-26.4.build.53-alpha.jar:?]
+	... 10 more
+Caused by: com.willfp.eco.core.proxy.exceptions.ProxyError: Could not initialize proxy.
+	at eco-2026.46.jar//com.willfp.eco.internal.proxy.EcoProxyFactory.proxyErrorFrom(EcoProxyFactory.kt:47) ~[?:?]
+	at eco-2026.46.jar//com.willfp.eco.internal.proxy.EcoProxyFactory.getProxy(EcoProxyFactory.kt:37) ~[?:?]
+	at eco-2026.46.jar//com.willfp.eco.core.EcoPlugin.getProxy(EcoPlugin.java:1097) ~[?:?]
+	at eco-2026.46.jar//com.willfp.eco.internal.spigot.EcoImpl.formatMiniMessage(EcoImpl.kt:575) ~[?:?]
+	at eco-2026.46.jar//com.willfp.eco.util.StringUtils.translateMiniMessage(StringUtils.java:515) ~[?:?]
+	at eco-2026.46.jar//com.willfp.eco.util.StringUtils.processFormatting(StringUtils.java:494) ~[?:?]
+	at eco-2026.46.jar//com.willfp.eco.libs.caffeine.cache.LocalLoadingCache.lambda$newMappingFunction$0(LocalLoadingCache.java:185) ~[?:?]
+	at eco-2026.46.jar//com.willfp.eco.libs.caffeine.cache.BoundedLocalCache.lambda$doComputeIfAbsent$0(BoundedLocalCache.java:2707) ~[?:?]
+	at java.base/java.util.concurrent.ConcurrentHashMap.compute(ConcurrentHashMap.java:1932) ~[?:?]
+	at eco-2026.46.jar//com.willfp.eco.libs.caffeine.cache.BoundedLocalCache.doComputeIfAbsent(BoundedLocalCache.java:2705) ~[?:?]
+	at eco-2026.46.jar//com.willfp.eco.libs.caffeine.cache.BoundedLocalCache.computeIfAbsent(BoundedLocalCache.java:2686) ~[?:?]
+	at eco-2026.46.jar//com.willfp.eco.libs.caffeine.cache.LocalCache.computeIfAbsent(LocalCache.java:112) ~[?:?]
+	at eco-2026.46.jar//com.willfp.eco.libs.caffeine.cache.LocalLoadingCache.get(LocalLoadingCache.java:60) ~[?:?]
+	at eco-2026.46.jar//com.willfp.eco.internal.cache.CaffeineEcoCache.get(CaffeineEcoCache.java:76) ~[?:?]
+	at eco-2026.46.jar//com.willfp.eco.util.StringUtils.format(StringUtils.java:397) ~[?:?]
+	at eco-2026.46.jar//com.willfp.eco.util.StringUtils.format(StringUtils.java:310) ~[?:?]
+	at eco-2026.46.jar//com.willfp.eco.internal.logging.EcoLogger.info(EcoLogger.kt:11) ~[?:?]
+	at eco-2026.46.jar//com.willfp.eco.core.EcoPlugin.<init>(EcoPlugin.java:373) ~[?:?]
+	at eco-2026.46.jar//com.willfp.eco.core.EcoPlugin.<init>(EcoPlugin.java:219) ~[?:?]
+	at EcoEnchants-2026.46.jar//com.willfp.ecoenchants.libreforge.loader.LibreforgePlugin.<init>(LibreforgePlugin.kt:28) ~[?:?]
+	at EcoEnchants-2026.46.jar//com.willfp.ecoenchants.EcoEnchantsPlugin.<init>(EcoEnchantsPlugin.kt:55) ~[?:?]
+	at java.base/jdk.internal.reflect.DirectConstructorHandleAccessor.newInstance(DirectConstructorHandleAccessor.java:62) ~[?:?]
+	... 13 more
+Caused by: com.willfp.eco.core.proxy.exceptions.UnsupportedVersionError: You're running an unsupported server version: v26_4
+	at eco-2026.46.jar//com.willfp.eco.internal.proxy.EcoProxyFactory.proxyErrorFrom(EcoProxyFactory.kt:49) ~[?:?]
+	... 34 more
+[00:52:16 INFO]: [LuckPerms] Loading server plugin LuckPerms v5.5.71
+[00:52:22 INFO]: [LuckPerms] Loading configuration...
+[00:52:22 INFO]: [Vault] Loading server plugin Vault v1.7.3-b131
+[00:52:22 INFO]: [Lands] Loading server plugin Lands v9.3.0
+[00:52:22 WARN]: [Lands] This version of Lands does not support your server version. Supported versions are 1.20.0 - 26.3.0. If your server version is lower than 1.20.0: This plugin won't function correctly and it's clearly described on the top of plugin page that your server version is not supported.
+[00:52:22 WARN]: [Lands] This version of Lands does not support your server version. Supported versions are 1.20.0 - 26.3.0. If your server version is lower than 1.20.0: This plugin won't function correctly and it's clearly described on the top of plugin page that your server version is not supported.
+[00:52:22 WARN]: [Lands] This version of Lands does not support your server version. Supported versions are 1.20.0 - 26.3.0. If your server version is lower than 1.20.0: This plugin won't function correctly and it's clearly described on the top of plugin page that your server version is not supported.
+[00:52:22 WARN]: [Lands] This version of Lands does not support your server version. Supported versions are 1.20.0 - 26.3.0. If your server version is lower than 1.20.0: This plugin won't function correctly and it's clearly described on the top of plugin page that your server version is not supported.
+[00:52:23 INFO]: [Lands] [Theme] Loaded 27 theme token(s), 1 GUI, 1 dialog and 7 Bedrock override(s).
+[00:52:23 INFO]: [Lands] Using default item currency for economy. You can edit the currency item for each locale in the corresponding GUI language files. Strict mode: false
+[00:52:23 INFO]: Environment: Environment[discoveryUrl=https://discovery.minecraftservices.com/minecraft/client, name=PROD]
+[00:52:23 INFO]: [Lands] Using SQLite: /tmp/xr-claim-lands/plugins/Lands/Data
+[00:52:23 INFO]: [Lands] Successfully connected to SQL database.
+[00:52:23 INFO]: [Lands] Setting up tables...
+[00:52:23 INFO]: [Lands] Fresh database detected for `lands_schema_version` - baselined directly to schema version 16 instead of replaying migrations.
+[00:52:23 INFO]: [Lands] Your SQL DBMS version: 3.49.1 (SQLite) Wiki: https://wiki.incredibleplugins.com/lands/setup/database
+[00:52:23 INFO]: [Lands] Successfully connected to SQL database.
+[00:52:23 INFO]: <dark_gray>[<green>Lands<dark_gray>] <yellow>It seems like this is your first time using Lands. Here is some information to get you started:
+[00:52:23 INFO]: <yellow>Setup: https://wiki.incredibleplugins.com/lands/configuration/installation
+[00:52:23 INFO]: <yellow>Encountering issues or having questions? Let us know on Discord: https://discord.incredibleplugins.com
+[00:52:23 INFO]:  
+[00:52:23 INFO]: [XrWarp] Loading server plugin XrWarp v2.3.1
+[00:52:23 INFO]: [TestWorld] Loading server plugin TestWorld v1.0.0
+[00:52:23 INFO]: [LuckPerms] Enabling LuckPerms v5.5.71
+[00:52:23 INFO]:         __    
+[00:52:23 INFO]:   |    |__)   LuckPerms v5.5.71
+[00:52:23 INFO]:   |___ |      Running on Bukkit - Paper
+[00:52:23 INFO]: 
+[00:52:30 INFO]: [LuckPerms] Loading storage provider... [H2]
+[00:52:31 INFO]: [LuckPerms] Loading internal permission managers...
+[00:52:31 INFO]: [LuckPerms] Performing initial data load...
+[00:52:31 INFO]: [LuckPerms] Successfully enabled. (took 7666ms)
+[00:52:31 INFO]: [Vault] Enabling Vault v1.7.3-b131
+[00:52:31 INFO]: [Vault] [Permission] SuperPermissions loaded as backup permission system.
+[00:52:31 INFO]: [Vault] Enabled Version 1.7.3-b131
+[00:52:31 INFO]: [LuckPerms] Registered Vault permission & chat hook.
+[00:52:31 WARN]: **** SERVER IS RUNNING IN OFFLINE/INSECURE MODE!
+[00:52:31 WARN]: The server will make no attempt to authenticate usernames. Beware.
+[00:52:31 WARN]: While this makes the game possible to play without internet access, it also opens up the ability for hackers to connect with any username they choose.
+[00:52:31 WARN]: To change this, set "online-mode" to "true" in the server.properties file.
+[00:52:31 INFO]: Preparing level "world"
+[00:52:31 INFO]: Selecting spawn point for level 'minecraft:overworld'...
+[00:52:32 INFO]: Selecting spawn point for level 'minecraft:the_nether'...
+[00:52:32 INFO]: Selecting spawn point for level 'minecraft:the_end'...
+[00:52:32 INFO]: Loading 0 persistent chunks for level 'minecraft:overworld'...
+[00:52:32 INFO]: Preparing spawn area: 100%
+[00:52:32 INFO]: Prepared spawn area in 1128 ms
+[00:52:32 INFO]: Loading 0 persistent chunks for level 'minecraft:the_nether'...
+[00:52:32 INFO]: Preparing spawn area: 100%
+[00:52:32 INFO]: Prepared spawn area in 697 ms
+[00:52:32 INFO]: Loading 0 persistent chunks for level 'minecraft:the_end'...
+[00:52:32 INFO]: Preparing spawn area: 100%
+[00:52:32 INFO]: Prepared spawn area in 145 ms
+[00:52:32 INFO]: Done preparing level "world" (1.401s)
+[00:52:32 INFO]: [Lands] Enabling Lands v9.3.0
+[00:52:32 INFO]: [Lands]  _                        _      
+[00:52:32 INFO]: [Lands] | |                      | |     
+[00:52:32 INFO]: [Lands] | |      __ _  _ __    __| | ___ 
+[00:52:32 INFO]: [Lands] | |     / _` || '_ \  / _` |/ __|
+[00:52:32 INFO]: [Lands] | |____| (_| || | | || (_| |\__ \
+[00:52:32 INFO]: [Lands] \_____/ \__,_||_| |_| \__,_||___/
+[00:52:32 INFO]: [Lands] Version: 9.3.0 Previous: 9.3.0
+[00:52:32 INFO]: [Lands] Server: UNSUPPORTED running Paper
+[00:52:32 INFO]: [Lands] Licensed to: %%__USER__%%
+[00:52:32 INFO]: [Lands] Experiencing issues or having questions? Join our Discord!
+[00:52:32 INFO]: [Lands] Discord: https://discord.incredibleplugins.com
+[00:52:32 INFO]: [Lands] Wiki: https://wiki.incredibleplugins.com/lands
+[00:52:32 INFO]: [Lands]  
+[00:52:33 INFO]: [Lands] Performing initial data load.
+[00:52:33 INFO]: [Lands] There are currently 0 created land(s).
+[00:52:33 INFO]: [Lands] Initial data load took 25 ms.
+[00:52:33 INFO]: [XrWarp] Enabling XrWarp v2.3.1
+[00:52:33 INFO]: [com.xrwarp.libs.hikari.HikariDataSource] XrWarp-DB - Starting...
+[00:52:33 INFO]: [com.xrwarp.libs.hikari.pool.HikariPool] XrWarp-DB - Added connection conn1: url=jdbc:h2:file:/tmp/xr-claim-lands/plugins/XrWarp/data/xrwarp user=
+[00:52:33 INFO]: [com.xrwarp.libs.hikari.HikariDataSource] XrWarp-DB - Start completed.
+[00:52:33 INFO]: [XrWarp] 存储后端已连接：H2 文件 /tmp/xr-claim-lands/plugins/XrWarp/data/xrwarp，表前缀=xrwarp_
+[00:52:33 INFO]: [XrWarp] 首次进服记录按 UUID 查询（不预载全表），后端=H2 文件 /tmp/xr-claim-lands/plugins/XrWarp/data/xrwarp，当前记录=0 条，读缓存上限=4096 TTL=300000ms
+[00:52:33 INFO]: [XrWarp] 预检点池已启用：[world]
+[00:52:33 INFO]: [XrWarp] 异步出生事件已注册：首次进服会在落地前改写初始位置。
+[00:52:33 INFO]: [XrWarp] 跨服传送未启用（cross-server.enabled=false）
+[00:52:33 INFO]: [XrWarp] XrWarp 已启用：进服=false，随机传送=true，跨服=关闭，存储=H2 文件 /tmp/xr-claim-lands/plugins/XrWarp/data/xrwarp，可用领地 provider=1
+[00:52:33 INFO]: [TestWorld] Enabling TestWorld v1.0.0
+[00:52:33 INFO]: [spark] Starting background profiler...
+[00:52:34 INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:overworld
+[00:52:34 INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_nether
+[00:52:34 INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_end
+[00:52:34 INFO]: Running delayed init tasks
+[00:52:34 INFO]: [Lands] [Integrations] Successfully integrated LuckPerms for offline permission lookups.
+[00:52:34 WARN]: [Lands] No economy plugin found that hooks into Vault.
+[00:52:34 INFO]: [Lands] Using default item currency for economy. You can edit the currency item for each locale in the corresponding GUI language files. Strict mode: false
+[00:52:34 INFO]: [Lands] [Integrations] Successfully loaded LuckPerms contexts. More information: https://wiki.incredibleplugins.com/lands/permissions-and-staff-tools/luckperms-context
+[00:52:34 WARN]: [Lands] [Taxes] No economy plugin enabled / configured. You won't be able to use taxes.
+[00:52:34 WARN]: [Lands] [Taxes] No economy plugin enabled. You won't be able to use upkeep. To use the upkeep feature, please setup a Vault economy plugin.
+[00:52:34 INFO]: [Lands] [Economy] Next economic tasks (taxes, upkeep, nations upkeep) execution is in 7 day(s), 22 hour(s), 7 minute(s), 25 second(s). Interval: 7 day(s)
+[00:52:34 INFO]: [Lands] [Expiration] Preview: the checks only log what would happen. Set land.expiration.status to active in config.yml to apply them.
+[00:52:34 INFO]: Done (66.652s)! For help, type "help"
+[00:52:34 INFO]: [Vault] Checking for Updates ... 
+[00:52:35 INFO]: [Vault] No new version available
+[00:52:35 INFO]: *** Currently you are 18 builds behind ***
+[00:52:35 INFO]: *** It is highly recommended to download the latest build from https://papermc.io/downloads/paper ***
+[00:52:39 INFO]: [Lands] There is a new version available: 9.4.0
+[00:52:40 INFO]: - lands 可用=true 连续异常=0
+[00:52:40 INFO]: - towny 可用=false 连续异常=0
+[00:52:40 INFO]: - worldguard 可用=false 连续异常=0
+[00:52:40 INFO]: - griefprevention 可用=false 连续异常=0
+[00:52:40 INFO]: - residence 可用=false 连续异常=0
+[00:52:40 INFO]: - redprotect 可用=false 连续异常=0
+[00:52:54 INFO]: UUID of player Land84Test is 04e63418-dddc-3b0c-b015-09425192b937
+[00:52:54 INFO]: [HorriblePlayerLoginEventHack] You have plugins listening to the PlayerLoginEvent, this will cause re-configuration APIs to be unavailable: [LuckPerms]
+[00:52:56 INFO]: System chat: Land84Test joined the game
+[00:52:56 INFO]: Land84Test[/127.0.0.1:34764] logged in with entity id 1 at ([minecraft:overworld]6.5, -60.0, -1.5)
+[00:52:59 INFO]: System chat: Made Land84Test a server operator
+[00:52:59 ERROR]: Error executing task on Server
+java.lang.UnsupportedOperationException: Invalid argument type: integer()
+	at net.minecraft.commands.arguments.SerializableArgument.castOrThrow(SerializableArgument.java:40) ~[paper-26.4.jar:26.4-53-e19204b]
+	at net.minecraft.commands.arguments.SerializableArgument.unwrapOrThrow(SerializableArgument.java:45) ~[paper-26.4.jar:26.4-53-e19204b]
+	at net.minecraft.network.protocol.game.ClientboundCommandsPacket.createEntry(ClientboundCommandsPacket.java:171) ~[paper-26.4.jar:26.4-53-e19204b]
+	at net.minecraft.network.protocol.game.ClientboundCommandsPacket.createEntries(ClientboundCommandsPacket.java:117) ~[paper-26.4.jar:26.4-53-e19204b]
+	at net.minecraft.network.protocol.game.ClientboundCommandsPacket.<init>(ClientboundCommandsPacket.java:62) ~[paper-26.4.jar:26.4-53-e19204b]
+	at net.minecraft.commands.Commands.lambda$sendCommands$1(Commands.java:497) ~[paper-26.4.jar:26.4-53-e19204b]
+	at net.minecraft.server.TickTask.run(TickTask.java:18) ~[paper-26.4.jar:26.4-53-e19204b]
+	at net.minecraft.util.thread.BlockableEventLoop.doRunTask(BlockableEventLoop.java:207) ~[paper-26.4.jar:26.4-53-e19204b]
+	at net.minecraft.util.thread.ReentrantBlockableEventLoop.doRunTask(ReentrantBlockableEventLoop.java:24) ~[paper-26.4.jar:26.4-53-e19204b]
+	at net.minecraft.server.MinecraftServer.doRunTask(MinecraftServer.java:1525) ~[paper-26.4.jar:26.4-53-e19204b]
+	at net.minecraft.server.MinecraftServer.doRunTask(MinecraftServer.java:190) ~[paper-26.4.jar:26.4-53-e19204b]
+	at net.minecraft.util.thread.BlockableEventLoop.pollTask(BlockableEventLoop.java:182) ~[paper-26.4.jar:26.4-53-e19204b]
+	at net.minecraft.server.MinecraftServer.pollTaskInternal(MinecraftServer.java:1505) ~[paper-26.4.jar:26.4-53-e19204b]
+	at net.minecraft.server.MinecraftServer.pollTask(MinecraftServer.java:1499) ~[paper-26.4.jar:26.4-53-e19204b]
+	at net.minecraft.server.MinecraftServer.recordTaskExecutionTimeWhileWaiting(MinecraftServer.java:1228) ~[paper-26.4.jar:26.4-53-e19204b]
+	at net.minecraft.server.MinecraftServer.runServer(MinecraftServer.java:1345) ~[paper-26.4.jar:26.4-53-e19204b]
+	at net.minecraft.server.MinecraftServer.lambda$spin$0(MinecraftServer.java:302) ~[paper-26.4.jar:26.4-53-e19204b]
+	at java.base/java.lang.Thread.run(Thread.java:1474) ~[?:?]
+[00:53:02 INFO]: Land84Test issued server command: /xrwarp rtp world
+[00:53:02 INFO]: [Lands] [Integrations] 3rd party plugin hooking into Lands: XrWarp
+[00:53:15 INFO]: [XrWarp] RTP 搜索统计（只读，启动以来累计）
+[00:53:15 INFO]: 搜索：开始=0，成功=0，无落点=0，超时=0，取消=0，异常=0
+[00:53:15 INFO]: 区块：加载=0，检查列=0，背压跳过=0，活跃搜索=0
+[00:53:15 INFO]: 候选：落点=0，地形=0，群系=0，领地=0，边界=0，坏区块=0，超时=0，其他=0
+[00:53:15 INFO]: 耗时：样本=0，P50=0ms，P95=0ms
+[00:53:15 INFO]: 背压：正常，在途=0/24，需求补货=开，坏点=0 条
+[00:53:18 INFO]: Land84Test issued server command: /lands create TestLand
+[00:53:23 INFO]: [XrWarp] 预检点池已重建：[world]
+[00:53:23 INFO]: [XrWarp] 跨服传送未启用（cross-server.enabled=false）
+[00:53:23 INFO]: [XrWarp] 配置、点池、领地 provider、跨服通道已重载；storage 段修改需要重启
+[00:53:27 INFO]: Land84Test issued server command: /xrwarp rtp world
+[00:53:38 INFO]: [XrWarp] RTP 搜索统计（只读，启动以来累计）
+[00:53:38 INFO]: 搜索：开始=1，成功=0，无落点=1，超时=0，取消=0，异常=0
+[00:53:38 INFO]: 区块：加载=20，检查列=60，背压跳过=0，活跃搜索=0
+[00:53:38 INFO]: 候选：落点=0，地形=0，群系=0，领地=20，边界=0，坏区块=0，超时=0，其他=0
+[00:53:38 INFO]: 耗时：样本=1，P50=1858ms，P95=1858ms
+[00:53:38 INFO]: 背压：正常，在途=0/24，需求补货=开，坏点=0 条
+[00:53:40 INFO]: System chat: Stopping the server
+[00:53:40 INFO]: Stopping server
+[00:53:40 INFO]: [TestWorld] Disabling TestWorld v1.0.0
+[00:53:40 INFO]: [XrWarp] Disabling XrWarp v2.3.1
+[00:53:40 INFO]: [Lands] Disabling Lands v9.3.0
+[00:53:40 INFO]: [com.xrwarp.libs.hikari.HikariDataSource] XrWarp-DB - Shutdown initiated...
+[00:53:40 INFO]: [Lands] Closing storage.
+[00:53:40 INFO]: [com.xrwarp.libs.hikari.HikariDataSource] XrWarp-DB - Shutdown completed.
+[00:53:40 INFO]: [Lands] Took 14 ms.
+[00:53:40 INFO]: [Vault] Disabling Vault v1.7.3-b131
+[00:53:40 INFO]: [LuckPerms] Disabling LuckPerms v5.5.71
+[00:53:40 INFO]: [LuckPerms] Starting shutdown process...
+[00:53:40 INFO]: [LuckPerms] Closing storage...
+[00:53:40 INFO]: [LuckPerms] Goodbye!
+[00:53:40 INFO]: Saving players
+[00:53:40 INFO]: Land84Test lost connection: Server closed
+[00:53:40 INFO]: Saving worlds
+[00:53:40 INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:overworld
+[00:53:40 INFO]: [ChunkHolderManager] Waiting 60s for chunk system to halt for world 'minecraft:overworld'
+[00:53:40 INFO]: [ChunkHolderManager] Halted chunk system for world 'minecraft:overworld'
+[00:53:40 INFO]: [ChunkHolderManager] Saving all chunkholders for world 'minecraft:overworld'
+[00:53:41 INFO]: [ChunkHolderManager] Saved 2209 block chunks, 642 entity chunks, 1 poi chunks in world 'minecraft:overworld' in 0.48s
+[00:53:41 INFO]: [ChunkHolderManager] Waiting 60s for chunk I/O to halt for world 'minecraft:overworld'
+[00:53:41 INFO]: [ChunkHolderManager] Halted I/O scheduler for world 'minecraft:overworld'
+[00:53:41 INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_nether
+[00:53:41 INFO]: [ChunkHolderManager] Waiting 60s for chunk system to halt for world 'minecraft:the_nether'
+[00:53:41 INFO]: [ChunkHolderManager] Halted chunk system for world 'minecraft:the_nether'
+[00:53:41 INFO]: [ChunkHolderManager] Saving all chunkholders for world 'minecraft:the_nether'
+[00:53:41 INFO]: [ChunkHolderManager] Saved 0 block chunks, 0 entity chunks, 0 poi chunks in world 'minecraft:the_nether' in 0.00s
+[00:53:41 INFO]: [ChunkHolderManager] Waiting 60s for chunk I/O to halt for world 'minecraft:the_nether'
+[00:53:41 INFO]: [ChunkHolderManager] Halted I/O scheduler for world 'minecraft:the_nether'
+[00:53:41 INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_end
+[00:53:41 INFO]: [ChunkHolderManager] Waiting 60s for chunk system to halt for world 'minecraft:the_end'
+[00:53:41 INFO]: [ChunkHolderManager] Halted chunk system for world 'minecraft:the_end'
+[00:53:41 INFO]: [ChunkHolderManager] Saving all chunkholders for world 'minecraft:the_end'
+[00:53:41 INFO]: [ChunkHolderManager] Saved 0 block chunks, 0 entity chunks, 0 poi chunks in world 'minecraft:the_end' in 0.00s
+[00:53:41 INFO]: [ChunkHolderManager] Waiting 60s for chunk I/O to halt for world 'minecraft:the_end'
+[00:53:41 INFO]: [ChunkHolderManager] Halted I/O scheduler for world 'minecraft:the_end'
+[00:53:41 INFO]: Waiting for all RegionFile I/O tasks to complete...
+[00:53:41 INFO]: All RegionFile I/O tasks to complete
+[00:53:41 INFO]: [MoonriseCommon] Awaiting termination of worker pool for up to 60s...
+[00:53:41 INFO]: [MoonriseCommon] Awaiting termination of I/O pool for up to 60s...

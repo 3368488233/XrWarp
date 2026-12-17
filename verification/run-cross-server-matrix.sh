@@ -54,7 +54,7 @@ sys.exit(1)
 PY
   echo "[3/3] 真实 Redis 传输冒烟（127.0.0.1:${PORT}）..." | tee -a "$LOG"
   "$MVN" -B -Dtest=RedisBusRealServerTest -Dxrwarp.real.redis.exclude=none -Dxrwarp.real.redis.port="$PORT" test 2>&1 | tee -a "$LOG"
-  grep -q "Tests run: 1, Failures: 0, Errors: 0, Skipped: 0.*RedisBusRealServerTest" "$LOG"
+  grep -q "Tests run: 2, Failures: 0, Errors: 0, Skipped: 0.*RedisBusRealServerTest" "$LOG"
   kill "$REDIS_PID" 2>/dev/null || true
   wait "$REDIS_PID" 2>/dev/null || true
   trap - EXIT

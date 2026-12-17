@@ -1,0 +1,66 @@
+[INFO] Scanning for projects...
+[INFO] 
+[INFO] -------------------------< com.xrwarp:XrWarp >--------------------------
+[INFO] Building XrWarp 2.3.1
+[INFO]   from pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- jacoco:0.8.12:prepare-agent (prepare-agent) @ XrWarp ---
+[INFO] argLine set to -javaagent:/home/user/.m2/repository/org/jacoco/org.jacoco.agent/0.8.12/org.jacoco.agent-0.8.12-runtime.jar=destfile=/home/user/Doubao/chats/38453971317871106/XrWarp/target/jacoco.exec
+[INFO] 
+[INFO] --- resources:3.3.1:resources (default-resources) @ XrWarp ---
+[INFO] Copying 12 resources from src/main/resources to target/classes
+[INFO] 
+[INFO] --- compiler:3.13.0:compile (default-compile) @ XrWarp ---
+[INFO] Recompiling the module because of changed source code.
+[INFO] Compiling 89 source files with javac [forked debug release 17] to target/classes
+[INFO] 
+[INFO] --- resources:3.3.1:testResources (default-testResources) @ XrWarp ---
+[INFO] skip non existing resourceDirectory /home/user/Doubao/chats/38453971317871106/XrWarp/src/test/resources
+[INFO] 
+[INFO] --- compiler:3.13.0:testCompile (default-testCompile) @ XrWarp ---
+[INFO] Recompiling the module because of changed dependency.
+[INFO] Compiling 60 source files with javac [forked debug release 17] to target/test-classes
+[INFO] 
+[INFO] --- surefire:3.2.5:test (default-test) @ XrWarp ---
+[INFO] Using auto detected provider org.apache.maven.surefire.junitplatform.JUnitPlatformProvider
+[INFO] 
+[INFO] -------------------------------------------------------
+[INFO]  T E S T S
+[INFO] -------------------------------------------------------
+[INFO] Running com.xrwarp.network.CrossServerThreeNodeTest
+SLF4J: No SLF4J providers were found.
+SLF4J: Defaulting to no-operation (NOP) logger implementation
+SLF4J: See https://www.slf4j.org/codes.html#noProviders for further details.
+ERROR StatusLogger Log4j2 could not find a logging implementation. Please add log4j-core to the classpath. Using SimpleLogger to log to the console...
+XRW2-EVIDENCE three-node: A_SUCCESS=1 B_CONNECT=1 HLD=1 RES_OK=1 RES_FAIL=0 audit=SUCCESS early_result=deferred duplicate=settled-once nonholder=rejected timeout=once
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.766 s -- in com.xrwarp.network.CrossServerThreeNodeTest
+[INFO] Running com.xrwarp.network.RedisBusRealServerTest
+Dec 18, 2026 12:28:27 AM com.xrwarp.network.RedisBus subscribeLoop
+INFO: Redis 已订阅：xrwarp:matrix:idle:bc4547a2-dd6d-411b-b798-38a5b4fe8a9e
+Dec 18, 2026 12:28:28 AM com.xrwarp.network.RedisBus subscribeLoop
+INFO: Redis 已订阅：xrwarp:matrix:43fcce44-a8b5-4d8b-b6f2-17b6cdcb3039
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.950 s -- in com.xrwarp.network.RedisBusRealServerTest
+[INFO] Running com.xrwarp.store.TransferRepositoryTest
+Dec 18, 2026 12:28:28 AM com.xrwarp.store.Database open
+INFO: 存储后端已连接：H2 文件 /tmp/xrwarp-transfer-test1962815294987345140/db/store，表前缀=test_transfer_
+[通过] 审计存储可用
+[通过] 审计表行数正确
+[通过] 同一请求结果覆盖为 SUCCESS
+[通过] 迟到的 SENT 不得把 SUCCESS 降级
+[通过] 终态记录保留最终详情
+[通过] 迟到记录可补全玩家 UUID
+[通过] 不可用仓库安全降级
+通过 7 项，失败 0 项
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.165 s -- in com.xrwarp.store.TransferRepositoryTest
+[INFO] 
+[INFO] Results:
+[INFO] 
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0
+[INFO] 
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD SUCCESS
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  15.689 s
+[INFO] Finished at: 2026-12-18T00:28:28+08:00
+[INFO] ------------------------------------------------------------------------

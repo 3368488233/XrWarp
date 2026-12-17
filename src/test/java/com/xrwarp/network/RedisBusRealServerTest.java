@@ -48,4 +48,33 @@ public final class RedisBusRealServerTest {
             bus.close();
         }
     }
+
+    @Test
+    void idleSubscriberKeepsReceivingPastConfiguredReadTimeout() throws Exception {
+        String port = System.getProperty("xrwarp.real.redis.port");
+        if (port == null || port.isBlank()) {
+            throw new AssertionError("未提供真实 Redis 端口（-Dxrwarp.real.redis.port），真实传输冒烟不得跳过");
+        }
+        String channel = "xrwarp:matrix:idle:" + UUID.randomUUID();
+        XrConfig.RedisSettings settings = new XrConfig.RedisSettings(
+                true, "127.0.0.1", Integer.parseInt(port.trim()), "", 0, 300,
+                channel, "k".repeat(32));
+        CountDownLatch received = new CountDownLatch(1);
+        RedisBus bus = new RedisBus(settings, Logger.getLogger("XrWarpRealRedisIdleTest"));
+        try {
+            assertTrue(bus.start((ch, message) -> {
+                if (channel.equals(ch) && "after-idle".equals(message)) received.countDown();
+            }), "真实 Redis 订阅应成功启动");
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(8);
+            while (!bus.connected() && System.nanoTime() < deadline) Thread.sleep(20L);
+            assertTrue(bus.connected(), "应在 8 秒内连接并订阅真实 Redis");
+            Thread.sleep(900L);
+            assertTrue(bus.connected(), "空闲超过读超时后订阅连接仍应保持在线");
+            bus.publish("after-idle");
+            assertTrue(received.await(2, TimeUnit.SECONDS),
+                    "空闲超过配置 timeout-ms 后仍必须收到 PUBLISH/SUBSCRIBE 消息");
+        } finally {
+            bus.close();
+        }
+    }
 }

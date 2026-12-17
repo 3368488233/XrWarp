@@ -69,10 +69,12 @@ public final class CrossServerThreeNodeTest {
                     "h2", "xrwarp_", "mem:threenode_" + UUID.randomUUID().toString().substring(0, 8),
                     false, "127.0.0.1", 3306, "minecraft", "root", "", false, "UTC", 4, 1, 5000),
                     Path.of(System.getProperty("java.io.tmpdir")), quietLogger());
-            TransferRepository audit = new TransferRepository(auditDb, quietLogger());
-            Node a = h.startNode("a", redis.port(), audit);
-            Node b = h.startNode("b", redis.port(), new TransferRepository(null, quietLogger()));
-            Node c = h.startNode("c", redis.port(), new TransferRepository(null, quietLogger()));
+            TransferRepository auditA = new TransferRepository(auditDb, quietLogger());
+            TransferRepository auditB = new TransferRepository(auditDb, quietLogger());
+            TransferRepository auditC = new TransferRepository(auditDb, quietLogger());
+            Node a = h.startNode("a", redis.port(), auditA);
+            Node b = h.startNode("b", redis.port(), auditB);
+            Node c = h.startNode("c", redis.port(), auditC);
             try {
                 assertTrue(h.awaitConnected(a, b, c), "三节点 Redis 订阅必须全部连接");
                 h.renameSubscriber(a, "a");
@@ -105,14 +107,17 @@ public final class CrossServerThreeNodeTest {
                 assertEquals(1, resOk, "B 必须发布一次正向结果");
                 assertEquals(0, resFail, "C 空服不得抢先回 FAILED 结果");
 
-                audit.close();
+                auditA.close();
+                auditB.close();
+                auditC.close();
                 try (Connection conn = auditDb.connection();
                      PreparedStatement ps = conn.prepareStatement(
                              "SELECT transfer_state FROM xrwarp_transfers WHERE request_id=?")) {
                     ps.setString(1, requestId);
                     try (ResultSet rs = ps.executeQuery()) {
                         assertTrue(rs.next(), "请求审计记录应存在");
-                        assertEquals("SUCCESS", rs.getString(1), "A 审计状态必须为 SUCCESS");
+                        assertEquals("SUCCESS", rs.getString(1),
+                                "A/B 独立异步写入竞态后审计终态仍必须为 SUCCESS");
                     }
                 }
 

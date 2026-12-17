@@ -89,6 +89,8 @@ public final class RedisBus {
             Socket socket = null;
             try {
                 socket = openConnection();
+                // 订阅连接必须阻塞等待消息；若沿用连接/发布超时，空闲超时会周期性断开并丢失 PUBLISH。
+                socket.setSoTimeout(0);
                 subscriberSocket = socket;
                 InputStream in = new BufferedInputStream(socket.getInputStream());
                 OutputStream out = new BufferedOutputStream(socket.getOutputStream());
