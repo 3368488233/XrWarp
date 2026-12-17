@@ -132,6 +132,8 @@ public final class NewMechanicsTest {
 
         health.recordFailure(pool, SpotPool.Reason.TERRAIN);
         assertFalse(health.isBackedOff(pool), "地形类失败不应触发系统退避");
+        health.recordFailure(pool, SpotPool.Reason.PRESSURE);
+        assertFalse(health.isBackedOff(pool), "点池满/背压丢弃是容量压力，不应触发系统故障退避");
         health.recordFailure(pool, SpotPool.Reason.OTHER);
         assertTrue(health.isBackedOff(pool));
         assertFalse(health.shouldRefill(pool));

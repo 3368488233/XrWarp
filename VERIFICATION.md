@@ -4,87 +4,105 @@
 
 ## 1. 本地构建与测试
 
-环境：Linux，Maven 3.9.16，离线本地仓库；JDK 17 使用 `1.20.4-R0.1-SNAPSHOT` 编译 API（Java 17 类文件），JDK 21 使用默认 `1.20.6-R0.1-SNAPSHOT` 编译 API；两者均输出 Java 17 字节码并把所有测试跑在对应 JDK 上。CI 配置（JDK 17/21 矩阵）位于 `.github/workflows/ci.yml`，在 `ubuntu-latest` 上用 Maven Central 与 PaperMC 仓库执行同一 `mvn -B verify`。
+环境：Linux，Maven 3.9.16，离线本地仓库；JDK 17 使用 `1.20.4-R0.1-SNAPSHOT` 编译 API（Java 17 类文件），JDK 21 使用默认 `1.20.6-R0.1-SNAPSHOT` 编译 API；两者均输出 Java 17 字节码并把全部测试跑在对应 JDK 上。CI 配置（JDK 17/21 矩阵）位于 `.github/workflows/ci.yml`，在 `ubuntu-latest` 上用 Maven Central 与 PaperMC 仓库执行同一 `mvn -B verify`。
 
-2.3.1 本地复验（2026-12-17，完整输出归档于 `verification/logs/verify-2.3.1-jdk17.log`、`verify-2.3.1-jdk21.log`）：两个 JDK 均执行 `mvn -o -B clean verify`，结果均为 27 个测试类、60 个 JUnit 5 测试全部通过，4 个 JaCoCo 门槛全部通过，`BUILD SUCCESS`。
+2.3.1 最终复验（2026-12-17，完整输出归档于 `verification/logs/verify-2.3.1-jdk17.log`、`verify-2.3.1-jdk21.log`）：两个 JDK 均执行 `mvn -o -B clean verify`，结果均为 **38 个测试类、93 个 JUnit 5 测试全部通过**，**10 个 JaCoCo 门槛全部通过**，`BUILD SUCCESS`。
 
 | 命令 | 结果 |
 | --- | --- |
-| `JAVA_HOME=<jdk17> mvn -o -B clean verify` | 27 个测试类、60 个 JUnit 5 测试全部通过；4 个 JaCoCo 门槛全部通过；`BUILD SUCCESS`（`verify-2.3.1-jdk17.log`） |
-| `JAVA_HOME=<jdk21> mvn -o -B clean verify` | 27 个测试类、60 个 JUnit 5 测试全部通过；4 个 JaCoCo 门槛全部通过；`BUILD SUCCESS`（`verify-2.3.1-jdk21.log`） |
-| `mvn -o -B verify -Djacoco.line.minimum=0.99` | 在 `check-random-math` 触发 `Coverage checks have not been met` 并失败，证明覆盖率阈值在 `verify` 阶段真实生效（2.3.0 阶段验证结论，门槛配置未变） |
+| `JAVA_HOME=<jdk17> mvn -o -B clean verify` | 38 个测试类、93 个 JUnit 5 测试全部通过；10 个 JaCoCo 门槛全部通过；`BUILD SUCCESS`（`verify-2.3.1-jdk17.log`） |
+| `JAVA_HOME=<jdk21> mvn -o -B clean verify` | 38 个测试类、93 个 JUnit 5 测试全部通过；10 个 JaCoCo 门槛全部通过；`BUILD SUCCESS`（`verify-2.3.1-jdk21.log`） |
+| `mvn -o -B verify -Djacoco.line.minimum=0.99` | 在 `check-random-math` 触发 `Coverage checks have not been met` 并失败，证明覆盖率阈值在 `verify` 阶段真实生效（2.3.0 阶段验证，门槛配置未变） |
 
-交付的 `XrWarp-2.3.1.jar`（`target/XrWarp-2.3.1.jar`，6.6 MB）SHA-256 为：
+最终交付的 `XrWarp-2.3.1.jar`（JDK 21 `clean verify` 构建，`target/XrWarp-2.3.1.jar`，6,841,229 字节，3314 个 zip 条目，Java 17 字节码）SHA-256 为：
 
 ```text
-f44d260a66ac1688a504050e84cbc61963e25a9629a370368fc648fe7847d8f6
+2d799f3ef47a82c841eb979f8ba79761ee6849b93090804506fa0e16b4484070
 ```
 
-该文件就是第 4 节 Paper 26.4 与 Folia 26.3 实机日志使用的同一二进制。最终 JDK 17/21 重新 `clean verify` 产出的 jar 与交付 jar 的全部 3306 个 zip 条目内容逐一 SHA-256 相同，仅 zip 时间戳不同（重建文件 SHA-256 为 `9a53181a648f8019fd912752bb1405e099e711305cfcc131d954107eda194169`），因此交付目录保留实机测试过的 `f44d…` 二进制。
-
-2.3.1 的 GitHub Actions CI 记录：运行 `49975366191`（提交 `3598744`，<https://github.com/3368488233/XrWarp/actions/runs/49975366191>）中 `Verify (JDK 17)`（42s）与 `Verify (JDK 21)`（1m0s）均 success；该提交包含全部 2.3.x 源码、测试、文档与实机日志，后续仅更新本记录的 CI 编号，不改变构建内容。2.2.0 历史 CI 记录：运行 `49841574815`（提交 `dc69ead`，<https://github.com/3368488233/XrWarp/actions/runs/49841574815>）中 `Verify (JDK 17)` 与 `Verify (JDK 21)` 均 success。
+JDK 17 使用 1.20.4 编译 API，产出的 jar 与 JDK 21 使用 1.20.6 编译 API 的 jar 在 API 引用上有差异（不逐字节相同），两者都以 Java 17 字节码构建并通过同一套 93 项测试与 10 个门禁；实机测试均运行在 Paper/Folia 1.20.6+ 兼容路径上。GitHub Release 工作流使用 JDK 21 重建并单独生成 `SHA256SUMS.txt`。
 
 ## 2. JaCoCo 覆盖率门槛与实测
 
-`pom.xml` 在 `verify` 阶段配置 4 个 JaCoCo `check` 执行，`jacoco.line.minimum` 默认 `0.60`（可通过 `-Djacoco.line.minimum=` 覆盖以验证门禁）。统计范围是各领域可在单测内执行的核心/数学层，不把依赖 Bukkit/Redis 的编排层或网络 I/O 包装类混入分母：
+`pom.xml` 在 `verify` 阶段配置 10 个 JaCoCo `check` 执行，`jacoco.line.minimum` 默认 `0.70`（可通过 `-Djacoco.line.minimum=` 覆盖以验证门禁）。统计范围是各领域可在单测内执行的核心/数学/编排层，不把依赖完整服务端生命周期的外壳类混入分母：
 
-| 门槛执行 ID | 统计类 | 行覆盖 | 结果 |
-| --- | --- | --- | --- |
-| `check-random-math` | `RegionSpec*`、`BiomeRules`、`SpotPool*`、`PoolSpot`、`BadSpotLedger`、`SafetyGate`、`ColumnSampler`、`SearchDiagnostics*`、`ChunkLoadLimiter`、`PoolHealthTracker*` | 692 / 787 = 87.9% | 通过 ≥60% |
-| `check-store` | `com.xrwarp.store.*` | 258 / 338 = 76.3% | 通过 ≥60% |
-| `check-network-protocol` | `CrossServerService`（含内部类） | 292 / 343 = 85.1% | 通过 ≥60% |
-| `check-animation-math` | `AnimationMath`、`AnimationRecoveryStore*`、`camera.CameraPlanner*` | 118 / 129 = 91.5% | 通过 ≥60% |
+| 门槛执行 ID | 统计范围 | 行覆盖 | 门槛 | 结果 |
+| --- | --- | --- | --- | --- |
+| `check-random-math` | `RegionSpec*`、`BiomeRules`、`SpotPool*`、`PoolSpot`、`BadSpotLedger`、`SafetyGate`、`ColumnSampler`、`SearchDiagnostics*`、`ChunkLoadLimiter`、`PoolHealthTracker*` | 698 / 787 = 88.7% | ≥70% | 通过 |
+| `check-store` | `com.xrwarp.store.*` | 499 / 650 = 76.8% | ≥70% | 通过 |
+| `check-network-protocol` | `CrossServerService`（含内部类） | 292 / 343 = 85.1% | ≥70% | 通过 |
+| `check-animation-math` | `AnimationMath`、`AnimationRecoveryStore*`、`camera.CameraPlanner*` | 118 / 129 = 91.5% | ≥70% | 通过 |
+| `check-animation-orchestration` | `RtpAnimationService*`、`AnimationCameraController*`、`AnimationRecovery*`、`AnimationStateRecovery*` | 437 / 817 = 53.5% | ≥45% | 通过 |
+| `check-module-orchestration` | `TeleportService*`、`FirstJoinService` | 337 / 570 = 59.1% | ≥50% | 通过 |
+| `check-command-orchestration` | `XrWarpCommand*` | 48 / 49 = 98.0% | ≥90% | 通过 |
+| `check-economy` | `com.xrwarp.economy.*` | 51 / 53 = 96.2% | ≥90% | 通过 |
+| `check-claim-orchestration` | `ClaimRegistry*` | 81 / 86 = 94.2% | ≥90% | 通过 |
+| `check-claim-providers` | `com.xrwarp.claim.provider.*` | 193 / 343 = 56.3% | ≥50% | 通过 |
 
-报告生成于 `target/site/jacoco/`（`verify` 阶段自动生成，不纳入仓库）。整包行覆盖约 30.7%，低覆盖部分主要是依赖服务端生命周期的 `RtpAnimationService`、PacketEvents 相机、`XrConfig` 编排读取与 RedisBus；这些由阶段三拆分后的职责边界和阶段四实机日志继续覆盖，不虚报为已覆盖。
+报告生成于 `target/site/jacoco/`（`verify` 阶段自动生成，不纳入仓库）。整包行覆盖 3860 / 7344 = 52.6%，仍低于数学核心；低覆盖部分主要是依赖完整服务端生命周期的 PacketEvents 相机、`XrConfig` 等外壳与 RedisBus；编排层已从 0% 补到上表水平，未覆盖分支继续由实机日志兜底，不虚报为已覆盖。
 
-## 3. 阶段三拆分结果
+## 3. 结构与测试补强结果
 
-重构提交 `5dcc94e` 在测试保护下拆分两个超大类，业务逻辑、命令与权限不变，单类均 ≤ 800 行：
+- **点池与随机搜索拆分**：`SpotPoolManager` 800 → 552 行，`RandomEngine` 716 → 312 行；单次候选尝试/区块加载回调拆出 `SpotPoolCandidatePipeline`（329 行）与 `RandomSearchRunner`（460 行），并新增 `ChunkLoadLimiter`、`SearchDiagnostics`、`PoolHealthTracker`、`ColumnSampler`、`PoolAttempt` 等小类。`ArchitectureGuardTest` 在测试阶段守卫单类 ≤800 行、`SpotPoolManager` ≤600、`RandomEngine` ≤400、`SpotPoolCandidatePipeline`/`RandomSearchRunner` ≤520。
+- **动画与配置分层**：`RtpAnimationService` 1655 → 798 行；计算机辅助职责拆到 `AnimationPolicyEvaluator`、`AnimationCameraController`、`AnimationWatchdog`、`AnimationStateRecovery`，并提取 `AnimationSession`、`AnimationColumns`、`AnimationPhase`、`AnimationAbortMode`。`XrConfig` 882 → 388 行；网络与传送配置加载拆到 `NetworkSettingsLoader`、`TeleportSettingsLoader`，配置快照语义不变，`ConfigSnapshotTest` 守护。
+- **旧 2.1.0 H2 自动迁移**：新增 `LegacyH2Migrator`（520 行）。启动时自动检测插件根目录/旧配置路径与目标路径上的 2.1.0 `xrwarp_anchor` H2 文件：若目标路径就是旧库先改名腾位；只读打开旧库并导出同格式 `<旧库>.export.tsv`；按 UUID 导入新表且已有 UUID 不覆盖；全部成功且无无效行才把旧文件改名为 `.migrated`；损坏库先尝试 H2 `Recover`，失败保留原文件并在日志给出带 `playedBefore` 细节的恢复指引。`/xrwarpadmin migrate` 可事后重跑迁移。`LegacyH2MigratorTest` 3 个用例覆盖迁移不覆盖已有 UUID、目标路径旧库先迁移、损坏文件保留并报告。
+- **编排层测试**：新增 `AnimationCameraControllerTest`、`AnimationLifecycleTest`、`FirstJoinServiceTest`、`TeleportServiceTest`、`XrWarpCommandTest`、`EconomyBridgeTest`、`ClaimRegistryTest`、`ClaimProvidersFailClosedTest`、`WorldGuardProviderTest`、`ArchitectureGuardTest`、`LegacyH2MigratorTest` 等；覆盖动画策略判定/相机切换/中断恢复编排、命令分支与权限、经济扣费退款、领地注册表与 provider fail-closed、配置快照。全仓库共 38 个测试类、93 个测试方法。
+- **点池容量压力分类修复**：压测中发现 `SpotPoolCandidatePipeline.checkClaim` 在 `SpotPool.offer` 因队列已满返回 `false` 时调用 `attempt.finish(Reason.OTHER)`，被 `PoolHealthTracker` 误判为“世界/调度器连续系统失败”并退避告警。修复为归入 `Reason.PRESSURE`（只计入队列压力，不触发系统故障退避），并在 `NewMechanicsTest` 增加 `PRESSURE` 不触发退避断言。
 
-- `RtpAnimationService` 1655 → 798 行；计算机辅助职责拆到 `AnimationPolicyEvaluator`、`AnimationCameraController`、`AnimationWatchdog`、`AnimationStateRecovery`，并提取 `AnimationSession`、`AnimationColumns`、`AnimationPhase`、`AnimationAbortMode`。
-- `XrConfig` 882 → 329 行；网络与传送配置加载拆到 `NetworkSettingsLoader`、`TeleportSettingsLoader`，配置快照语义不变；新增 `ConfigSnapshotTest` 守护。
-- 其余大文件：`SpotPoolManager` 800 行、`RandomEngine` 716 行、`RtpModule` 484 行；2.3.0 为把点池单次尝试与区块加载回调从管理器拆出，新增 `PoolAttempt`（77 行）与 `PoolChunkLoader`（35 行），并新增 `ChunkLoadLimiter`（130 行）、`SearchDiagnostics`（117 行）、`PoolHealthTracker`（106 行）、`ColumnSampler`（39 行）。
+## 4. 实机证据（XrWarp 2.3.1，Paper 26.4 / Folia 26.3 / 真实数据库与领地插件）
 
-## 4. 阶段四实机证据（XrWarp 2.3.1，Paper 26.4 与 Folia 26.3）
+原始日志已脱敏归档到 `verification/logs/`：绝对路径替换为 `<server264>`/`<folia>`/`<home>` 等，回环地址替换为 `<loopback>` 且端口替换为 `<port>`，玩家 UUID 替换为 `<uuid>`；未包含密码、令牌或外部网络地址。测试账号名保留以便对照。服务端均使用 Java 25 运行，插件字节码为 Java 17。说明：本轮实机日志来自 2.3.1 迭代构建（存储层、领地查询层与最终版本未变；WorldGuard 修复后的构建在抽出 `findLocationConstructor` 辅助方法前采集，最终代码行为等价并由 3 个单测覆盖；长时压测使用最终主代码 jar）。
 
-原始日志已脱敏归档到 `verification/logs/`：绝对路径替换为 `<server264>`/`<folia>`/`<home>`，回环地址替换为 `<loopback>` 且端口替换为 `<port>`，玩家 UUID 替换为 `<uuid>`；未包含密码、令牌或外部网络地址。测试账号名保留以便对照。归档日期 2026-12-17，日志时间均为 UTC+8。被测 jar 为第 1 节列出的 `XrWarp-2.3.1.jar`（SHA-256 `f44d260a…`）。服务端均使用 Java 25 运行，插件字节码为 Java 17。
+### 4.1 Paper 26.4-53 与 Folia 26.3-8（既有基线）
 
-### Paper 26.4-53
+- **Paper 26.4-53**（XrWarp + PacketEvents 2.15.1 + H2）：启动 `Done (37.686s)`；服务器空闲超过点有效期后，新账号 `R23FinalPaper` 首登直接落在 `3928.5, 66.0, 4109.5` 并收到首次进服提示；`op` 后无命令树异常；`doctor`、`rtpstats`、`check` 正常返回，`check world 0 64` 可落点地面 Y=69；`/xrwarp rtp` → `world（-1741, 3293）`（实体坐标 `-1741.5, 65.0, 3292.5`）；冷却提示“还需 6 秒”；`/xw rtp` → `world（867, -1679）`；退服重进登录坐标 `866.5, 67.0, -1679.5` 与落点一致且无重复首登提示；`/xrwarp rtp nether_test` → `world_nether（-86, 73）`（Y=32.0，Dimension `minecraft:the_nether`，无开阔天空按设计即时直传）；`/xrwarp rtp end_test` → `world_the_end（69, -8）`（Dimension `minecraft:the_end`，落地 Y=61.0）；`send server-2` 提交成功，`forbidden` 与 `server-1` 返回预期拒绝提示。证据：`paper26.4-2.3.1-server.log`、`paper26.4-2.3.1-client-chat.log`、`paper26.4-2.3.1-rcon-send.txt`。
+- **Folia 26.3-8**（XrWarp + H2，superflat 测试世界临时 `min-y=-64`）：启动 `Done (15.846s)`；新账号 `R23FinalFolia` 首登落在 `4513.5, -60.0, -745.5` 并收到首登欢迎语；`doctor`、`rtpstats`、`check` 正常；`/xrwarp rtp` → `world（-3530, -4477）`（点池直出，`rtpstats` 搜索计数 0）；`/xw rtp` → `world（-6055, -3194）`；退服重进登录坐标 `-6055.5, -60.0, -3194.5` 与最后落点一致且无重复首登欢迎语；`send server-2` 提交成功，两条非法目标拒绝；全程无跨区域线程异常或异步区块加载异常。证据：`folia26.3-2.3.1-server.log`、`folia26.3-2.3.1-client-chat.log`、`folia26.3-2.3.1-rcon-send.txt`。
 
-环境：Paper 26.4-53-main@e19204b（Java 25 运行）、插件 XrWarp 2.3.1、PacketEvents 2.15.1、H2 文件库。为排除第三方旧命令节点对 Paper 26.x 命令树的干扰，本轮使用仅加载 XrWarp + PacketEvents 的干净测试服；测试配置为仓库默认 `config.yml` 加上 `cross-server.enabled: true`、`cross-server.allowed-servers: [server-2]`，以及测试用额外区域 `nether_test`（`world_nether`）与 `end_test`（`world_the_end`），`data/` 为全新目录。证据：`verification/logs/paper26.4-2.3.1-server.log`、`paper26.4-2.3.1-client-chat.log`、`paper26.4-2.3.1-rcon-send.txt`。
+### 4.2 真实 MySQL 8.4.7 / MariaDB 10.11.5 闭环
 
-- **启动**：`Done (37.686s)!`；XrWarp 加载启用、H2 连接成功（首次进服记录 0 条）、预检点池启用 `[nether_test, world, join, end_test]`、跨服启用；XrWarp 无异常堆栈。日志中 PacketEvents 15.1 的 GitHub 版本检查 403 属于其他组件的异步更新检查。
-- **空闲后新账号首登（2.3.1 join 池修复验证）**：服务端 12:04:59 启动，空闲超过 2 分钟（超过 `spot-ttl-seconds: 90` 且超过需求窗口 60 秒）后，12:07:25 新账号 `R23FinalPaper` 登录直接落在 `([minecraft:overworld]3928.5, 66.0, 4109.5)`，12:07:26 客户端聊天收到 `[XrWarp] 你已在新世界安家，这里就是你的出生点。`；没有回退默认出生点。
-- **Paper 26.x 命令树（2.3.1 修复验证）**：12:07:32 通过 RCON 执行 `op R23FinalPaper`；控制台未出现 `UnsupportedOperationException: Invalid argument type: string()`。随后玩家端实际执行 `/xrwarpadmin doctor`、`/xrwarpadmin rtpstats`、`/xrwarpadmin check ...`、`/xrwarp rtp`、`/xw rtp`，服务端日志均有 `issued server command` 且客户端正常收到输出。
-- **管理命令**：`/xrwarpadmin doctor` 输出 `版本：2.3.1，服务端：26.4.build.53-alpha`，维度界限 `下界=5..120，末地=30..200`，区域 `nether_test：world_nether（NETHER）`、`end_test：world_the_end（THE_END）`，最后输出 `未发现配置或运行异常`；`/xrwarpadmin rtpstats` 输出累计计数与背压状态；`check world 0 64` 输出 `可落点，地面 Y=69，脚 Y=70.0`；`check world_nether 0 0 5 120` 输出 `不可落点：没有实心可站立地面`；`check world_nether -86 73 5 120` 输出 `可落点，地面 Y=31，脚 Y=32.0`；`check world_the_end 100 0 30 200` 输出 `可落点，地面 Y=58，脚 Y=59.0`。
-- **主世界 `/xrwarp rtp`**：12:08:41 发出，12:09:02 客户端聊天收到 `[XrWarp] 已随机传送到 world（-1741, 3293）`；12:09:20 RCON `data get entity R23FinalPaper Pos` 返回 `[-1741.5d, 65.0d, 3292.5d]`，与聊天坐标一致。
-- **冷却**：12:09:26 在冷却期内执行 `/xw rtp`，客户端收到 `[XrWarp] 冷却中，还需 6 秒`。
-- **别名 `/xw rtp`**：12:09:41 执行，12:10:05 客户端收到 `[XrWarp] 已随机传送到 world（867, -1679）`；12:10:17 RCON `Pos` 返回 `[866.5d, 67.0d, -1679.5d]`。
-- **退服重进**：12:10:18 左右通过 RCON `kick` 断开并重启真实客户端；12:10:45 服务端登录行为 `R23FinalPaper[/<loopback>:<port>] logged in with entity id 918 at ([minecraft:overworld]866.5, 67.0, -1679.5)`，与上一次 RTP 落点一致；客户端仅显示“加入了游戏”，未再次收到首登欢迎语。
-- **下界 `/xrwarp rtp nether_test`**：12:10:57 发出；客户端先收到 `正在寻找安全落点，请稍候…`（12:11:02）与 `已找到安全落点，正在传送…`（12:11:16），随后收到 `[XrWarp] 已随机传送到 world_nether（-86, 73）`；RCON `Pos` 返回 `[-86.5d, 32.0d, 72.5d]`、`Dimension` 返回 `"minecraft:the_nether"`；12:11:39 `check world_nether -86 73 5 120` 验证脚位 Y=32.0 为可落点。下界无开阔天空，按设计走即时直传回退，无动画。
-- **末地 `/xrwarp rtp end_test`**：12:11:57 发出，12:12:00 客户端收到 `[XrWarp] 已随机传送到 world_the_end（69, -8）`；RCON `Dimension` 返回 `"minecraft:the_end"`，`Pos` 查询落地时为 `[66.0295…d, 61.0d, -6.0976…d]`（聊天坐标为取整后的 69,-8；随后玩家在末地被末影人击退产生位置漂移，Health 18.33，非传送偏差）。
-- **跨服 send**：RCON `xrwarp send R23FinalPaper server-2` 后服务端 12:11:42 出现 `[XrWarp] 已把 R23FinalPaper 提交传送到 server-2`；`forbidden` 返回 `目标服不在 cross-server.allowed-servers 中`；`server-1` 返回 `目标服不能是本服`（见 `paper26.4-2.3.1-rcon-send.txt`）。
-- **正常停服**：12:13:11 RCON `stop`，服务端完成区块与 RegionFile I/O 收尾；全程 XrWarp 异常堆栈 0 条。
+证据：`verification/logs/mysql-2.3.1-*`、`maria-2.3.1-*`、`mysql-mariadb-2.3.1-db-query.txt`。Paper 26.4-53，真实 MC 26.4 客户端，两位全新账号分别连 25581（MySQL 8.4.7:3308，库 `xrwarp_live`）与 25582（MariaDB 10.11.5:3307）：
 
-### Folia 26.3-8
+- 启动日志分别出现 `存储后端已连接：MySQL <loopback>:3308/xrwarp_live` 与 `...MariaDB <loopback>:3307/xrwarp_live`，自动建表 `xrwarp_first_join`、`xrwarp_transfers`，`Done (12.2s)` / `Done (19.7s)`。
+- 新账号 `DBMysql03` 首登落点 `(262.5, -60.0, 13.5)` 并收到“你已在新世界安家，这里就是你的出生点。”；`xrwarp_first_join` 写入 `DONE / world / 262.5 / -60 / 13.5`。新账号 `DBMaria01` 首登 `(116.5, -60.0, -450.5)`，对应行 `DONE / world / 116.5 / -60 / -450.5`。
+- 两位玩家在聊天栏执行 `/xrwarp send <玩家> server-2` 均收到“已把玩家提交传送到 server-2”；`forbidden` 返回“目标服不在 cross-server.allowed-servers 中”；`bad!` 返回“目标服名不合法”。`xrwarp_transfers` 两库均有 `SENT / server-1 → server-2` 审计行；MariaDB 的 `detail` 列 UTF-8 HEX 为 `E5B7B2E68F90E4BAA4E7BB99E4BBA3E79086`（“已提交给代理”），中文写入正确。
+- 说明：这两轮实机使用 2.3.1 存储层未改动的构建；之后存储代码未变。
 
-环境：Folia 26.3-8-ver/26.3.x@7337820（Java 25 运行）、插件 XrWarp 2.3.1、H2 文件库；测试世界为 superflat，测试配置临时调整 `search.min-y: -64`、`join.min-y: -64`，并启用 `cross-server.enabled: true`、`cross-server.allowed-servers: [server-2]`；`data/` 为全新目录。证据：`verification/logs/folia26.3-2.3.1-server.log`、`folia26.3-2.3.1-client-chat.log`、`folia26.3-2.3.1-rcon-send.txt`。
+### 4.3 真实领地插件闭环（Paper 26.4）
 
-- **启动**：`Done (15.846s)!`；XrWarp 启用、H2 连接成功（首次进服记录 0 条）、点池启用 `[world, join]`、跨服启用；XrWarp 无异常堆栈。
-- **新账号首登**：账号 `R23FinalFolia` 12:15:09 登录行为 `([minecraft:overworld]4513.5, -60.0, -745.5)`，客户端收到 `[XrWarp] 你已在新世界安家，这里就是你的出生点。`（同一轮较早前还验证了另一个新账号 `FJTestR21` 首登落在 `1240.5, -60.0, 3536.5` 并收到欢迎语，见服务端日志 12:14:30 行）。
-- **管理命令**：`/xrwarpadmin doctor` 输出 `版本：2.3.1，服务端：26.3.build.8-stable`、`点池：运行中`、区域 `join`/`world` 有效高度 `-64..200`、`未发现配置或运行异常`；`/xrwarpadmin rtpstats` 正常输出；`check world 0 -60` 在未加载区块处返回 `不可落点：区块未加载`；玩家当前位置 `check world -6055 -3194` 返回 `可落点，地面 Y=-61，脚 Y=-60.0`。
-- **`/xrwarp rtp`**：12:15:51 发出，12:15:53 客户端收到 `[XrWarp] 已随机传送到 world（-3530, -4477）`；`rtpstats` 搜索计数为 0，说明由点池直出。
-- **别名 `/xw rtp` 与退服重进**：12:16:30 执行 `/xw rtp`，12:16:31 客户端收到 `[XrWarp] 已随机传送到 world（-6055, -3194）`；随后 RCON `kick` 并重启真实客户端，12:17:26 登录行为 `R23FinalFolia[/<loopback>:<port>] logged in with entity id 161 at ([minecraft:overworld]-6055.5, -60.0, -3194.5)`，与最后落点一致且未再次出现首登欢迎语。
-- **跨服 send**：RCON `xrwarp send R23FinalFolia server-2` 后服务端 12:16:45 出现 `[XrWarp] 已把 R23FinalFolia 提交传送到 server-2`；`forbidden` 返回 `目标服不在 cross-server.allowed-servers 中`；`server-1` 返回 `目标服不能是本服`（见 `folia26.3-2.3.1-rcon-send.txt`）。
-- **区域线程与区块票据**：Folia 路径下实时搜索/点池补货与预检均未出现跨区域线程异常或 `Asynchronous chunk load` 类异常；`check` 在未加载区块处按 `SafetyGate` 规则返回“区块未加载”，在已加载落点返回可落点。
+证据：`verification/logs/lands-2.3.1-*`、`towny-2.3.1-*`、`worldguard-2.3.1-*`。三个隔离测试服均为 Paper 26.4-53 + 真实客户端；为让搜索集中在领地内，测试配置临时设置 `pool.enabled=false`、`claims.require-provider=true`、主世界 `center` 为目标领地中心、`min-y=-64..100`、`cooldown=0`，仓库默认配置未变。
 
-### 第三方插件同服诊断（非最终验收证据）
+- **Lands 9.3.0**：`/xrwarpadmin providers` 显示 `lands 可用=true`；新账号 `LandOp01` 首登 `(2.5, -60, 7.5)`，H2 首登记录 1 条；创建 `TestLand` 领地后把搜索中心移到领地内，`/xrwarp rtp world` 返回“未找到安全落点”，`rtpstats` 候选计数 `领地=19`、搜索 `无落点=1`，证明领地内候选被拒绝；创建领地前同一区域可正常落点。
+- **Towny 0.103.2.0**（已有城镇 Haven 占 `world 0,-1` 区块）：`providers` 显示 `towny 可用=true`；`TownOp01` 首登落在默认出生点 `(7.5,-60,5.5)`（搜索中心在 Haven 领地内，候选全部被拒后回退默认出生点，未写首登锚点）；把 RTP 中心放在领地内执行 `/xrwarp rtp world` 返回“未找到安全落点”，`rtpstats` 候选 `领地=2`；把 RTP 中心移到城外 `(80,80)` 后 `/xrwarpadmin reload`，同一玩家 RTP 成功落到 `world（81, 76）`。
+- **WorldGuard 7.0.22 + WorldEdit 7.4.7-beta-01**：`providers` 显示 `worldguard 可用=true`；创建覆盖 `(-50,-64,-50) → (50,100,50)` 的 cuboid 区域 `block-all`。中心 `(8,8)` 在区域内时 `/xrwarp rtp world` 返回“未找到安全落点”，`rtpstats` 候选 `领地=19`；中心移到区域外 `(80,80)` 并 reload 后 RTP 成功落到 `world（81, 84）`，`rtpstats` 搜索 `成功=1 / 无落点=1`、候选 `领地=19 / 落点=1`。
+- **本轮实机发现并修复的兼容 Bug**：WorldEdit 7 的 `com.sk89q.worldedit.util.Location` 构造器第一参声明为 `Extent`（`World` 的父接口），旧代码用 `getConstructor(World.class, double, double, double)` 精确查找抛 `NoSuchMethodException`，随后回退到 WorldGuard 7 已删除的 Bukkit `Location` 重载又失败，导致安装 WorldGuard 时所有候选都被 fail-closed 拒绝，而 `providers` 仍显示“可用”。2.3.1 修复为按参数可赋值性解析构造器，并新增 `WorldGuardProviderTest` 3 个回归用例；修复后在真实 WorldGuard + WorldEdit 上完成“区域内拒绝 / 区域外成功”双向验证。
 
-`verification/logs/paper26.4-2.3.1-thirdparty-diagnostic.log` 记录的是同一测试服上同时加载 CMI 9.8.12.2、CMILib 1.6.1.5、LuckPerms 5.5.71、Vault 1.7.3-b131、Multiverse-Core 5.9.0-pre、PacketEvents 2.15.1 时的 2.3.1 诊断轮次。该轮中玩家执行 `op` 时控制台出现 `java.lang.UnsupportedOperationException: Invalid argument type: string()`（堆栈位于 Paper `ClientboundCommandsPacket.createEntry`）。把上述第三方插件移出后，仅保留 XrWarp（以及单独保留 PacketEvents 的最终轮）执行相同 `op` 与玩家命令全部不再出现该异常，证明该异常来自第三方插件的旧 `plugin.yml` 命令节点而非 XrWarp 的现代命令节点；该日志仅作诊断说明，不作为最终功能验收证据（最终证据以第 4 节干净环境日志为准）。
+### 4.4 长时高负载压测（10 分钟 / 120 采样）
 
-## 5. 现有 Paper 21 实机截图归档
+证据：`verification/logs/load-paper26.4-2.3.1-samples.csv`、`load-paper26.4-2.3.1-summary.txt`、`load-paper26.4-2.3.1-console.log`、`load-paper26.4-2.3.1-rcon-raw.log`、`load-paper26.4-2.3.1-script.py`。
 
-以下截图来自上一版交付，已复制归档到 `verification/paper21/`，作为既有实机证据引用（不是本轮 JDK 17/21 单测产物）：
+Paper 26.4-53（Java 25，`-Xms512M -Xmx1G -XX:+UseG1GC -XX:+ParallelRefProcEnabled -XX:MaxGCPauseMillis=100`，view-distance=4，superflat，难度 peaceful；H2 文件库，跨服/Redis/领地 provider/动画关闭，点池启用 `target-size=4 / max-in-flight=12 / refill-interval=20t`）。脚本每 5 秒通过 RCON 执行 `xrwarpadmin pool scan world 200` 强制持续补货，每秒记录采样，共 120 个样本（t=0..595s）：
+
+- TPS：全量 120 样本最小 19.9、平均 20.0；稳态 t≥60s 全程 20.0。
+- MSPT `avg_5s`：全量 0.5..4.9 ms（平均 0.834，p95 1.3）；稳态 0.5..1.8 ms（平均 0.757，p95 1.1）。
+- MSPT `max_1m`：全量最大 71.2 ms（启动首 60 秒内的区块生成尖峰）；稳态 6.8..46.9 ms，末值 16.6 ms。
+- 内存 RSS：1016024 → 1456160 KB（稳态 1199832..1456160 KB）；线程 66..72（末值 68）；FD 179..309（末值 309，对应打开的 world 区域文件句柄与插件 socket，非持续泄漏）。
+- 结束计数（`xrwarpadmin pool world`）：队列=12（目标 4，上限 12）、在途=12、入库=84、过期=72、背压=1344、队列丢弃=624、等待超时=0、坏点=0；搜索计数全 0（`scan` 直接走点池管线，不计入玩家实时搜索）。
+- 结论：并发上限、全局背压与队列上限按设计拦截超额扫描负载；TPS 稳态 20.0、MSPT 平均 <1 ms，内存/线程/FD 无持续泄漏特征；服务端日志中“连续 N 次系统失败”告警 0 条，XrWarp 异常堆栈 0 条。首轮压测暴露的“队列满丢弃误记为 OTHER 系统失败”已按第 3 节修复，本记录全部为修复后干净重跑。
+
+### 4.5 第三方插件同服诊断（非最终验收证据）
+
+`verification/logs/paper26.4-2.3.1-thirdparty-diagnostic.log` 记录的是同一测试服上同时加载 CMI 9.8.12.2、CMILib 1.6.1.5、LuckPerms 5.5.71、Vault 1.7.3-b131、Multiverse-Core 5.9.0-pre、PacketEvents 2.15.1 时的诊断轮次。该轮中玩家执行 `op` 时控制台出现 `java.lang.UnsupportedOperationException: Invalid argument type: string()`（堆栈位于 Paper `ClientboundCommandsPacket.createEntry`）。把上述第三方插件移出后，仅保留 XrWarp（以及单独保留 PacketEvents 的最终轮）执行相同 `op` 与玩家命令全部不再出现该异常，证明该异常来自第三方插件的旧 `plugin.yml` 命令节点而非 XrWarp 的现代命令节点。
+
+## 5. GitHub Release 与 CI 实跑
+
+`.github/workflows/release.yml` 在推送 `v*` 标签时：解析 `pom.xml` 版本并校验标签一致 → JDK 21 `mvn -B verify` → `git archive` 生成 `XrWarp-source-<版本>.zip` 与 `XrWarp-<版本>.jar` → 输出 `SHA256SUMS.txt` → `gh release create` 上传三个文件。
+
+- v2.3.1 标签实跑记录：见本节下方的 GitHub Actions 运行编号与 Release 链接（由 tag 推送后回填）。
+- 2.3.1 历史 CI 记录：运行 `49975366191`（提交 `3598744`）与后续 main 推送运行见 GitHub Actions 页面；JDK 17/21 矩阵均执行 `mvn -B verify`。
+
+## 6. 现有 Paper 21 实机截图归档
+
+以下截图来自上一版交付，已复制归档到 `verification/paper21/`，作为既有实机证据引用（不是本轮产物）：
 
 - `verification/paper21/paper21-firstjoin.png`：Paper 21 首次进服落点。
 - `verification/paper21/paper21-rejoin.png`：退服重进位置保持。
@@ -92,9 +110,12 @@ f44d260a66ac1688a504050e84cbc61963e25a9629a370368fc648fe7847d8f6
 - `verification/paper21/paper21-cross-ok.png`：跨服 send 成功后提交代理。
 - `verification/paper21/paper21-cross-denied.png`：非白名单/拒绝路径。
 
-## 6. 尚未验证 / 证据缺口
+## 7. 尚未验证 / 证据缺口
 
 - **BungeeCord/Velocity 真实代理闭环**：仓库内没有代理端到端日志；已验证的是本地插件消息提交、Redis 协议请求/结果/拒绝/超时路径（单测）以及 Paper 21 / Paper 26.4 / Folia 26.3 的本服提交与拒绝路径。
-- **真实 MySQL/MariaDB 服务端、真实 Lands/Towny/WorldGuard 等领地插件**：未留存实机日志；SQL 方言和过滤逻辑由单元测试覆盖。
-- **与 CMI/LuckPerms/Multiverse 等第三方旧命令插件同服的 Paper 26.4 完整验收**：现有诊断日志显示这些第三方插件自身的旧命令节点会触发 `Invalid argument type: string()`；XrWarp 在干净环境（仅 XrWarp + PacketEvents）下已实测无该异常，但未在“这些第三方插件全部保留且其命令树本身正常”的组合下重新归档全流程日志。
-- **Folia 真实代理/跨服落点闭环**与 Paper 相同，未安装代理；Folia 2.3.1 的测试世界为 superflat，测试配置临时把 `search.min-y`/`join.min-y` 改为 `-64`，仓库默认配置未改动。
+- **真实 GriefPrevention / Residence / RedProtect**：运行时查询未留存实机日志；Lands、Towny、WorldGuard 已在 Paper 26.4 实测（第 4.3 节）。
+- **多台真实后端服共享 Redis**：未留存完整多服闭环日志；本地 fakeredis 远程请求/结果/超时路径已有测试与实机证据。
+- **CMI/Multiverse 真实传送门路径**：只验证了命令传送、跨世界命令和第三方 `teleportAsync`；门方块与门事件场景未搭建，`portals` 开关与归因只做了纯函数测试。
+- **`cross-world: skip` 的真实跨世界效果**：只做了配置解析测试，实服只跑过 `arrival` 与大跨度 `AUTO` 相机回退。
+- **Folia 旧 2.1.0 H2 库**：由 `LegacyH2Migrator` 自动检测、导出与迁移，单测覆盖；严重损坏到 H2 `Recover` 也无法读取的旧库会保留原文件并给出人工恢复指引。
+- **Folia 2.3.1 的 superflat 测试配置**：测试时临时把 `search.min-y`/`join.min-y` 改为 `-64`，仓库默认配置未改动。

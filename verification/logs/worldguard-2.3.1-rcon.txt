@@ -1,0 +1,65 @@
+===== rc-wg-providers.txt =====
+>>> op WGGuard01
+Made WGGuard01 a server operator
+>>> xrwarpadmin providers
+§7- lands 可用=false 连续异常=0
+§7- towny 可用=false 连续异常=0
+§7- worldguard 可用=true 连续异常=0
+§7- griefprevention 可用=false 连续异常=0
+§7- residence 可用=false 连续异常=0
+§7- redprotect 可用=false 连续异常=0
+
+
+
+===== rc-wg-in.txt =====
+[14:47:07] [Render thread/INFO]: [System] [CHAT] - lands 可用=false 连续异常=0
+[14:47:07] [Render thread/INFO]: [System] [CHAT] - towny 可用=false 连续异常=0
+[14:47:07] [Render thread/INFO]: [System] [CHAT] - worldguard 可用=true 连续异常=0
+[14:47:07] [Render thread/INFO]: [System] [CHAT] - griefprevention 可用=false 连续异常=0
+[14:47:07] [Render thread/INFO]: [System] [CHAT] - residence 可用=false 连续异常=0
+[14:47:07] [Render thread/INFO]: [System] [CHAT] - redprotect 可用=false 连续异常=0
+[14:47:11] [Render thread/INFO]: [System] [CHAT] [XrWarp] 正在寻找安全落点，请稍候…
+[14:47:13] [Render thread/INFO]: [System] [CHAT] [XrWarp] 未找到安全落点，请稍后再试
+[14:47:17] [Render thread/INFO]: [System] [CHAT] [XrWarp] RTP 搜索统计（只读，启动以来累计）
+[14:47:17] [Render thread/INFO]: [System] [CHAT] 搜索：开始=1，成功=0，无落点=1，超时=0，取消=0，异常=0
+[14:47:17] [Render thread/INFO]: [System] [CHAT] 区块：加载=19，检查列=57，背压跳过=0，活跃搜索=0
+[14:47:17] [Render thread/INFO]: [System] [CHAT] 候选：落点=0，地形=0，群系=0，领地=19，边界=0，坏区块=0，超时=0，其他=0
+[14:47:17] [Render thread/INFO]: [System] [CHAT] 耗时：样本=1，P50=1886ms，P95=1886ms
+[14:47:17] [Render thread/INFO]: [System] [CHAT] 背压：正常，在途=0/24，需求补货=开，坏点=0 条
+
+
+===== rc-wg-out.txt =====
+[14:47:32] [Render thread/INFO]: [System] [CHAT] [XrWarp] 正在寻找安全落点，请稍候…
+[14:47:32] [Render thread/INFO]: [System] [CHAT] [XrWarp] 已找到安全落点，正在传送…
+[14:47:39] [Render thread/INFO]: [System] [CHAT] [XrWarp] 已随机传送到 world（81, 84）
+[14:47:43] [Render thread/INFO]: [System] [CHAT] [XrWarp] RTP 搜索统计（只读，启动以来累计）
+[14:47:43] [Render thread/INFO]: [System] [CHAT] 搜索：开始=2，成功=1，无落点=1，超时=0，取消=0，异常=0
+[14:47:43] [Render thread/INFO]: [System] [CHAT] 区块：加载=23，检查列=60，背压跳过=0，活跃搜索=0
+[14:47:43] [Render thread/INFO]: [System] [CHAT] 候选：落点=1，地形=0，群系=0，领地=19，边界=0，坏区块=0，超时=0，其他=0
+[14:47:43] [Render thread/INFO]: [System] [CHAT] 耗时：样本=2，P50=103ms，P95=1886ms
+[14:47:43] [Render thread/INFO]: [System] [CHAT] 背压：正常，在途=0/24，需求补货=开，坏点=0 条
+
+
+===== rc-wg-region.txt =====
+[14:41:57] [Render thread/INFO]: [System] [CHAT] WGGuard01加入了游戏
+[14:41:59] [Render thread/INFO]: [System] [CHAT] [Rcon: 已将WGGuard01设为服务器管理员]
+[14:42:06] [Render thread/INFO]: [System] [CHAT] [XrWarp] 正在寻找安全落点，请稍候…
+[14:42:07] [Render thread/INFO]: [System] [CHAT] [XrWarp] 未找到安全落点，请稍后再试
+[14:42:11] [Render thread/INFO]: [System] [CHAT] [XrWarp] RTP 搜索统计（只读，启动以来累计）
+[14:42:11] [Render thread/INFO]: [System] [CHAT] 搜索：开始=2，成功=0，无落点=2，超时=0，取消=0，异常=0
+[14:42:11] [Render thread/INFO]: [System] [CHAT] 区块：加载=37，检查列=60，背压跳过=0，活跃搜索=0
+[14:42:11] [Render thread/INFO]: [System] [CHAT] 候选：落点=0，地形=0，群系=0，领地=20，边界=0，坏区块=0，超时=0，其他=0
+[14:42:11] [Render thread/INFO]: [System] [CHAT] 耗时：样本=2，P50=713ms，P95=1391ms
+[14:42:11] [Render thread/INFO]: [System] [CHAT] 背压：正常，在途=0/24，需求补货=开，坏点=0 条
+[14:42:21] [Render thread/INFO]: [System] [CHAT] [XrWarp] 正在寻找安全落点，请稍候…
+[14:42:23] [Render thread/INFO]: [System] [CHAT] [XrWarp] 未找到安全落点，请稍后再试
+[14:42:26] [Render thread/INFO]: [System] [CHAT] [XrWarp] RTP 搜索统计（只读，启动以来累计）
+[14:42:26] [Render thread/INFO]: [System] [CHAT] 搜索：开始=3，成功=0，无落点=3，超时=0，取消=0，异常=0
+[14:42:26] [Render thread/INFO]: [System] [CHAT] 区块：加载=57，检查列=120，背压跳过=0，活跃搜索=0
+[14:42:26] [Render thread/INFO]: [System] [CHAT] 候选：落点=0，地形=0，群系=0，领地=40，边界=0，坏区块=0，超时=0，其他=0
+[14:42:26] [Render thread/INFO]: [System] [CHAT] 耗时：样本=3，P50=1391ms，P95=1872ms
+[14:42:26] [Render thread/INFO]: [System] [CHAT] 背压：正常，在途=0/24，需求补货=开，坏点=0 条
+[14:43:04] [Render thread/INFO]: [System] [CHAT] 第一选取点已设置为 (-50, -64, -50)。
+[14:43:06] [Render thread/INFO]: [System] [CHAT] 第二选取点已设置为 (50, 100, 50) (1683165)。
+[14:43:08] [Render thread/INFO]: [System] [CHAT] A region with that name already exists. Please choose another name. To change the shape, use /region redefine block-all.
+[14:43:10] [Render thread/INFO]: [System] [CHAT] ----------------- Region Info -----------------\nRegion: block-all (type=cuboid, priority=10)\nFlags: (none) [Flags]\nOwners: (none) [Add]\nMembers: (none) [Add]\nBounds: (-50, -64, -50) -> (50, 100, 50) [Center Teleport]\n

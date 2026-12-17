@@ -1,0 +1,26 @@
+[14:36:01] [Render thread/INFO]: Connecting to <loopback>, 25585
+[14:36:07] [Render thread/INFO]: [System] [CHAT] TownOp01加入了游戏
+[14:36:14] [Render thread/INFO]: [System] [CHAT] [Rcon: 已将TownOp01设为服务器管理员]
+[14:36:21] [Render thread/INFO]: [System] [CHAT] - lands 可用=false 连续异常=0
+[14:36:21] [Render thread/INFO]: [System] [CHAT] - towny 可用=true 连续异常=0
+[14:36:21] [Render thread/INFO]: [System] [CHAT] - worldguard 可用=false 连续异常=0
+[14:36:21] [Render thread/INFO]: [System] [CHAT] - griefprevention 可用=false 连续异常=0
+[14:36:21] [Render thread/INFO]: [System] [CHAT] - residence 可用=false 连续异常=0
+[14:36:21] [Render thread/INFO]: [System] [CHAT] - redprotect 可用=false 连续异常=0
+[14:36:24] [Render thread/INFO]: [System] [CHAT] [XrWarp] 正在寻找安全落点，请稍候…
+[14:36:24] [Render thread/INFO]: [System] [CHAT] [XrWarp] 未找到安全落点，请稍后再试
+[14:36:29] [Render thread/INFO]: [System] [CHAT] [XrWarp] RTP 搜索统计（只读，启动以来累计）
+[14:36:29] [Render thread/INFO]: [System] [CHAT] 搜索：开始=2，成功=0，无落点=2，超时=0，取消=0，异常=0
+[14:36:29] [Render thread/INFO]: [System] [CHAT] 区块：加载=12，检查列=12，背压跳过=0，活跃搜索=0
+[14:36:29] [Render thread/INFO]: [System] [CHAT] 候选：落点=0，地形=2，群系=0，领地=2，边界=0，坏区块=0，超时=0，其他=0
+[14:36:29] [Render thread/INFO]: [System] [CHAT] 耗时：样本=2，P50=45ms，P95=851ms
+[14:36:29] [Render thread/INFO]: [System] [CHAT] 背压：正常，在途=0/24，需求补货=开，坏点=1 条
+[14:36:40] [Render thread/INFO]: [System] [CHAT] [XrWarp] 正在寻找安全落点，请稍候…
+[14:36:40] [Render thread/INFO]: [System] [CHAT] [XrWarp] 已找到安全落点，正在传送…
+[14:36:45] [Render thread/INFO]: [System] [CHAT] [XrWarp] RTP 搜索统计（只读，启动以来累计）
+[14:36:45] [Render thread/INFO]: [System] [CHAT] 搜索：开始=3，成功=1，无落点=2，超时=0，取消=0，异常=0
+[14:36:45] [Render thread/INFO]: [System] [CHAT] 区块：加载=16，检查列=15，背压跳过=0，活跃搜索=0
+[14:36:45] [Render thread/INFO]: [System] [CHAT] 候选：落点=1，地形=2，群系=0，领地=2，边界=0，坏区块=0，超时=0，其他=0
+[14:36:45] [Render thread/INFO]: [System] [CHAT] 耗时：样本=3，P50=128ms，P95=851ms
+[14:36:45] [Render thread/INFO]: [System] [CHAT] 背压：正常，在途=0/24，需求补货=开，坏点=1 条
+[14:36:47] [Render thread/INFO]: [System] [CHAT] [XrWarp] 已随机传送到 world（81, 76）

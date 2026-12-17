@@ -69,12 +69,16 @@ final class AnimationStateRecovery {
             // 先恢复游戏模式，再恢复飞行权限：从旁观者切回生存时，部分服务端会重置飞行状态。
             animation.setGameModeInternal(animation.originalGameMode);
             player.setAllowFlight(animation.originalAllowFlight);
-            if (animation.originalAllowFlight) {
-                try {
+            try {
+                if (animation.originalAllowFlight) {
                     player.setFlying(animation.originalFlying);
-                } catch (Throwable ignored) {
-                    // 部分状态下 setFlying 会抛异常；仍继续恢复速度和无敌。
+                } else {
+                    // 动画期间玩家视角兜底会临时开启飞行；恢复时不能只收回 mayfly 权限，
+                    // 还要显式落地，避免部分服务端/第三方插件保留 flying 标志导致悬空。
+                    player.setFlying(false);
                 }
+            } catch (Throwable ignored) {
+                // 部分状态下 setFlying 会抛异常；仍继续恢复速度和无敌。
             }
             player.setWalkSpeed(animation.originalWalkSpeed);
             player.setFlySpeed(animation.originalFlySpeed);

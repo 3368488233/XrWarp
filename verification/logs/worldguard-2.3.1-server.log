@@ -1,0 +1,244 @@
+Starting org.bukkit.craftbukkit.Main
+2026-12-17T06:44:40.791758069Z ServerMain WARN Advanced terminal features are not available in this environment
+[14:44:41 INFO]: [bootstrap] Running Java 25 (OpenJDK 64-Bit Server VM 25.0.5+8-LTS; Eclipse Adoptium Temurin-25.0.5+8) on Linux 6.6.95.bck.4-rc6-amd64 (amd64)
+[14:44:41 INFO]: [bootstrap] Loading Paper 26.4-53-main@e19204b (2026-12-08T20:29:56Z) for Minecraft 26.4
+[14:44:41 INFO]: [PluginInitializerManager] Initializing plugins...
+[14:44:41 INFO]: [PluginInitializerManager] Initialized 3 plugins
+[14:44:41 INFO]: [PluginInitializerManager] Bukkit plugins (3):
+ - WorldEdit (7.4.7-beta-01+113916974), WorldGuard (7.0.22+2435-44efcc1), XrWarp (2.3.1)
+[14:44:45 INFO]: [ca.spottedleaf.dataconverter.minecraft.datatypes.MCTypeRegistry] Initialising converters for DataConverter...
+[14:44:45 INFO]: [com.destroystokyo.paper.profile.PaperServicesDiscoveryService] Environment: Environment[discoveryUrl=https://discovery.minecraftservices.com/minecraft/client, name=PROD]
+[14:44:45 INFO]: [ca.spottedleaf.dataconverter.minecraft.datatypes.MCTypeRegistry] Finished initialising converters for DataConverter in 408.1ms
+[14:44:47 INFO]: Loaded 1919 advancements
+[14:44:47 INFO]: Starting minecraft server version 26.4
+[14:44:47 INFO]: Loading properties
+[14:44:47 INFO]: [ca.spottedleaf.moonrise.common.util.FMA] FMA supported: true (CPU feature flag)
+[14:44:47 INFO]: [MoonriseCommon] Paper is using 1 worker threads, 1 I/O threads
+[14:44:48 INFO]: This server is running Paper version 26.4-53-main@e19204b (2026-12-08T20:29:56Z) (Implementing API version 26.4.build.53-alpha)
+[14:44:48 INFO]: [spark] This server bundles the spark profiler. For more information please visit https://docs.papermc.io/paper/profiling
+[14:44:48 INFO]: Default game type: SURVIVAL
+[14:44:48 INFO]: Starting Minecraft server on <loopback>:<port>
+[14:44:48 INFO]: Paper: Using libdeflate (Linux x86_64) compression from Velocity.
+[14:44:48 INFO]: Paper: Using OpenSSL 3.x.x (Linux x86_64) cipher from Velocity.
+[14:44:48 INFO]: [WorldEdit] Loading server plugin WorldEdit v7.4.7-beta-01+113916974
+[14:44:48 INFO]: Got request to register class com.sk89q.worldedit.bukkit.BukkitServerInterface with WorldEdit [com.sk89q.worldedit.extension.platform.PlatformManager@74ddf5f7]
+[14:44:48 INFO]: [WorldGuard] Loading server plugin WorldGuard v7.0.22+2435-44efcc1
+[14:44:48 INFO]: [XrWarp] Loading server plugin XrWarp v2.3.1
+[14:44:49 INFO]: [WorldEdit] Enabling WorldEdit v7.4.7-beta-01+113916974
+[14:44:49 INFO]: Registering commands with com.sk89q.worldedit.bukkit.BukkitServerInterface
+[14:44:49 INFO]: WEPIF: Using the Bukkit Permissions API.
+[14:44:49 INFO]: Using com.sk89q.worldedit.bukkit.adapter.impl.v26_4.PaperweightAdapter as the Bukkit adapter
+[14:44:49 WARN]: **** SERVER IS RUNNING IN OFFLINE/INSECURE MODE!
+[14:44:49 WARN]: The server will make no attempt to authenticate usernames. Beware.
+[14:44:49 WARN]: While this makes the game possible to play without internet access, it also opens up the ability for hackers to connect with any username they choose.
+[14:44:49 WARN]: To change this, set "online-mode" to "true" in the server.properties file.
+[14:44:49 INFO]: Preparing level "world"
+[14:44:49 ERROR]: Failed to request Minecraft Services public key
+com.mojang.authlib.exceptions.MinecraftClientException: Failed to read value upstream connect error or disconnect/reset before headers. reset reason: remote connection failure
+	at com.mojang.authlib.minecraft.client.ObjectMapper.readValue(ObjectMapper.java:31) ~[authlib-13.0.85.jar:?]
+	at com.mojang.authlib.minecraft.client.MinecraftClient.buildHttpException(MinecraftClient.java:185) ~[authlib-13.0.85.jar:?]
+	at com.mojang.authlib.minecraft.client.MinecraftClient.readServiceResponse(MinecraftClient.java:163) ~[authlib-13.0.85.jar:?]
+	at com.mojang.authlib.minecraft.client.MinecraftClient.getWithEtag(MinecraftClient.java:101) ~[authlib-13.0.85.jar:?]
+	at com.mojang.authlib.minecraft.client.MinecraftClient.get(MinecraftClient.java:85) ~[authlib-13.0.85.jar:?]
+	at com.mojang.authlib.services.MinecraftServicesKeyInfo.fetch(MinecraftServicesKeyInfo.java:79) ~[authlib-13.0.85.jar:26.4-53-e19204b]
+	at com.mojang.authlib.services.MinecraftServicesKeyInfo.lambda$get$0(MinecraftServicesKeyInfo.java:68) ~[authlib-13.0.85.jar:26.4-53-e19204b]
+	at com.mojang.authlib.services.RetryableFetch$1.run(RetryableFetch.java:42) ~[authlib-13.0.85.jar:26.4-53-e19204b]
+	at java.base/java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:545) ~[?:?]
+	at java.base/java.util.concurrent.FutureTask.run(FutureTask.java:328) ~[?:?]
+	at java.base/java.util.concurrent.ScheduledThreadPoolExecutor$ScheduledFutureTask.run(ScheduledThreadPoolExecutor.java:309) ~[?:?]
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1090) ~[?:?]
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:614) ~[?:?]
+	at java.base/java.lang.Thread.run(Thread.java:1474) ~[?:?]
+Caused by: com.google.gson.JsonSyntaxException: java.lang.IllegalStateException: Expected BEGIN_OBJECT but was STRING at line 1 column 1 path $
+See https://github.com/google/gson/blob/main/Troubleshooting.md#unexpected-json-structure
+	at com.google.gson.internal.bind.ReflectiveTypeAdapterFactory$Adapter.read(ReflectiveTypeAdapterFactory.java:545) ~[gson-2.15.0.jar:?]
+	at com.google.gson.Gson.fromJson(Gson.java:1103) ~[gson-2.15.0.jar:?]
+	at com.google.gson.Gson.fromJson(Gson.java:1004) ~[gson-2.15.0.jar:?]
+	at com.google.gson.Gson.fromJson(Gson.java:914) ~[gson-2.15.0.jar:?]
+	at com.google.gson.Gson.fromJson(Gson.java:851) ~[gson-2.15.0.jar:?]
+	at com.mojang.authlib.minecraft.client.ObjectMapper.readValue(ObjectMapper.java:29) ~[authlib-13.0.85.jar:?]
+	... 13 more
+Caused by: java.lang.IllegalStateException: Expected BEGIN_OBJECT but was STRING at line 1 column 1 path $
+See https://github.com/google/gson/blob/main/Troubleshooting.md#unexpected-json-structure
+	at com.google.gson.stream.JsonReader.unexpectedTokenError(JsonReader.java:1959) ~[gson-2.15.0.jar:?]
+	at com.google.gson.stream.JsonReader.beginObject(JsonReader.java:516) ~[gson-2.15.0.jar:?]
+	at com.google.gson.internal.bind.ReflectiveTypeAdapterFactory$Adapter.read(ReflectiveTypeAdapterFactory.java:534) ~[gson-2.15.0.jar:?]
+	... 18 more
+[14:44:50 INFO]: Loading 0 persistent chunks for level 'minecraft:overworld'...
+[14:44:50 INFO]: Preparing spawn area: 100%
+[14:44:50 INFO]: Prepared spawn area in 1 ms
+[14:44:50 INFO]: Loading 0 persistent chunks for level 'minecraft:the_nether'...
+[14:44:50 INFO]: Preparing spawn area: 100%
+[14:44:50 INFO]: Prepared spawn area in 1 ms
+[14:44:50 INFO]: Loading 0 persistent chunks for level 'minecraft:the_end'...
+[14:44:50 INFO]: Prepared spawn area in 0 ms
+[14:44:50 INFO]: Done preparing level "world" (0.481s)
+[14:44:50 INFO]: [WorldGuard] Enabling WorldGuard v7.0.22+2435-44efcc1
+[14:44:50 INFO]: [WorldGuard] (world) TNT ignition is PERMITTED.
+[14:44:50 INFO]: [WorldGuard] (world) Lighters are PERMITTED.
+[14:44:50 INFO]: [WorldGuard] (world) Lava fire is PERMITTED.
+[14:44:50 INFO]: [WorldGuard] (world) Fire spread is UNRESTRICTED.
+[14:44:50 INFO]: [WorldGuard] Loaded configuration for world 'world'
+[14:44:50 INFO]: [WorldGuard] (world_nether) TNT ignition is PERMITTED.
+[14:44:50 INFO]: [WorldGuard] (world_nether) Lighters are PERMITTED.
+[14:44:50 INFO]: [WorldGuard] (world_nether) Lava fire is PERMITTED.
+[14:44:50 INFO]: [WorldGuard] (world_nether) Fire spread is UNRESTRICTED.
+[14:44:50 INFO]: [WorldGuard] Loaded configuration for world 'world_nether'
+[14:44:50 INFO]: [WorldGuard] (world_the_end) TNT ignition is PERMITTED.
+[14:44:50 INFO]: [WorldGuard] (world_the_end) Lighters are PERMITTED.
+[14:44:50 INFO]: [WorldGuard] (world_the_end) Lava fire is PERMITTED.
+[14:44:50 INFO]: [WorldGuard] (world_the_end) Fire spread is UNRESTRICTED.
+[14:44:50 INFO]: [WorldGuard] Loaded configuration for world 'world_the_end'
+[14:44:50 INFO]: [WorldGuard] Loading region data...
+[14:44:50 INFO]: [XrWarp] Enabling XrWarp v2.3.1
+[14:44:51 INFO]: [com.xrwarp.libs.hikari.HikariDataSource] XrWarp-DB - Starting...
+[14:44:51 INFO]: [com.xrwarp.libs.hikari.pool.HikariPool] XrWarp-DB - Added connection conn1: url=jdbc:h2:file:<server>/plugins/XrWarp/data/xrwarp user=
+[14:44:51 INFO]: [com.xrwarp.libs.hikari.HikariDataSource] XrWarp-DB - Start completed.
+[14:44:51 INFO]: [XrWarp] 存储后端已连接：H2 文件 <server>/plugins/XrWarp/data/xrwarp，表前缀=xrwarp_
+[14:44:51 INFO]: [XrWarp] 首次进服记录已载入 0 条，后端=H2 文件 <server>/plugins/XrWarp/data/xrwarp
+[14:44:51 INFO]: [XrWarp] 预检点池已关闭：RTP 与首次进服都改用实时搜索
+[14:44:51 INFO]: [XrWarp] 首次进服自动落点走实时搜索（rtp.pool.enabled=false）：新玩家首次进入时现场找点，耗时会比点池略长。
+[14:44:51 INFO]: [XrWarp] 异步出生事件已注册：首次进服会在落地前改写初始位置。
+[14:44:51 INFO]: [XrWarp] 首次进服自动落点已开启：只对从未进服的玩家生效，直接改写初始出生位置，不会先落地再传送。
+[14:44:51 INFO]: [XrWarp] 跨服传送未启用（cross-server.enabled=false）
+[14:44:51 INFO]: [XrWarp] XrWarp 已启用：进服=true，随机传送=true，跨服=关闭，首次进服记录=0，存储=H2 文件 <server>/plugins/XrWarp/data/xrwarp，可用领地 provider=1
+[14:44:51 INFO]: [spark] Starting background profiler...
+[14:44:52 INFO]: Starting remote control listener
+[14:44:52 INFO]: Thread RCON Listener started
+[14:44:52 INFO]: RCON running on <loopback>:<port>
+[14:44:52 INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:overworld
+[14:44:52 INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_nether
+[14:44:52 INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_end
+[14:44:52 INFO]: Running delayed init tasks
+[14:44:52 INFO]: Done (11.749s)! For help, type "help"
+[14:44:54 INFO]: *** Currently you are 18 builds behind ***
+[14:44:54 INFO]: *** It is highly recommended to download the latest build from https://papermc.io/downloads/paper ***
+[14:45:09 WARN]: [ca.spottedleaf.dataconverter.minecraft.MCDataConverter] Passing on conversion to Vanilla converters to version: 5136
+[14:45:09 INFO]: UUID of player WGGuard01 is <uuid>
+[14:45:11 INFO]: System chat: WGGuard01 joined the game
+[14:45:11 INFO]: WGGuard01[/<loopback>:<port>] logged in with entity id 72 at ([minecraft:overworld]-8.485523210055325, -60.0, -0.456498233065899)
+[14:45:13 INFO]: Thread RCON Client /<loopback> started
+[14:45:16 INFO]: Thread RCON Client /<loopback> shutting down
+[14:45:31 INFO]: Thread RCON Client /<loopback> started
+[14:45:34 INFO]: Thread RCON Client /<loopback> shutting down
+[14:46:10 INFO]: System chat: WGGuard01 was slain by Slime
+[14:46:25 INFO]: Thread RCON Client /<loopback> started
+[14:46:25 INFO]: System chat: [Rcon: The difficulty has been set to Peaceful]
+[14:46:28 INFO]: System chat: [Rcon: Set minecraft:overworld to time marker minecraft:day]
+[14:46:34 INFO]: Thread RCON Client /<loopback> shutting down
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:01 WARN]: Skipping Entity with id minecraft:slime
+[14:47:07 INFO]: WGGuard01 issued server command: /xrwarpadmin providers
+[14:47:11 INFO]: WGGuard01 issued server command: /xrwarp rtp world
+[14:47:17 INFO]: WGGuard01 issued server command: /xrwarpadmin rtpstats
+[14:47:27 INFO]: Thread RCON Client /<loopback> started
+[14:47:27 INFO]: [XrWarp] 跨服传送未启用（cross-server.enabled=false）
+[14:47:30 INFO]: Thread RCON Client /<loopback> shutting down
+[14:47:32 INFO]: WGGuard01 issued server command: /xrwarp rtp world
+[14:47:43 INFO]: WGGuard01 issued server command: /xrwarpadmin rtpstats
+[14:48:17 INFO]: Thread RCON Client /<loopback> started
+[14:48:17 INFO]: System chat: [Rcon: Stopping the server]
+[14:48:17 INFO]: Stopping server
+[14:48:17 INFO]: [XrWarp] Disabling XrWarp v2.3.1
+[14:48:17 INFO]: [com.xrwarp.libs.hikari.HikariDataSource] XrWarp-DB - Shutdown initiated...
+[14:48:17 INFO]: [com.xrwarp.libs.hikari.HikariDataSource] XrWarp-DB - Shutdown completed.
+[14:48:17 INFO]: [WorldGuard] Disabling WorldGuard v7.0.22+2435-44efcc1
+[14:48:17 INFO]: [WorldGuard] Shutting down executor and cancelling any pending tasks...
+[14:48:17 INFO]: [WorldEdit] Disabling WorldEdit v7.4.7-beta-01+113916974
+[14:48:18 INFO]: Unregistering com.sk89q.worldedit.bukkit.BukkitServerInterface from WorldEdit
+[14:48:18 INFO]: Saving players
+[14:48:18 INFO]: WGGuard01 lost connection: Server closed
+[14:48:18 INFO]: Saving worlds
+[14:48:18 INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:overworld
+[14:48:18 INFO]: [ChunkHolderManager] Waiting 60s for chunk system to halt for world 'minecraft:overworld'
+[14:48:18 INFO]: [ChunkHolderManager] Halted chunk system for world 'minecraft:overworld'
+[14:48:18 INFO]: [ChunkHolderManager] Saving all chunkholders for world 'minecraft:overworld'
+[14:48:18 INFO]: [ChunkHolderManager] Saved 1137 block chunks, 466 entity chunks, 0 poi chunks in world 'minecraft:overworld' in 0.17s
+[14:48:18 INFO]: [ChunkHolderManager] Waiting 60s for chunk I/O to halt for world 'minecraft:overworld'
+[14:48:18 INFO]: [ChunkHolderManager] Halted I/O scheduler for world 'minecraft:overworld'
+[14:48:18 INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_nether
+[14:48:18 INFO]: [ChunkHolderManager] Waiting 60s for chunk system to halt for world 'minecraft:the_nether'
+[14:48:18 INFO]: [ChunkHolderManager] Halted chunk system for world 'minecraft:the_nether'
+[14:48:18 INFO]: [ChunkHolderManager] Saving all chunkholders for world 'minecraft:the_nether'
+[14:48:18 INFO]: [ChunkHolderManager] Saved 0 block chunks, 0 entity chunks, 0 poi chunks in world 'minecraft:the_nether' in 0.00s
+[14:48:18 INFO]: [ChunkHolderManager] Waiting 60s for chunk I/O to halt for world 'minecraft:the_nether'
+[14:48:18 INFO]: [ChunkHolderManager] Halted I/O scheduler for world 'minecraft:the_nether'
+[14:48:18 INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_end
+[14:48:18 INFO]: [ChunkHolderManager] Waiting 60s for chunk system to halt for world 'minecraft:the_end'
+[14:48:18 INFO]: [ChunkHolderManager] Halted chunk system for world 'minecraft:the_end'
+[14:48:18 INFO]: [ChunkHolderManager] Saving all chunkholders for world 'minecraft:the_end'
+[14:48:18 INFO]: [ChunkHolderManager] Saved 0 block chunks, 0 entity chunks, 0 poi chunks in world 'minecraft:the_end' in 0.00s
+[14:48:18 INFO]: [ChunkHolderManager] Waiting 60s for chunk I/O to halt for world 'minecraft:the_end'
+[14:48:18 INFO]: [ChunkHolderManager] Halted I/O scheduler for world 'minecraft:the_end'
+[14:48:18 INFO]: Waiting for all RegionFile I/O tasks to complete...
+[14:48:18 INFO]: All RegionFile I/O tasks to complete
+[14:48:18 INFO]: [MoonriseCommon] Awaiting termination of worker pool for up to 60s...
+[14:48:18 INFO]: [MoonriseCommon] Awaiting termination of I/O pool for up to 60s...

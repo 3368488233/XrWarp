@@ -27,10 +27,13 @@ import com.xrwarp.random.SpotPoolManager;
 import com.xrwarp.scheduler.SchedulerAdapter;
 import com.xrwarp.store.Database;
 import com.xrwarp.store.FirstJoinStore;
+import com.xrwarp.store.LegacyH2Migrator;
 import com.xrwarp.store.TransferRepository;
 import com.xrwarp.util.CombatTracker;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.plugin.java.JavaPlugin;
+
+import java.util.List;
 
 /**
  * XrWarp 主类：装配首次进服、随机传送、跨服传送和存储。
@@ -61,6 +64,7 @@ public final class XrWarpPlugin extends JavaPlugin {
     private FirstJoinStore firstJoinStore;
     private FirstJoinService firstJoin;
     private TransferRepository transferRepository;
+    private LegacyH2Migrator.Report legacyH2Report = new LegacyH2Migrator.Report(0, 0, 0, 0, 0, List.of(), List.of());
     private CrossServerService crossServer;
 
     @Override
@@ -68,6 +72,10 @@ public final class XrWarpPlugin extends JavaPlugin {
         saveDefaultConfig();
         config = new XrConfig(this);
         scheduler = SchedulerAdapter.create(this);
+        // 2.1 旧 H2 可能正好位于配置的目标路径且使用 SA/public schema；
+        // 必须先改名腾位，否则新版本以默认空用户打开会直接认证失败。
+        LegacyH2Migrator.relocateLegacyTargetIfNeeded(getDataFolder().toPath(),
+                config.storage(), getLogger());
 
         try {
             database = Database.open(config.storage(), getDataFolder().toPath(), getLogger());
@@ -86,6 +94,9 @@ public final class XrWarpPlugin extends JavaPlugin {
         firstJoinStore = new FirstJoinStore(database, getLogger());
         firstJoinStore.load();
         firstJoinStore.migrateLegacy(new java.io.File(getDataFolder(), "first-join.tsv").toPath());
+        legacyH2Report = LegacyH2Migrator.migrateAll(getDataFolder().toPath(),
+                LegacyH2Migrator.targetFile(getDataFolder().toPath(), config.storage()),
+                firstJoinStore, getLogger());
         transferRepository = new TransferRepository(database, getLogger());
 
         claims = new ClaimRegistry(this);
@@ -258,6 +269,19 @@ public final class XrWarpPlugin extends JavaPlugin {
 
     public FirstJoinStore firstJoinStore() {
         return firstJoinStore;
+    }
+
+    /** 最近一次旧 2.1 H2 自动迁移报告，供管理命令与诊断查看。 */
+    public LegacyH2Migrator.Report legacyH2Report() {
+        return legacyH2Report;
+    }
+
+    /** 管理命令按需再次扫描并迁移旧 H2 文件（新上传的旧库或修复后的坏库）。 */
+    public LegacyH2Migrator.Report migrateLegacyH2Now() {
+        legacyH2Report = LegacyH2Migrator.migrateAll(getDataFolder().toPath(),
+                LegacyH2Migrator.targetFile(getDataFolder().toPath(), config.storage()),
+                firstJoinStore, getLogger());
+        return legacyH2Report;
     }
 
     public CrossServerService crossServer() {

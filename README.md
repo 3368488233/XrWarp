@@ -15,7 +15,10 @@
 | --- | --- | --- |
 | Paper 1.20.6+（含 26.4） | 正式兼容范围；JDK 21 默认用 1.20.6 API 构建，产物为 Java 17 字节码 | Paper 21 截图归档 `verification/paper21/`；Paper 26.4-53 + XrWarp 2.3.1 启动/首登/管理命令/RTP/重进/跨服 send 脱敏日志见 `verification/logs/paper26.4-2.3.1-*`（详见 `VERIFICATION.md`） |
 | Folia 26.3 | 正式兼容范围，保持区域线程语义与 `teleportAsync` | Folia 26.3-8 + XrWarp 2.3.1 启动/首登/管理命令/RTP/别名/重进/跨服 send 脱敏日志见 `verification/logs/folia26.3-2.3.1-*`（详见 `VERIFICATION.md`） |
-| JDK 17 / JDK 21 构建 | CI 矩阵；JDK 17 自动切换 Java 17 类文件的 1.20.x 编译 API，JDK 21 使用 1.20.6 API | 2.3.1 本地 `mvn -o -B clean verify` 在 JDK 17 与 JDK 21 均通过（27 个测试类 / 60 项 JUnit 5 单测，4 个 JaCoCo ≥60% 行覆盖门槛，日志见 `verification/logs/verify-2.3.1-jdk17.log`、`verify-2.3.1-jdk21.log`）；CI 历史记录见 `VERIFICATION.md` |
+| JDK 17 / JDK 21 构建 | CI 矩阵；JDK 17 自动切换 Java 17 类文件的 1.20.x 编译 API，JDK 21 使用 1.20.6 API | 2.3.1 最终本地 `mvn -o -B clean verify` 在 JDK 17 与 JDK 21 均通过（38 个测试类 / 93 项 JUnit 5 单测，10 个 JaCoCo 门槛全部通过，日志见 `verification/logs/verify-2.3.1-jdk17.log`、`verify-2.3.1-jdk21.log`）；CI 记录见 `VERIFICATION.md` |
+| 真实 MySQL 8.4.7 / MariaDB 10.11.5 | 存储后端正式兼容范围，多服共享记录核心路径 | Paper 26.4-53 + 真实客户端首登与跨服 send 审计闭环，自动建表与中文写入验证，日志见 `verification/logs/mysql-2.3.1-*`、`maria-2.3.1-*`、`mysql-mariadb-2.3.1-db-query.txt` |
+| Lands 9.3.0 / Towny 0.103.2.0 / WorldGuard 7.0.22 + WorldEdit 7.4.7 | 领地过滤 provider 正式兼容范围 | Paper 26.4-53 三套隔离实服闭环（领地内拒绝 / 领地外成功双向验证），并修复 WorldEdit 7 `Extent` 构造器反射兼容 Bug，日志见 `verification/logs/{lands,towny,worldguard}-2.3.1-*` |
+| 长时高负载（10 分钟 / 120 采样） | 点池并发上限、全局背压与容量丢弃 | Paper 26.4-53 每 5 秒强制 `pool scan world 200`，稳态 TPS 20.0、MSPT avg <1 ms、系统失败告警 0 条，证据见 `verification/logs/load-paper26.4-2.3.1-*` |
 
 完整证据、覆盖率实测和尚未验证项统一记录在 `VERIFICATION.md`；只以该文件引用的仓库内证据为准。
 
@@ -61,6 +64,8 @@ Paper 26.4 使用 `AsyncPlayerSpawnLocationEvent`（反射注册）在配置阶�
 5. 用没有进过服的新账号做首登测试，核对聊天栏提示和 F3 坐标。
 
 默认 H2 无需安装数据库。旧 2.0 的 `first-join.tsv` 会在首次启动时自动迁移到 SQL，并改名为 `first-join.tsv.migrated` 保留备份；SQL 里已存在的 UUID 不会被旧文件覆盖。
+
+从 2.1.0 升级时，旧 `xrwarp_anchor` H2 库（如 `plugins/XrWarp/xrwarp.mv.db`）会在启动时自动扫描：只读打开旧库、导出 `<旧库>.export.tsv` 备份、按 UUID 合并进当前存储（已有 UUID 不覆盖），成功后改名为 `.migrated` 留档；当前 H2 目标路径本身若是旧库会先改名腾位。坏库会尝试 H2 `Recover` 并输出带 `playedBefore` 的恢复指引，原文件保留不删；运行中可执行 `/xrwarpadmin migrate` 重新扫描迁移。
 
 升级前备份整个 `plugins/XrWarp/` 目录。修改 `storage.*` 后必须重启服务端，`/xrwarpadmin reload` 不会重建连接池。
 
@@ -301,6 +306,10 @@ Paper 的旁观相机可能让服务端日志出现 `moved too quickly` 警告�
 - 首次进服 SQL 存储的同步写/删除与异步 DONE 队列共用同一把互斥锁，并用记录身份校验丢弃过期异步任务，管理员清理或新 PENDING 落盘后旧任务不会把记录复活。
 - 点池取点触发的补货统一合并到全局线程执行，不再在 `AsyncPlayerPreLogin` 等异步线程里读 Bukkit 世界或直接采样；实时搜索的等待/失败提示统一回实体线程发送，兼容 Folia 线程模型。
 - 2.3.1 修复 `demand-only` 下空闲超过需求窗口后 `join` 池停止补货、库存过期导致新账号首登没有随机锚点的问题：`join` 池豁免需求窗口但仍保留故障退避；Paper 26.x 命令桥只注册现代节点，不再手动删除旧命令节点（由 Paper 自动替换同名 `BukkitCommandNode`）。
+- 2.3.1 将贴线增长的 `SpotPoolManager` 从 800 行拆到 552 行、`RandomEngine` 从 716 行拆到 312 行，候选生成管线与实时搜索运行器分别落到 `SpotPoolCandidatePipeline`、`RandomSearchRunner`；点池并发、背压和搜索语义不变。
+- 2.3.1 修复真实 WorldGuard 7.0.22 + WorldEdit 7.4.7 下 `Location` 构造器按 `World` 精确反射失败导致所有候选被 fail-closed 拒绝的问题：改为按参数可赋值性解析 `Extent` 构造器，并新增 `WorldGuardProviderTest` 回归；`AnimationStateRecovery` 修复 flying 状态恢复边界。
+- 2.3.1 新增旧 2.1.0 `xrwarp_anchor` H2 自动检测、TSV 导出与按 UUID 合并迁移（`LegacyH2Migrator`，`/xrwarpadmin migrate` 可复查），坏库尝试 H2 `Recover` 并保留原文件。
+- 2.3.1 修复点池满队列丢弃被误记为 `OTHER` 系统失败并触发退避告警的问题：`SpotPoolCandidatePipeline` 在 `offer` 返回 `false` 时归入 `PRESSURE` 容量压力计数，不污染 `PoolHealthTracker` 系统故障判定；长时压测已按修复后重跑（系统失败告警 0 条）。
 - 已删除天空转场、抬头转向、空中平移/掠飞与旧 `travel-*` 死配置；客户端区块缓存预热改为预加载阶段每 tick 最多补发 8 个区块包，起飞前补齐，结算/中断恢复缓存半径；给 17×17 预加载区块挂插件票据防卸载；修复简易世界 `rtp.worlds.<id>.biomes` / `biome-weights` 被忽略以及实时搜索绕过群系过滤的问题，预检点池与实时搜索现在执行同一套群系白名单与权重；CMI 改写首次出生点时的欢迎语准确提示重生点已设置；`clear` 提示只说明从未进服的新玩家首次随机；`SelfTeleportGuard` 有界清理过期标记。
 - 2.3.0 新增全服共享 `ChunkLoadLimiter`（TPS/MSPT 三档压力自适应，500ms 采样缓存），点池补货与实时搜索共用许可；搜索提前结束/超时会幂等释放尚未完成区块加载占用的许可，避免全局并发名额泄漏。
 - 2.3.0 新增 `SearchDiagnostics`（LongAdder 计数 + 最近 512 个耗时样本 P50/P95）与 `PoolHealthTracker`（需求窗口 + 连续失败指数退避），`/xrwarpadmin rtpstats`、`/xrwarpadmin doctor` 只读输出，不参与热路径锁竞争。
@@ -309,19 +318,29 @@ Paper 的旁观相机可能让服务端日志出现 `moved too quickly` 警告�
 
 ## 测试与验证
 
-当前 27 个测试类、60 个 JUnit 5 测试全部通过（原 `tools/` 下 15 组 `main` 断言迁移并保留语义，另含跨服协议拒绝路径、并发、H2 内存库与旧 TSV 迁移、SafetyGate 边界、配置快照、Folia 区块票据租约，以及 2.3.0/2.3.1 新增的维度安全、双规则、同区块多列/坏点阈值、诊断统计、压力背压、点池需求退避与 join 池常驻测试、冷却修正与传送事件测试）。`mvn -B verify` 已在 JDK 17、JDK 21 本地通过（日志 `verification/logs/verify-2.3.1-jdk17.log`、`verify-2.3.1-jdk21.log`），并在 `verify` 阶段强制执行 4 个 JaCoCo ≥60% 行覆盖门槛：
+当前 **38 个测试类、93 个 JUnit 5 测试**全部通过（原 `tools/` 下 15 组 `main` 断言迁移并保留语义，另含跨服协议拒绝路径、并发、H2 内存库与旧 TSV/旧 2.1.0 库自动迁移、SafetyGate 边界、配置快照、Folia 区块票据租约、维度安全/双规则/点池需求退避与 join 池常驻、动画编排与中断恢复、命令/经济/领地注册表与 provider fail-closed、单类行数架构守卫等）。`mvn -B verify` 已在 JDK 17、JDK 21 本地通过（日志 `verification/logs/verify-2.3.1-jdk17.log`、`verify-2.3.1-jdk21.log`），并在 `verify` 阶段强制执行 10 个 JaCoCo 行覆盖门槛（日志与完整表格见 `VERIFICATION.md`）：
 
-- `check-random-math`：87.9%
-- `check-store`：76.3%
-- `check-network-protocol`：85.1%
-- `check-animation-math`：91.5%
+- `check-random-math` 88.7%（≥70%）
+- `check-store` 76.8%（≥70%）
+- `check-network-protocol` 85.1%（≥70%）
+- `check-animation-math` 91.5%（≥70%）
+- `check-animation-orchestration` 53.5%（≥45%）
+- `check-module-orchestration` 59.1%（≥50%）
+- `check-command-orchestration` 98.0%（≥90%）
+- `check-economy` 96.2%（≥90%）
+- `check-claim-orchestration` 94.2%（≥90%）
+- `check-claim-providers` 56.3%（≥50%）
 
 实机验证（脱敏日志见 `verification/logs/`，完整说明见 `VERIFICATION.md`；以下均为 XrWarp 2.3.1 运行结果）：
 
 - **Paper 26.4-53**（XrWarp 2.3.1 + PacketEvents 2.15.1 + H2，干净测试服）：启动 `Done (37.686s)`；服务器空闲超过点有效期后，新账号 `R23FinalPaper` 首登直接落在 `3928.5, 66.0, 4109.5` 并收到首次进服提示；`op` 后无命令树异常；`doctor`、`rtpstats`、`check` 正常返回，`world`/`world_nether`/`world_the_end` 维度界限分别为 `30..200`、`5..120`、`30..200`；`/xrwarp rtp` 落到 `world（-1741, 3293）`（服务端实体坐标 `-1741.5, 65.0, 3292.5`）；冷却提示“还需 6 秒”；别名 `/xw rtp` 落到 `world（867, -1679）`；退服重进登录坐标 `866.5, 67.0, -1679.5` 与落点一致且无重复首登提示；`/xrwarp rtp nether_test` 落到 `world_nether（-86, 73）`，`/xrwarp rtp end_test` 落到 `world_the_end（69, -8）`；`send server-2` 提交成功、`forbidden` 与 `server-1` 返回预期拒绝提示。
 - **Folia 26.3-8**（XrWarp 2.3.1 + H2，superflat 测试世界临时 `min-y=-64`）：启动 `Done (15.846s)`；新账号 `R23FinalFolia` 首登落在 `4513.5, -60.0, -745.5`；`doctor`、`rtpstats`、`check` 正常；`/xrwarp rtp` 与 `/xw rtp` 分别落到 `world（-3530, -4477）`、`world（-6055, -3194）`，退服重进登录坐标 `-6055.5, -60.0, -3194.5` 与最后落点一致且无重复首登提示；`send server-2` 提交成功，两条非法目标拒绝；全程 XrWarp 无异常堆栈。
-- 已知限制：Paper 26.4 与 CMI/LuckPerms/Multiverse/Vault 同服时，旧第三方命令节点在命令树同步时会触发 `Invalid argument type: string()`（诊断日志 `paper26.4-2.3.1-thirdparty-diagnostic.log`），不影响仅加载 XrWarp 的干净环境，也不是 XrWarp 的命令节点；Folia 旧 2.1.0 H2 数据目录使用旧 shade 重定位类名，当前按“H2 不重定位”硬约束无法直接打开该旧库；BungeeCord/Velocity 真实代理闭环、真实 MySQL/MariaDB 与领地插件尚无仓库内实机日志。
-- GitHub Actions 的 JDK 17/21 矩阵在历史 2.2.0 运行 `49841574815` 通过；2.3.1 的最新 CI 运行结果见 `VERIFICATION.md`。
+- **真实 MySQL 8.4.7 / MariaDB 10.11.5**：Paper 26.4 + 真实客户端，两库均启动并自动建表（`Done (12.2s)` / `Done (19.7s)`）；`DBMysql03` 首登 `(262.5, -60.0, 13.5)`、`DBMaria01` 首登 `(116.5, -60.0, -450.5)` 并写入 `DONE` 行；`/xrwarp send ... server-2` 均写入 `SENT` 审计，非法目标返回白名单/名称拒绝提示；MariaDB 中文 `detail` 列 UTF-8 校验正确。
+- **真实领地插件（Lands 9.3.0 / Towny 0.103.2.0 / WorldGuard 7.0.22 + WorldEdit 7.4.7）**：Paper 26.4 三套隔离服均识别 provider；领地内首登/RTP 被拒并计入“领地”候选，中心移出领地后 RTP 成功（Lands 首登 `(2.5,-60,7.5)` 后领地内拒绝；Towny 中心 `(80,80)` 落点 `(81,76)`；WorldGuard 区域外 `(81,84)` 成功、区域内候选 `领地=19`）。WorldGuard 轮次发现并修复 WorldEdit 7 `Location(Extent, ...)` 构造器反射失败导致全部候选 fail-closed 的真实兼容 Bug，新增 3 个回归用例。
+- **长时高负载压测（10 分钟 / 120 采样）**：Paper 26.4 每 5 秒强制 `xrwarpadmin pool scan world 200`；稳态 TPS 20.0、MSPT `avg_5s` 0.5..1.8 ms（平均 0.757，p95 1.1）、队列上限/背压/容量丢弃按设计生效，线程 66..69、FD 187..309 无持续泄漏；队列满丢弃已从 `OTHER` 系统失败修正为 `PRESSURE` 压力计数，修复后重跑日志中系统失败告警 0 条、XrWarp 异常 0 条。
+- **旧 2.1.0 H2 迁移**：`LegacyH2Migrator` 自动检测、导出 TSV、按 UUID 合并且不覆盖已有记录、成功后改名留档；坏库尝试 `Recover` 并保留原文件，`/xrwarpadmin migrate` 可复查；3 个单测覆盖。
+- 已知限制：Paper 26.4 与 CMI/LuckPerms/Multiverse/Vault 同服时，旧第三方命令节点在命令树同步时会触发 `Invalid argument type: string()`（诊断日志 `paper26.4-2.3.1-thirdparty-diagnostic.log`），不影响仅加载 XrWarp 的干净环境，也不是 XrWarp 的命令节点；BungeeCord/Velocity 真实代理闭环、真实 GriefPrevention/Residence/RedProtect、多后端共享 Redis 尚无仓库内实机日志。
+- GitHub Actions 的 JDK 17/21 矩阵与 `v2.3.1` 标签 Release 实跑记录见 `VERIFICATION.md`。
 
 ## 构建
 

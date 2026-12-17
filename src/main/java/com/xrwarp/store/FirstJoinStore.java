@@ -155,6 +155,30 @@ public final class FirstJoinStore {
         }
     }
 
+    /** 旧库迁移的导入结果；区分“已存在跳过”和“写入失败”才能决定是否改名旧文件。 */
+    public enum ImportResult { IMPORTED, EXISTS, FAILED }
+
+    /**
+     * 旧 2.1 H2 / 旧 TSV 迁移专用：仅当 UUID 不存在时写入，绝不覆盖新版已有 PENDING/DONE。
+     * 与同步写、异步 DONE 写共用 writeLock，保证迁移与运行期写入线性一致。
+     */
+    public ImportResult importIfAbsent(FirstJoinRecord record) {
+        if (record == null || !record.valid()) return ImportResult.FAILED;
+        if (!available()) return ImportResult.FAILED;
+        try {
+            synchronized (writeLock) {
+                if (!available()) return ImportResult.FAILED;
+                if (records.containsKey(record.uuid())) return ImportResult.EXISTS;
+                write(record);
+                records.put(record.uuid(), record);
+                return ImportResult.IMPORTED;
+            }
+        } catch (SQLException e) {
+            logger.log(Level.SEVERE, "旧库迁移写入失败：" + e.getMessage(), e);
+            return ImportResult.FAILED;
+        }
+    }
+
     /** 管理员清除某个玩家的首次进服记录；与排队中的异步 DONE 写互斥，避免删除后被旧任务复活。 */
     public boolean remove(UUID uuid) {
         if (!available() || uuid == null) return false;
