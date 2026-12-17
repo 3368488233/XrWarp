@@ -15,6 +15,13 @@ import org.bukkit.plugin.Plugin;
 import org.bukkit.util.Vector;
 
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -36,34 +43,90 @@ public final class AnimationRecovery implements Listener {
     private final SchedulerAdapter scheduler;
     private final Logger logger;
     private final AnimationRecoveryStore store;
+    private final ExecutorService io;
+    private final AtomicBoolean accepting = new AtomicBoolean(true);
     private volatile boolean available = true;
 
     public AnimationRecovery(Plugin plugin, SchedulerAdapter scheduler) {
         this.scheduler = scheduler;
         this.logger = plugin.getLogger();
         this.store = new AnimationRecoveryStore(plugin.getDataFolder().toPath().resolve(FILE_NAME));
+        // 启动时一次性读取恢复表（允许启动线程读盘）；之后所有写入/删除都在专用 IO 线程落盘。
         if (!store.load()) {
             available = false;
             logger.warning("动画中断恢复表读取失败，本次动画改走直传（避免无法落盘时卡在旁观者）");
         }
+        this.io = Executors.newSingleThreadExecutor(runnable -> {
+            Thread thread = new Thread(runnable, "XrWarp-AnimationRecovery-IO");
+            thread.setDaemon(true);
+            return thread;
+        });
     }
 
     /**
      * 动画开始前登记。写盘失败返回 false，调用方应放弃动画改走直传：
      * 宁可少一段动画，也不让玩家承担被卡在旁观者模式的风险。
      */
+    /**
+     * 兼容旧调用方的登记入口：只更新内存并在专用 IO 线程排队落盘，绝不在调用线程写文件。
+     * 返回 true 表示已接受排队；需要“落盘完成后才进入可中断状态”的调用方请使用
+     * {@link #beginAsync(Player, GameMode, Location, Consumer)}。
+     */
     public boolean begin(Player player, GameMode originalMode, Location origin) {
         if (!available || player == null || origin == null || origin.getWorld() == null) return false;
-        AnimationRecoveryStore.Entry entry = new AnimationRecoveryStore.Entry(
-                player.getUniqueId(),
-                originalMode == null ? GameMode.SURVIVAL.name() : originalMode.name(),
-                origin.getWorld().getName(),
-                origin.getX(), origin.getY(), origin.getZ(),
-                origin.getYaw(), origin.getPitch(),
-                System.currentTimeMillis());
-        if (!store.put(entry)) {
-            logger.warning("动画中断恢复表写入失败：" + player.getName()
-                    + "，本次改为直接传送，避免动画中途被强杀后卡在旁观者模式");
+        CompletableFuture<Boolean> accepted = new CompletableFuture<>();
+        if (!beginAsync(player, originalMode, origin, accepted::complete)) return false;
+        return true;
+    }
+
+    /**
+     * 异步登记动画中断恢复记录。内存可见性立即生效，落盘在专用 IO 线程完成；
+     * 回调只调用一次，true 表示已安全落盘，false 表示写盘失败（调用方必须回退直传）。
+     */
+    public boolean beginAsync(Player player, GameMode originalMode, Location origin,
+                              Consumer<Boolean> onPersisted) {
+        if (!available || player == null || origin == null || origin.getWorld() == null
+                || !accepting.get()) {
+            return false;
+        }
+        AnimationRecoveryStore.Entry entry;
+        try {
+            entry = new AnimationRecoveryStore.Entry(
+                    player.getUniqueId(),
+                    originalMode == null ? GameMode.SURVIVAL.name() : originalMode.name(),
+                    origin.getWorld().getName(),
+                    origin.getX(), origin.getY(), origin.getZ(),
+                    origin.getYaw(), origin.getPitch(),
+                    System.currentTimeMillis());
+        } catch (RuntimeException e) {
+            return false;
+        }
+        // 内存先更新，保证 pending/onJoin 在落盘完成前也能一致看到 PENDING 状态；
+        // 落盘失败会回滚并回调 false，调用方不得修改玩家状态。
+        final AnimationRecoveryStore.Entry previous = store.stagePut(entry);
+        try {
+            io.execute(() -> {
+                boolean ok = false;
+                try {
+                    ok = store.flushSnapshot();
+                } catch (RuntimeException e) {
+                    ok = false;
+                }
+                if (!ok) {
+                    store.rollback(entry.player(), previous);
+                    logger.warning("动画中断恢复表写入失败：" + player.getName()
+                            + "，本次改为直接传送，避免动画中途被强杀后卡在旁观者模式");
+                }
+                if (onPersisted != null) {
+                    try {
+                        onPersisted.accept(ok);
+                    } catch (Throwable t) {
+                        logger.log(Level.WARNING, "动画恢复落盘回调异常", t);
+                    }
+                }
+            });
+        } catch (RejectedExecutionException e) {
+            store.rollback(entry.player(), previous);
             return false;
         }
         return true;
@@ -72,7 +135,42 @@ public final class AnimationRecovery implements Listener {
     /** 恢复成功后才调用；恢复失败或玩家离线时保留记录，留给下次登录继续兜底。 */
     public void end(UUID player) {
         if (!available || player == null) return;
-        store.remove(player);
+        removeAsyncInternal(player);
+    }
+
+    private void removeAsyncInternal(UUID player) {
+        AnimationRecoveryStore.Entry removed = store.stageRemove(player);
+        if (removed == null) return;
+        if (!accepting.get()) return;
+        try {
+            io.execute(() -> {
+                if (!store.flushSnapshot()) {
+                    logger.warning("动画中断恢复表清理落盘失败：" + player);
+                }
+            });
+        } catch (RejectedExecutionException ignored) {
+            // 关服收尾阶段由 flushBlocking 统一落盘。
+        }
+    }
+
+    /** 管理命令异步清理恢复记录；不阻塞调用线程，完成回调在 IO 线程触发。 */
+    public CompletableFuture<Boolean> clearAsync(UUID player) {
+        CompletableFuture<Boolean> future = new CompletableFuture<>();
+        if (!available || player == null) {
+            future.complete(true);
+            return future;
+        }
+        removeAsyncInternal(player);
+        if (!accepting.get()) {
+            future.complete(true);
+            return future;
+        }
+        try {
+            io.execute(() -> future.complete(store.flushSnapshot()));
+        } catch (RejectedExecutionException e) {
+            future.complete(false);
+        }
+        return future;
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
@@ -96,7 +194,7 @@ public final class AnimationRecovery implements Listener {
         // 记录也可能来自另一个窗口——动画已经结算完、刚删完记录前进程被杀，此时玩家状态
         // 完全正常，再把人家传送回很久以前的出发点就是纯打扰；这种情况只清记录。
         if (!looksStuck(player)) {
-            store.remove(player.getUniqueId());
+            removeAsyncInternal(player.getUniqueId());
             logger.info("动画恢复表里有一条已完成记录（玩家状态正常），直接清理：" + player.getName());
             return;
         }
@@ -139,7 +237,7 @@ public final class AnimationRecovery implements Listener {
             player.sendMessage(Messages.error(world == null
                     ? "上次随机传送被服务器中断，已恢复你的状态"
                     : "上次随机传送被服务器中断，已把你送回出发点"));
-            store.remove(player.getUniqueId());
+            removeAsyncInternal(player.getUniqueId());
             logger.info("已恢复动画被中断的玩家：" + player.getName()
                     + "（游戏模式=" + entry.gameMode() + "）");
         } catch (Throwable t) {
@@ -154,12 +252,10 @@ public final class AnimationRecovery implements Listener {
             if (player.getGameMode() == GameMode.SPECTATOR) return true;
             if (player.hasNoPhysics() || !player.hasGravity()) return true;
             return player.getWalkSpeed() <= 0.001f;
-        } catch (Throwable ignored) {
-            // 旧版服务端没有 hasNoPhysics/hasGravity：只有旁观者或零速度才算卡住。
+        } catch (Throwable suppressedError) { com.xrwarp.util.CatchLog.suppressed("AnimationRecovery", "可选兼容或清理路径", suppressedError);// 旧版服务端没有 hasNoPhysics/hasGravity：只有旁观者或零速度才算卡住。
             try {
                 return player.getGameMode() == GameMode.SPECTATOR || player.getWalkSpeed() <= 0.001f;
-            } catch (Throwable ignoredAgain) {
-                // 连基础状态都读不到时不能把玩家判定为“卡住”后强行回溯；保留记录等下次登录。
+            } catch (Throwable suppressedFailure) { com.xrwarp.util.CatchLog.suppressed("AnimationRecovery", "可选兼容或清理路径", suppressedFailure);// 连基础状态都读不到时不能把玩家判定为“卡住”后强行回溯；保留记录等下次登录。
                 return false;
             }
         }
@@ -168,7 +264,26 @@ public final class AnimationRecovery implements Listener {
     /** 管理命令清除玩家状态时一并清掉中断记录，避免事后又把玩家送回旧出发点。 */
     public void clear(UUID player) {
         if (!available || player == null) return;
-        store.remove(player);
+        removeAsyncInternal(player);
+    }
+
+    /** 插件关闭时停止接收新登记；已排队任务由 shutdown 后 flushBlocking 收尾。 */
+    public void shutdown() {
+        accepting.set(false);
+        io.shutdown();
+    }
+
+    /** 在插件专用 IO 线程等待收尾并确保最终内存快照落盘；禁止在主线程调用。 */
+    public void flushBlocking() {
+        try {
+            if (!io.isTerminated()) {
+                io.shutdown();
+                io.awaitTermination(3, TimeUnit.SECONDS);
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        if (available) store.flushSnapshot();
     }
 
     private static GameMode parseMode(String name) {

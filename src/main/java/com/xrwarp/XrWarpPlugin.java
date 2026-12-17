@@ -33,7 +33,14 @@ import com.xrwarp.util.CombatTracker;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.plugin.java.JavaPlugin;
 
+import java.io.File;
 import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 
 /**
  * XrWarp 主类：装配首次进服、随机传送、跨服传送和存储。
@@ -66,10 +73,19 @@ public final class XrWarpPlugin extends JavaPlugin {
     private TransferRepository transferRepository;
     private LegacyH2Migrator.Report legacyH2Report = new LegacyH2Migrator.Report(0, 0, 0, 0, 0, List.of(), List.of());
     private CrossServerService crossServer;
+    private ExecutorService ioExecutor;
+    private final AtomicBoolean enabled = new AtomicBoolean(false);
+    private final AtomicBoolean disabling = new AtomicBoolean(false);
 
     @Override
     public void onEnable() {
         saveDefaultConfig();
+        enabled.set(true);
+        ioExecutor = Executors.newSingleThreadExecutor(runnable -> {
+            Thread thread = new Thread(runnable, "XrWarp-IO");
+            thread.setDaemon(true);
+            return thread;
+        });
         config = new XrConfig(this);
         scheduler = SchedulerAdapter.create(this);
         // 2.1 旧 H2 可能正好位于配置的目标路径且使用 SA/public schema；
@@ -92,11 +108,37 @@ public final class XrWarpPlugin extends JavaPlugin {
             getLogger().severe("请检查 storage 配置和驱动/数据库权限。");
         }
         firstJoinStore = new FirstJoinStore(database, getLogger());
-        firstJoinStore.load();
-        firstJoinStore.migrateLegacy(new java.io.File(getDataFolder(), "first-join.tsv").toPath());
-        legacyH2Report = LegacyH2Migrator.migrateAll(getDataFolder().toPath(),
-                LegacyH2Migrator.targetFile(getDataFolder().toPath(), config.storage()),
-                firstJoinStore, getLogger());
+        // 表结构校验、旧 TSV 与旧 2.1 H2 迁移全部在专用 IO 线程串行执行，启动主线程零 JDBC。
+        submitIo("启动存储加载与旧数据迁移", () -> {
+            boolean loaded = false;
+            try {
+                loaded = firstJoinStore.load();
+            } catch (Throwable t) {
+                getLogger().warning("首次进服存储加载失败：" + rootMessage(t));
+            }
+            if (!loaded) {
+                getLogger().warning("首次进服存储不可用，首次进服将保持 fail-closed 默认出生");
+                return;
+            }
+            try {
+                firstJoinStore.migrateLegacy(new File(getDataFolder(), "first-join.tsv").toPath());
+            } catch (Throwable t) {
+                getLogger().warning("旧 TSV 首登记录迁移失败：" + rootMessage(t));
+            }
+            if (disabling.get()) return;
+            try {
+                LegacyH2Migrator.Report report = LegacyH2Migrator.migrateAll(getDataFolder().toPath(),
+                        LegacyH2Migrator.targetFile(getDataFolder().toPath(), config.storage()),
+                        firstJoinStore, getLogger());
+                legacyH2Report = report;
+                if (report.
+                        scannedFiles() > 0) {
+                    getLogger().info("旧 2.1 H2 迁移完成：" + report.summary());
+                }
+            } catch (Throwable t) {
+                getLogger().warning("旧 2.1 H2 启动迁移失败：" + rootMessage(t));
+            }
+        });
         transferRepository = new TransferRepository(database, getLogger());
 
         claims = new ClaimRegistry(this);
@@ -148,7 +190,6 @@ public final class XrWarpPlugin extends JavaPlugin {
         getLogger().info("XrWarp 已启用：进服=" + config.joinEnabled()
                 + "，随机传送=" + config.rtpEnabled()
                 + "，跨服=" + (crossServer.enabled() ? "开启" : "关闭")
-                + "，首次进服记录=" + firstJoinStore.count()
                 + "，存储=" + firstJoinStore.backend()
                 + "，可用领地 provider=" + claims.availableProviderCount());
     }
@@ -195,19 +236,66 @@ public final class XrWarpPlugin extends JavaPlugin {
     }
 
     /**
-     * /xrwarpadmin reload 的统一入口。
-     *
-     * <p>存储后端连接池不在运行时重建；修改 storage.* 后需要重启服务端。其余配置
-     * 会刷新，跨服通道/Redis 也会按新配置重启。</p>
+     * /xrwarpadmin reload 的异步入口：磁盘读配置、构建不可变快照和网络关闭都交给 IO 线程，
+     * 主线程只做原子快照替换与轻量运行时刷新，避免 Redis 慢关闭或磁盘抖动卡住 tick。
      */
+    public void reloadAllAsync(Runnable onSuccess, Consumer<String> onError) {
+        ExecutorService io = ioExecutor;
+        if (io == null || disabling.get()) {
+            onError.accept("插件正在关闭或尚未启用");
+            return;
+        }
+        try {
+            io.execute(() -> {
+                final XrConfig.Snapshot snapshot;
+                try {
+                    snapshot = config.loadSnapshotFromDisk();
+                } catch (Throwable t) {
+                    runMain(() -> onError.accept("读取配置失败：" + rootMessage(t)));
+                    return;
+                }
+                if (disabling.get()) return;
+                // 旧网络连接在 IO 线程先行非阻塞关闭，避免主线程触发任何 await/join。
+                try {
+                    if (crossServer != null) crossServer.shutdownNetworkAsync();
+                } catch (Throwable t) {
+                    getLogger().warning("重载关闭旧网络失败：" + rootMessage(t));
+                }
+                runMain(() -> {
+                    if (disabling.get()) return;
+                    try {
+                        applyReloadSnapshot(snapshot);
+                        onSuccess.run();
+                    } catch (Throwable t) {
+                        getLogger().warning("重载应用配置失败：" + rootMessage(t));
+                        onError.accept("应用配置失败：" + rootMessage(t));
+                    }
+                });
+            });
+        } catch (RejectedExecutionException e) {
+            onError.accept("插件正在关闭，无法重载");
+        }
+    }
+
+    /** 兼容旧调用方的同步重载；命令入口优先走 {@link #reloadAllAsync}。 */
     public void reloadAll() {
         config.reload();
+        applyRuntimeReload();
+        if (crossServer != null) crossServer.reload();
+    }
+
+    private void applyReloadSnapshot(XrConfig.Snapshot snapshot) {
+        config.applySnapshot(snapshot);
+        applyRuntimeReload();
+        if (crossServer != null) crossServer.reload();
+    }
+
+    private void applyRuntimeReload() {
         chunkLimiter.invalidatePressure();
         combat.refresh(config.rtp().combatTagSeconds());
         if (economy != null) economy.reload();
         engine.reload();
         pools.reload();
-        if (crossServer != null) crossServer.reload();
         if (config.joinEnabled()) {
             try {
                 pools.scan("join", Math.min(32, config.join().poolSize()));
@@ -217,17 +305,113 @@ public final class XrWarpPlugin extends JavaPlugin {
         }
     }
 
+    /** 清除玩家的首次进服记录与动画中断记录；JDBC 与文件 I/O 全部在专用 IO 线程完成。 */
+    public void clearPlayerDataAsync(UUID uuid, String displayName, Runnable onSuccess,
+                                     Consumer<String> onFailure) {
+        ExecutorService io = ioExecutor;
+        if (io == null || disabling.get()) {
+            onFailure.accept("插件正在关闭或尚未启用");
+            return;
+        }
+        try {
+            io.execute(() -> {
+                boolean cleared;
+                try {
+                    cleared = firstJoinStore != null && firstJoinStore.remove(uuid);
+                } catch (Throwable t) {
+                    getLogger().warning("清除首次进服记录失败：" + rootMessage(t));
+                    cleared = false;
+                }
+                try {
+                    if (animationRecovery != null) animationRecovery.clearAsync(uuid);
+                } catch (Throwable t) {
+                    getLogger().warning("清除动画中断记录失败：" + rootMessage(t));
+                }
+                final boolean result = cleared;
+                runMain(() -> {
+                    if (result) onSuccess.run();
+                    else onFailure.accept("清除失败，请查看控制台");
+                });
+            });
+        } catch (RejectedExecutionException e) {
+            onFailure.accept("插件正在关闭，无法清除");
+        }
+    }
+
+    public void migrateLegacyH2Async(Consumer<LegacyH2Migrator.Report> onSuccess,
+                                     Consumer<String> onFailure) {
+        ExecutorService io = ioExecutor;
+        if (io == null || disabling.get()) {
+            onFailure.accept("插件正在关闭或尚未启用");
+            return;
+        }
+        try {
+            io.execute(() -> {
+                try {
+                    LegacyH2Migrator.Report report = migrateLegacyH2Now();
+                    runMain(() -> onSuccess.accept(report));
+                } catch (Throwable t) {
+                    runMain(() -> onFailure.accept("迁移旧 H2 失败：" + rootMessage(t)));
+                }
+            });
+        } catch (RejectedExecutionException e) {
+            onFailure.accept("插件正在关闭，无法迁移");
+        }
+    }
+
+    private void submitIo(String label, Runnable task) {
+        try {
+            if (ioExecutor != null) ioExecutor.execute(task);
+        } catch (RejectedExecutionException e) {
+            getLogger().warning(label + "未提交：插件正在关闭");
+        }
+    }
+
+    private void runMain(Runnable task) {
+        if (task == null) return;
+        try {
+            if (scheduler != null) {
+                scheduler.runGlobal(task);
+                return;
+            }
+        } catch (Throwable t) {
+            getLogger().fine("主线程回调调度失败，改为直接回调：" + rootMessage(t));
+        }
+        task.run();
+    }
+
     @Override
     public void onDisable() {
-        // 先停业务，再停数据库；任何一步都不能让后台写入在连接池关闭后才执行。
+        if (!disabling.compareAndSet(false, true)) return;
+        enabled.set(false);
+        // 先停业务提交口；文件/数据库收尾交给 IO 线程顺序执行，停止阶段不阻塞主线程数秒。
         if (firstJoin != null) firstJoin.shutdown();
         if (teleport != null) teleport.shutdown();
         if (engine != null) engine.shutdown();
-        if (pools != null) pools.shutdown();
-        if (crossServer != null) crossServer.shutdown();
-        if (firstJoinStore != null) firstJoinStore.close();
-        if (transferRepository != null) transferRepository.close();
-        if (database != null) database.close();
+        if (pools != null) {
+            pools.shutdown();
+            pools.closeLedgerAsync();
+        }
+        if (crossServer != null) crossServer.shutdownNetworkAsync();
+        if (animationRecovery != null) animationRecovery.shutdown();
+        ExecutorService io = ioExecutor;
+        if (io != null) {
+            try {
+                io.execute(() -> {
+                    try {
+                        if (animationRecovery != null) animationRecovery.flushBlocking();
+                        if (firstJoinStore != null) firstJoinStore.close();
+                        if (transferRepository != null) transferRepository.close();
+                        if (database != null) database.close();
+                    } catch (Throwable t) {
+                        getLogger().warning("关闭存储时出错：" + rootMessage(t));
+                    }
+                });
+            } catch (RejectedExecutionException ignored) {
+                // IO 线程已关闭：插件处于重复停用路径。
+            }
+            io.shutdown();
+        }
         if (scheduler != null) scheduler.shutdown();
     }
 

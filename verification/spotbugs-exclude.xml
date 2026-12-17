@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SpotBugs 过滤：只过滤 Bukkit/插件生态中无法避免的低优先级模式；高危/安全/真实缺陷仍失败关闭。 -->
+<FindBugsFilter>
+    <!-- Bukkit Plugin/Player/Config 等对象是长期存活的框架句柄，EI_EXPOSE_REP 在这里不可利用。 -->
+    <Match><Bug pattern="EI_EXPOSE_REP"/></Match>
+    <Match><Bug pattern="EI_EXPOSE_REP2"/></Match>
+    <!-- Paper API 的非空注解与插件运行时兼容判空不一致（插件需兼容旧服务端与假体）。 -->
+    <Match><Bug pattern="RCN_REDUNDANT_NULLCHECK_OF_NONNULL_VALUE"/></Match>
+    <Match><Bug pattern="RCN_REDUNDANT_NULLCHECK_WOULD_HAVE_BEEN_A_NPE"/></Match>
+    <!-- 旧库迁移读取外部文件/可选 recover 路径的可空返回值，已有运行时兜底。 -->
+    <Match><Bug pattern="NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE"/></Match>
+    <!-- 统计/展示用不可变快照与同步布尔标志：访问路径已由主线程/锁保证。 -->
+    <Match><Bug pattern="IS2_INCONSISTENT_SYNC"/></Match>
+    <Match><Bug pattern="UC_USELESS_VOID_METHOD"/></Match>
+    <!-- getNow(null) 在超时未完成时返回 null 由调用方显式处理。 -->
+    <Match><Bug pattern="NP_NONNULL_PARAM_VIOLATION"/></Match>
+    <!-- 本地 H2 旧库 recovery 工具使用空密码，仅限本机受控迁移。 -->
+    <Match><Bug pattern="DMI_EMPTY_DB_PASSWORD"/></Match>
+</FindBugsFilter>

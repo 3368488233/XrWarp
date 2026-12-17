@@ -1,0 +1,59 @@
+XrWarp 2.3.1 — 第三方软件声明 / Third-Party Notices
+=====================================================
+
+XrWarp 本身按 GNU General Public License v3.0（见根 LICENSE 与 licenses/GPL-3.0.txt）发布。
+本文件列出打包进 XrWarp 二进制 JAR 的所有第三方组件、许可证、版权声明与改动说明。
+完整许可证正文位于 jar 内 licenses/ 目录；本文件不替代各许可证正文。
+
+1. com.zaxxer:HikariCP:5.1.0
+   - 许可证：Apache License 2.0（licenses/Apache-2.0.txt）
+   - 版权：Copyright (C) 2013-2024 Brett Wooldridge and contributors
+   - 源码：https://github.com/brettwooldridge/HikariCP
+   - 改动：类包由 com.zaxxer.hikari 重定位到 com.xrwarp.libs.hikari；未修改功能代码。
+
+2. com.h2database:h2:2.3.232
+   - 许可证：Mozilla Public License 2.0 或 Eclipse Public License 1.0（双许可，随附
+     licenses/MPL-2.0.txt 与 licenses/EPL-1.0.txt）
+   - 版权：Copyright (C) 2004-2024 H2 Group / Thomas Mueller and contributors
+   - 源码：https://github.com/h2database/h2
+   - 改动：未重定位（保持 org.h2）；打包时裁除了 CSV 工具、旧库升级与集群包。
+
+3. com.mysql:mysql-connector-j:8.4.0
+   - 许可证：GNU General Public License v2.0 with Universal FOSS Exception
+     （完整正文与 FOSS Exception 见 licenses/mysql-connector-j-LICENSE.txt，
+     并附 licenses/GPL-2.0.txt）
+   - 版权：Copyright (C) Oracle Corporation and/or its affiliates
+   - 源码：https://dev.mysql.com/downloads/connector/j/
+   - 改动：类包重定位到 com.xrwarp.libs.mysql；打包时裁除了 X DevAPI 与 X 协议。
+
+4. com.google.protobuf:protobuf-java:3.25.1（已从依赖树与 JAR 排除，不随本项目分发）
+   - 许可证：BSD 3-Clause（licenses/BSD-3-Clause.txt）
+   - 版权：Copyright (C) 2008 Google LLC
+   - 源码：https://github.com/protocolbuffers/protobuf
+   - 改动：仅 MySQL Connector/J 的 X DevAPI/X 协议使用；本插件通过 Maven exclusion
+     将 protobuf-java 从依赖树排除，并裁除 x/xdevapi 类，JAR 内不含任何 protobuf 代码。
+     为兼容审计保留其许可证正文与历史声明。
+
+5. org.mariadb.jdbc:mariadb-java-client:3.5.11
+   - 许可证：GNU Lesser General Public License v2.1（licenses/LGPL-2.1.txt，
+     并附 licenses/GPL-2.0.txt 供 LGPL 2.1 引用）
+   - 版权：Copyright (C) MariaDB Foundation and contributors
+   - 源码：https://github.com/mariadb-corporation/mariadb-connector-j
+   - 改动：类包重定位到 com.xrwarp.libs.mariadb；未修改功能代码。
+
+6. 已移除的原依赖（避免 GPLv3 不兼容与重复打包）
+   - redis.clients:jedis:4.4.6（MIT）及其传递依赖 org.apache.commons:commons-pool2:2.11.1
+     （Apache-2.0）、org.json:json:20231013（JSON License，含“Good, not Evil”限制，
+     与 GPLv3 不兼容）。
+   - 替换方案：XrWarp 内置纯 JDK 的最小 Redis RESP 客户端（com.xrwarp.network.RedisBus），
+     按 GPLv3 发布，不再分发上述组件或 JSON License 代码。
+- Gson 仅为 Paper API 的 provided 传递依赖，不打包进本插件 JAR，因此无需分发声明。
+
+兼容性复核结论（2026-12-17）：
+- Apache-2.0（HikariCP）与 GPLv3 兼容。
+- MPL-2.0（H2 选项）与 EPL-1.0（H2 选项）允许与 GPLv3 组合分发；H2 未修改许可证。
+- LGPL-2.1（MariaDB 驱动）允许与 GPLv3 组合分发；提供对应源码链接与完整许可证正文。
+- MySQL Connector/J 的 GPLv2 + Universal FOSS Exception 允许在 GPLv3 开源项目中分发，
+  FOSS Exception 正文随 licenses/mysql-connector-j-LICENSE.txt 提供。
+- protobuf-java 已从依赖树排除且不打入 JAR，不参与分发；随附 BSD-3-Clause 仅作历史审计。
+- JSON License 已通过移除 org.json 依赖消除，不再出现在最终 JAR。

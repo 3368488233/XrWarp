@@ -1,11 +1,18 @@
 package com.xrwarp.network;
 
 import com.xrwarp.config.XrConfig;
-import redis.clients.jedis.Jedis;
-import redis.clients.jedis.JedisPool;
-import redis.clients.jedis.JedisPoolConfig;
-import redis.clients.jedis.JedisPubSub;
 
+import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.InetSocketAddress;
+import java.net.Socket;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -16,10 +23,14 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * Redis 发布/订阅总线。
+ * Redis 发布/订阅总线（纯 JDK RESP2 客户端，不依赖任何第三方 Redis 库）。
  *
  * <p>只有一条订阅连接和一个小发布线程，不把 Redis 放进主线程。连接断开后每 3 秒
  * 自动重连；发布失败只记日志，绝不影响本地代理传送。</p>
+ *
+ * <p>关闭路径严格非阻塞：{@link #close()} 只设置标记、关闭当前 socket 并立即
+ * shutdownNow 发布线程，不做 join/awaitTermination，因此 reload/关服不会因为
+ * Redis 慢响应卡住主线程。</p>
  */
 public final class RedisBus {
 
@@ -28,8 +39,7 @@ public final class RedisBus {
     private final AtomicBoolean running = new AtomicBoolean();
     private final ThreadPoolExecutor publisher;
 
-    private volatile JedisPool pool;
-    private volatile JedisPubSub subscription;
+    private volatile Socket subscriberSocket;
     private volatile Thread subscriberThread;
     private volatile boolean connected;
     private long lastWarning;
@@ -61,16 +71,6 @@ public final class RedisBus {
         if (!settings.enabled() || publisher.isShutdown()
                 || !running.compareAndSet(false, true)) return false;
         try {
-            JedisPoolConfig poolConfig = new JedisPoolConfig();
-            poolConfig.setMaxTotal(2);
-            poolConfig.setMaxIdle(2);
-            poolConfig.setMinIdle(0);
-            poolConfig.setBlockWhenExhausted(true);
-            poolConfig.setTestOnBorrow(true);
-            String password = settings.password() == null || settings.password().isEmpty()
-                    ? null : settings.password();
-            pool = new JedisPool(poolConfig, settings.host(), settings.port(),
-                    settings.timeoutMs(), password, settings.database());
             subscriberThread = new Thread(() -> subscribeLoop(listener),
                     "XrWarp-Redis-Subscriber");
             subscriberThread.setDaemon(true);
@@ -78,8 +78,6 @@ public final class RedisBus {
             return true;
         } catch (Throwable t) {
             running.set(false);
-            closePool();
-            // 订阅线程启动失败时 publisher 也必须回收，否则每次 reload 都会泄漏一个线程池。
             publisher.shutdownNow();
             logger.log(Level.WARNING, "Redis 初始化失败，跨服网络功能不可用：" + t.getMessage(), t);
             return false;
@@ -88,59 +86,74 @@ public final class RedisBus {
 
     private void subscribeLoop(BiConsumer<String, String> listener) {
         while (running.get()) {
-            try (Jedis jedis = pool.getResource()) {
-                if (!running.get()) return;
-                JedisPubSub pubSub = new JedisPubSub() {
-                    @Override
-                    public void onMessage(String channel, String message) {
-                        if (!settings.channel().equals(channel)) return;
+            Socket socket = null;
+            try {
+                socket = openConnection();
+                subscriberSocket = socket;
+                InputStream in = new BufferedInputStream(socket.getInputStream());
+                OutputStream out = new BufferedOutputStream(socket.getOutputStream());
+                if (passwordPresent()) {
+                    Resp.writeCommand(out, "AUTH", settings.password());
+                }
+                if (settings.database() > 0) {
+                    Resp.writeCommand(out, "SELECT", Integer.toString(settings.database()));
+                }
+                Resp.writeCommand(out, "SUBSCRIBE", settings.channel());
+                while (running.get()) {
+                    Object reply = Resp.read(in);
+                    if (!(reply instanceof List<?> parts) || parts.isEmpty()) continue;
+                    String kind = String.valueOf(parts.get(0));
+                    if ("subscribe".equalsIgnoreCase(kind)) {
+                        connected = true;
+                        logger.info("Redis 已订阅：" + settings.channel());
+                    } else if ("message".equalsIgnoreCase(kind) && parts.size() >= 3) {
+                        String channel = String.valueOf(parts.get(1));
+                        String message = String.valueOf(parts.get(2));
+                        if (!settings.channel().equals(channel)) continue;
                         try {
                             listener.accept(channel, message);
                         } catch (Throwable t) {
                             logger.log(Level.FINE, "Redis 消息处理失败：" + t.getMessage(), t);
                         }
                     }
-
-                    @Override
-                    public void onSubscribe(String channel, int subscribedChannels) {
-                        connected = true;
-                        logger.info("Redis 已订阅：" + channel);
-                    }
-
-                    @Override
-                    public void onUnsubscribe(String channel, int subscribedChannels) {
-                        connected = false;
-                    }
-                };
-                subscription = pubSub;
-                jedis.subscribe(pubSub, settings.channel());
+                }
             } catch (Throwable t) {
                 connected = false;
                 if (running.get()) {
                     long now = System.currentTimeMillis();
-                    // 断线期间每 30 秒最多刷一条，避免 Redis 挂掉时刷屏。
                     if (now - lastWarning > 30_000L) {
                         lastWarning = now;
-                        logger.log(Level.WARNING, "Redis 连接断开，3 秒后重试："
-                                + t.getMessage());
+                        logger.log(Level.WARNING, "Redis 连接断开，3 秒后重试：" + t.getMessage());
                     }
                     sleepQuietly(3_000L);
                 }
             } finally {
-                subscription = null;
+                connected = false;
+                closeQuietly(socket);
+                if (subscriberSocket == socket) subscriberSocket = null;
             }
         }
     }
 
     public void publish(String message) {
-        if (!running.get() || message == null || message.isEmpty() || pool == null) return;
+        if (!running.get() || message == null || message.isEmpty()) return;
         try {
             publisher.execute(() -> {
-                try (Jedis jedis = pool.getResource()) {
-                    jedis.publish(settings.channel(), message);
+                Socket socket = null;
+                try {
+                    socket = openConnection();
+                    InputStream in = new BufferedInputStream(socket.getInputStream());
+                    OutputStream out = new BufferedOutputStream(socket.getOutputStream());
+                    if (passwordPresent()) Resp.writeCommand(out, "AUTH", settings.password());
+                    if (settings.database() > 0) {
+                        Resp.writeCommand(out, "SELECT", Integer.toString(settings.database()));
+                    }
+                    Resp.writeCommand(out, "PUBLISH", settings.channel(), message);
+                    Resp.read(in);
                 } catch (Throwable t) {
-                    connected = false;
-                    logger.log(Level.FINE, "Redis 发布失败：" + t.getMessage(), t);
+                    logger.log(Level.FINE, "Redis 发布失败：" + t.getMessage());
+                } finally {
+                    closeQuietly(socket);
                 }
             });
         } catch (RejectedExecutionException e) {
@@ -148,48 +161,34 @@ public final class RedisBus {
         }
     }
 
+    /** 完全非阻塞关闭：不 join 订阅线程、不 await 发布线程池。 */
     public void close() {
-        boolean wasRunning = running.getAndSet(false);
+        running.set(false);
         connected = false;
-        if (wasRunning) {
-            JedisPubSub pubSub = subscription;
-            if (pubSub != null) {
-                try {
-                    pubSub.unsubscribe();
-                } catch (Throwable ignored) {
-                    // 连接可能已经断开
-                }
-            }
-            Thread thread = subscriberThread;
-            if (thread != null) {
-                thread.interrupt();
-                try {
-                    thread.join(2_000L);
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                }
-            }
-        }
-        // 即使 start() 在创建连接池后失败，也要关闭线程池和连接池；重复 close 安全。
-        publisher.shutdown();
-        try {
-            if (!publisher.awaitTermination(2, TimeUnit.SECONDS)) publisher.shutdownNow();
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            publisher.shutdownNow();
-        }
-        closePool();
+        closeQuietly(subscriberSocket);
+        subscriberSocket = null;
+        publisher.shutdownNow();
     }
 
-    private void closePool() {
-        JedisPool current = pool;
-        pool = null;
-        if (current != null) {
-            try {
-                current.close();
-            } catch (Throwable ignored) {
-                // 忽略关服时的连接异常
-            }
+    private Socket openConnection() throws IOException {
+        Socket socket = new Socket();
+        socket.connect(new InetSocketAddress(settings.host(), settings.port()),
+                Math.max(200, settings.timeoutMs()));
+        socket.setSoTimeout(Math.max(500, settings.timeoutMs()));
+        socket.setTcpNoDelay(true);
+        return socket;
+    }
+
+    private boolean passwordPresent() {
+        return settings.password() != null && !settings.password().isEmpty();
+    }
+
+    private static void closeQuietly(Socket socket) {
+        if (socket == null) return;
+        try {
+            socket.close();
+        } catch (IOException ignored) {
+            // 关闭阶段忽略连接异常
         }
     }
 
@@ -198,6 +197,79 @@ public final class RedisBus {
             Thread.sleep(millis);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
+        }
+    }
+
+    /** 最小 RESP2 编解码器，仅覆盖 AUTH/SELECT/SUBSCRIBE/PUBLISH 所需类型。 */
+    static final class Resp {
+        private Resp() {
+        }
+
+        static void writeCommand(OutputStream out, String... args) throws IOException {
+            ByteArrayOutputStream buffer = new ByteArrayOutputStream(64);
+            buffer.write(('*' + Integer.toString(args.length) + "\r\n")
+                    .getBytes(StandardCharsets.US_ASCII));
+            for (String arg : args) {
+                byte[] bytes = arg == null ? new byte[0] : arg.getBytes(StandardCharsets.UTF_8);
+                buffer.write(('$' + Integer.toString(bytes.length) + "\r\n")
+                        .getBytes(StandardCharsets.US_ASCII));
+                buffer.write(bytes);
+                buffer.write("\r\n".getBytes(StandardCharsets.US_ASCII));
+            }
+            out.write(buffer.toByteArray());
+            out.flush();
+        }
+
+        static Object read(InputStream in) throws IOException {
+            int marker = in.read();
+            if (marker < 0) throw new IOException("Redis 连接已关闭");
+            switch (marker) {
+                case '+':
+                    return readLine(in);
+                case '-':
+                    throw new IOException("Redis 错误：" + readLine(in));
+                case ':':
+                    return Long.parseLong(readLine(in));
+                case '$': {
+                    int length = Integer.parseInt(readLine(in));
+                    if (length < 0) return null;
+                    byte[] data = in.readNBytes(length);
+                    if (data.length != length) throw new IOException("Redis 响应不完整");
+                    expectCrlf(in);
+                    return new String(data, StandardCharsets.UTF_8);
+                }
+                case '*': {
+                    int count = Integer.parseInt(readLine(in));
+                    if (count < 0) return null;
+                    List<Object> values = new ArrayList<>(Math.min(count, 64));
+                    for (int i = 0; i < count; i++) values.add(read(in));
+                    return values;
+                }
+                default:
+                    throw new IOException("无法识别的 Redis 响应类型：" + (char) marker);
+            }
+        }
+
+        private static String readLine(InputStream in) throws IOException {
+            ByteArrayOutputStream line = new ByteArrayOutputStream(32);
+            int previous = -1;
+            while (true) {
+                int current = in.read();
+                if (current < 0) throw new IOException("Redis 响应意外结束");
+                if (previous == '\r' && current == '\n') {
+                    byte[] bytes = line.toByteArray();
+                    return new String(bytes, 0, bytes.length - 1, StandardCharsets.UTF_8);
+                }
+                line.write(current);
+                previous = current;
+                if (line.size() > 1_048_576) throw new IOException("Redis 响应行过长");
+            }
+        }
+
+        private static void expectCrlf(InputStream in) throws IOException {
+            if (in.read() != '\r' || in.read() != '\n') {
+                throw new IOException("Redis 响应缺少 CRLF");
+            }
         }
     }
 }

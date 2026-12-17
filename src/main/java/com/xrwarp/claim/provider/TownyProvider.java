@@ -31,8 +31,7 @@ public final class TownyProvider extends AbstractProvider {
             if (clazz == null) return null;
             Method method = clazz.getMethod("getInstance");
             api = method.invoke(null);
-        } catch (Throwable ignored) {
-            // API 未就绪时下一轮重试
+        } catch (Throwable suppressedError) { com.xrwarp.util.CatchLog.suppressed("TownyProvider", "可选兼容或清理路径", suppressedError);// API 未就绪时下一轮重试
         }
         return api;
     }

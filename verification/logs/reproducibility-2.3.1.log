@@ -1,0 +1,23 @@
+XrWarp 2.3.1 可复现构建与依赖锁定证据
+时间：2026-12-17 23:01 +08:00（Asia/Shanghai）
+环境：Linux 6.6.95.bck.4-rc6-amd64 x86_64；Maven 3.9.11；JDK 17.0.21+9（Temurin 17.0.21+9）
+基线提交：9c3bdee（整改前 v2.3.1）；最终提交见 git log / README
+pom.xml project.build.outputTimestamp=2026-12-17T00:00:00Z
+
+命令（两个互相独立的干净本地仓库 /tmp/m2-repro-c/repository 与 /tmp/m2-repro-d/repository）：
+  mvn -o -B -Dmaven.test.skip=true clean package -Dmaven.repo.local=/tmp/m2-repro-c/repository
+  mvn -o -B -Dmaven.test.skip=true clean package -Dmaven.repo.local=/tmp/m2-repro-d/repository
+结果：两次均 BUILD SUCCESS，退出码 0。
+
+JAR SHA-256：
+  A 2cf724ee6f4ed98fe8740b87a849b32890ba0c803b6c254a4f81f24a0fba2e59  /tmp/xr-repro-c.jar
+  B 2cf724ee6f4ed98fe8740b87a849b32890ba0c803b6c254a4f81f24a0fba2e59  /tmp/xr-repro-d.jar
+  cmp A B：完全一致（IDENTICAL），大小 5588675 字节
+
+运行时依赖 artifact SHA-256（两个干净本地仓库分别计算）：
+  com.zaxxer:HikariCP:5.1.0  A=a47a6ee62379694ee52c30036f0931b72f9aee2a801d590341ed82bd839e2134  B=a47a6ee62379694ee52c30036f0931b72f9aee2a801d590341ed82bd839e2134  一致
+  com.h2database:h2:2.3.232  A=8dae62d22db8982c3dcb3826edb9c727c5d302063a67eef7d63d82de401f07d3  B=8dae62d22db8982c3dcb3826edb9c727c5d302063a67eef7d63d82de401f07d3  一致
+  com.mysql:mysql-connector-j:8.4.0  A=d77962877d010777cff997015da90ee689f0f4bb76848340e1488f2b83332af5  B=d77962877d010777cff997015da90ee689f0f4bb76848340e1488f2b83332af5  一致
+  org.mariadb.jdbc:mariadb-java-client:3.5.11  A=42604178b9e57ec08ee0035079961516f086e455d0141f0b22c6eff29fb2fff4  B=42604178b9e57ec08ee0035079961516f086e455d0141f0b22c6eff29fb2fff4  一致
+
+依赖锁定文件 verification/dependency-lock.properties 记录同一坐标/版本/哈希；mvn dependency:tree 无 SNAPSHOT（见 dependency-tree-2.3.1.log）。

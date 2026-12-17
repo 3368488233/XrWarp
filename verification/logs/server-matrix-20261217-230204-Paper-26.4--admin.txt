@@ -1,0 +1,2 @@
+[23:02:53 INFO]: [XrWarp] XrWarp 状态
+[23:02:54 INFO]: [XrWarp] 配置、点池、领地 provider、跨服通道已重载；storage 段修改需要重启

@@ -85,6 +85,7 @@ final class AnimationSession {
     volatile boolean finished;
     /** 是否已写入中断恢复记录，以及是否已经真正修改过玩家状态（供 failStart 精确还原）。 */
     boolean recoveryBegun;
+    volatile boolean recoveryPending;
     boolean stateDirty;
 
     AnimationSession(Player player, Location destination, Location anchor,
@@ -128,8 +129,7 @@ final class AnimationSession {
             try {
                 destinationSent = player.isChunkSent(Chunk.getChunkKey(
                         destination.getBlockX() >> 4, destination.getBlockZ() >> 4));
-            } catch (Throwable ignored) {
-                // Spigot/旧 Paper 没有 isChunkSent，按未发送处理更安全。
+            } catch (RuntimeException | LinkageError suppressedError) { com.xrwarp.util.CatchLog.suppressed("AnimationSession", "可选兼容或清理路径", suppressedError);// Spigot/旧 Paper 没有 isChunkSent，按未发送处理更安全。
             }
         }
         // 跨世界必然要经历客户端切世界/加载，按远距离处理；同世界则只在

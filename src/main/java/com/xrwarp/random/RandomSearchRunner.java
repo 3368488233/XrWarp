@@ -238,22 +238,6 @@ final class RandomSearchRunner {
         future.complete(null);
     }
 
-    /** 一次区块检查的结果：找到安全列返回 found，否则带回拒绝原因。 */
-    private record ProbeOutcome(int x, int z, int groundY, SearchDiagnostics.Reason reason) {
-        static ProbeOutcome found(int x, int z, int groundY) {
-            return new ProbeOutcome(x, z, groundY, SearchDiagnostics.Reason.FOUND);
-        }
-
-        static ProbeOutcome none(SearchDiagnostics.Reason reason) {
-            return new ProbeOutcome(0, 0, SafetyGate.UNSAFE,
-                    reason == null ? SearchDiagnostics.Reason.OTHER : reason);
-        }
-
-        boolean found() {
-            return groundY != SafetyGate.UNSAFE;
-        }
-    }
-
     /**
      * 区块线程物理检查 + 同区块多列救援 + 异步 claim/WG 查询。调用方已确认区块加载完成。
      * 主候选列失败后，最多再尝试 columnsPerChunk-1 列同区块内的合法列，
@@ -296,93 +280,37 @@ final class RandomSearchRunner {
                                RegionSpec region, int centerX, int centerZ,
                                int minRadius, int maxRadius,
                                CompletableFuture<?> owner, CompletableFuture<ProbeOutcome> check) {
-                int columns = Math.max(1, config.search().columnsPerChunk());
-                int[] hitX = new int[columns];
-                int[] hitY = new int[columns];
-                int[] hitZ = new int[columns];
-                int hits = 0;
-                int tried = 0;
-                boolean terrainFailed = false;
-                boolean biomeFailed = false;
-                int start = ThreadLocalRandom.current().nextInt(256);
-                int chunkX = x >> 4;
-                int chunkZ = z >> 4;
-                BiomeRules biomeRules = config.biomeRules(region == null ? null : region.id());
-                for (int step = 0; step < 256 && tried < columns; step++) {
-                    int cx;
-                    int cz;
-                    if (step == 0) {
-                        cx = x;
-                        cz = z;
-                    } else {
-                        int index = ColumnSampler.cellIndex(start, step);
-                        cx = ColumnSampler.blockX(chunkX, index);
-                        cz = ColumnSampler.blockZ(chunkZ, index);
-                        if (cx == x && cz == z) continue;
-                        if (region != null) {
-                            if (!region.contains(cx, cz)) continue;
-                        } else if (!ColumnSampler.inRing(cx, cz, centerX, centerZ, minRadius, maxRadius)) {
-                            continue;
-                        }
-                        if (!SafetyGate.insideBorder(world, cx, cz, config.search().borderMargin())) continue;
-                        if (ledger != null && ledger.isBad(world.getName(), cx, cz)) continue;
-                    }
-                    tried++;
-                    int groundY = safety.checkLocal(world, cx, cz, minY, maxYLimit);
-                    if (groundY == SafetyGate.UNSAFE) {
-                        terrainFailed = true;
-                        continue;
-                    }
-                    if (biomeRules.filterEnabled() || biomeRules.weightEnabled()) {
-                        Biome biome = world.getBiome(cx, groundY + 1, cz);
-                        String biomeKey = biome == null ? "" : biome.getKey().getKey();
-                        if ((biomeRules.filterEnabled() && !biomeRules.allows(biomeKey))
-                                || (biomeRules.weightEnabled()
-                                && ThreadLocalRandom.current().nextDouble()
-                                > biomeRules.acceptance(biomeKey))) {
-                            biomeFailed = true;
-                            continue;
-                        }
-                    }
-                    hitX[hits] = cx;
-                    hitY[hits] = groundY;
-                    hitZ[hits] = cz;
-                    hits++;
+        int columns = Math.max(1, config.search().columnsPerChunk());
+        int start = ThreadLocalRandom.current().nextInt(256);
+        int chunkX = x >> 4;
+        int chunkZ = z >> 4;
+        BiomeRules biomeRules = config.biomeRules(region == null ? null : region.id());
+        int[][] candidates = new int[columns][];
+        int tried = 0;
+        for (int step = 0; step < 256 && tried < columns; step++) {
+            int cx;
+            int cz;
+            if (step == 0) {
+                cx = x;
+                cz = z;
+            } else {
+                int index = ColumnSampler.cellIndex(start, step);
+                cx = ColumnSampler.blockX(chunkX, index);
+                cz = ColumnSampler.blockZ(chunkZ, index);
+                if (cx == x && cz == z) continue;
+                if (region != null) {
+                    if (!region.contains(cx, cz)) continue;
+                } else if (!ColumnSampler.inRing(cx, cz, centerX, centerZ, minRadius, maxRadius)) {
+                    continue;
                 }
-                diagnostics.columnsChecked(tried);
-                if (hits == 0) {
-                    if (terrainFailed && ledger != null) {
-                        ledger.recordFailure(world.getName(), x, z,
-                                config.pool().badTtlSeconds(), config.pool().badFailureThreshold());
-                    }
-                    check.complete(ProbeOutcome.none(terrainFailed
-                            ? SearchDiagnostics.Reason.TERRAIN
-                            : biomeFailed ? SearchDiagnostics.Reason.BIOME
-                            : SearchDiagnostics.Reason.TERRAIN));
-                    return;
-                }
-                final int hitCount = hits;
-                try {
-                    scheduler.runAsync(() -> {
-                        try {
-                            for (int i = 0; i < hitCount; i++) {
-                                if (owner.isDone() || check.isDone()) return;
-                                Location location = new Location(world, hitX[i] + 0.5,
-                                        hitY[i] + 1.0, hitZ[i] + 0.5);
-                                if (!safety.wgAllows(registry, location)) continue;
-                                if (registry.claimAtNonRegion(location).isPresent()) continue;
-                                if (ledger != null) ledger.recordSuccess(world.getName(), hitX[i], hitZ[i]);
-                                check.complete(ProbeOutcome.found(hitX[i], hitZ[i], hitY[i]));
-                                return;
-                            }
-                            check.complete(ProbeOutcome.none(SearchDiagnostics.Reason.CLAIM));
-                        } catch (Throwable t) {
-                            check.complete(ProbeOutcome.none(SearchDiagnostics.Reason.OTHER));
-                        }
-                    });
-                } catch (Throwable t) {
-                    check.complete(ProbeOutcome.none(SearchDiagnostics.Reason.OTHER));
-                }
+                if (!SafetyGate.insideBorder(world, cx, cz, config.search().borderMargin())) continue;
+                if (ledger != null && ledger.isBad(world.getName(), cx, cz)) continue;
+            }
+            candidates[tried++] = new int[]{cx, cz};
+        }
+        new ProbeChunk(config, safety, registry, ledger, scheduler, diagnostics,
+                world, x, z, minY, maxYLimit, biomeRules, candidates, tried,
+                owner, check).advance();
     }
 
     /**

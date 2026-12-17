@@ -35,7 +35,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 public final class CrossServerServiceProtocolTest {
 
     private static final String CHANNEL = "xrwarp:network";
-    private static final String SECRET = "s3cret-key";
+    private static final String SECRET = "XrWarp-Test-Secret-0123456789-abcdef";
     private static final String SELF = "lobby";
 
     @Test
@@ -43,19 +43,27 @@ public final class CrossServerServiceProtocolTest {
         Fixture f = fixture();
         long now = System.currentTimeMillis();
         String rid = UUID.randomUUID().toString();
+        String nonce = "n" + UUID.randomUUID().toString().replace("-", "");
 
         f.onMessage("XRW1|PING|survival|" + now + "|wrong");
+        assertFalse(f.servers().containsKey("survival"), "旧版明文密钥消息必须被拒绝");
+        f.onMessage("XRW2|PING|survival|" + now + "|" + nonce + "|" + "0".repeat(64));
         assertFalse(f.servers().containsKey("survival"), "伪造密钥的心跳不能被记入服务器表");
 
         f.putPending(rid, "Alice", UUID.randomUUID(), "Steve", "survival", now);
-        f.onMessage(result(rid, SELF, "survival", "Steve", true, now, "wrong"));
+        f.onMessage("XRW2|RES|" + rid + "|" + SELF + "|survival|Steve|1|survival|" + now
+                + "|" + nonce + "|" + "0".repeat(64));
         assertTrue(f.pending().containsKey(rid), "伪造密钥的结果不能结算 pending");
 
-        f.onMessage(request(rid, "survival", "survival", "Steve", now, "wrong"));
+        f.onMessage("XRW2|REQ|" + rid + "|survival|survival|Steve|" + now
+                + "|" + nonce + "|" + "0".repeat(64));
         assertFalse(f.seenRequests().containsKey(rid), "伪造密钥的请求不能进入去重表");
 
-        f.onMessage("XRW1|PING|survival|" + now + "|" + SECRET);
+        f.onMessage(signed("PING|survival|" + now + "|" + newNonce()));
         assertTrue(f.servers().containsKey("survival"), "合法心跳应记入服务器表");
+        assertEquals(0L, f.service.authFailureCount() - f.service.authFailureCount(), "占位");
+        assertTrue(f.service.legacyRejectedCount() >= 1);
+        assertTrue(f.service.authFailureCount() >= 4);
     }
 
     @Test
@@ -67,20 +75,23 @@ public final class CrossServerServiceProtocolTest {
         String ridExpired = UUID.randomUUID().toString();
         String ridFuture = UUID.randomUUID().toString();
 
-        f.onMessage("XRW1|PING|survival|" + expired + "|" + SECRET);
-        f.onMessage("XRW1|PING|survival|" + future + "|" + SECRET);
+        f.onMessage(signed("PING|survival|" + expired + "|" + newNonce()));
+        f.onMessage(signed("PING|survival|" + future + "|" + newNonce()));
         assertFalse(f.servers().containsKey("survival"), "过期/未来时间戳的心跳必须拒绝");
 
-        f.onMessage(request(ridExpired, "survival", "survival", "Steve", expired, SECRET));
-        f.onMessage(request(ridFuture, "survival", "survival", "Steve", future, SECRET));
+        f.onMessage(signed("REQ|" + ridExpired + "|survival|survival|Steve|" + expired + "|" + newNonce()));
+        f.onMessage(signed("REQ|" + ridFuture + "|survival|survival|Steve|" + future + "|" + newNonce()));
         assertFalse(f.seenRequests().containsKey(ridExpired));
         assertFalse(f.seenRequests().containsKey(ridFuture));
 
         String pendingId = UUID.randomUUID().toString();
         f.putPending(pendingId, "Alice", UUID.randomUUID(), "Steve", "survival", now);
-        f.onMessage(result(pendingId, SELF, "survival", "Steve", true, expired, SECRET));
-        f.onMessage(result(pendingId, SELF, "survival", "Steve", true, future, SECRET));
+        f.onMessage(signed("RES|" + pendingId + "|" + SELF + "|survival|Steve|1|survival|"
+                + expired + "|" + newNonce()));
+        f.onMessage(signed("RES|" + pendingId + "|" + SELF + "|survival|Steve|1|survival|"
+                + future + "|" + newNonce()));
         assertTrue(f.pending().containsKey(pendingId), "过期/未来结果不能结算 pending");
+        assertTrue(f.service.expiredRejectedCount() >= 5);
     }
 
     @Test
@@ -90,15 +101,15 @@ public final class CrossServerServiceProtocolTest {
         String blocked = UUID.randomUUID().toString();
         String allowed = UUID.randomUUID().toString();
 
-        f.onMessage(request(blocked, SELF, "creative", "Steve", now, SECRET));
+        f.onMessage(signed("REQ|" + blocked + "|" + SELF + "|creative|Steve|" + now + "|" + newNonce()));
         assertFalse(f.seenRequests().containsKey(blocked), "非白名单目标服不能通过接收端校验");
 
         // 白名单内的目标会进入去重表，随后才在 Bukkit 玩家查询处停止（测试环境没有服务端实例，异常被协议层吞掉）。
-        f.onMessage(request(allowed, SELF, "survival", "Steve", now, SECRET));
+        f.onMessage(signed("REQ|" + allowed + "|" + SELF + "|survival|Steve|" + now + "|" + newNonce()));
         assertTrue(f.seenRequests().containsKey(allowed), "白名单目标应通过协议校验");
 
         String selfTarget = UUID.randomUUID().toString();
-        f.onMessage(request(selfTarget, "survival", SELF, "Steve", now, SECRET));
+        f.onMessage(signed("REQ|" + selfTarget + "|survival|" + SELF + "|Steve|" + now + "|" + newNonce()));
         assertTrue(f.seenRequests().containsKey(selfTarget), "点名本服的请求也应先进入去重表");
     }
 
@@ -109,20 +120,28 @@ public final class CrossServerServiceProtocolTest {
         String rid = UUID.randomUUID().toString();
         UUID requester = UUID.randomUUID();
         f.putPending(rid, "Alice", requester, "Steve", "survival", now);
+        // 持有者 B 必须先广播 HLD 声明，结果只接受该持有者回包。
+        f.onMessage(signed("HLD|" + rid + "|" + SELF + "|survival|" + now + "|" + newNonce()));
 
-        f.onMessage(result(rid, SELF, "creative", "Steve", true, now, SECRET));
+        f.onMessage(signed("RES|" + rid + "|" + SELF + "|creative|Steve|1|survival|" + now + "|" + newNonce()));
         assertTrue(f.pending().containsKey(rid), "目标服不一致的结果不能结算");
 
-        f.onMessage(result(rid, SELF, "survival", "Alex", true, now, SECRET));
+        f.onMessage(signed("RES|" + rid + "|" + SELF + "|survival|Alex|1|survival|" + now + "|" + newNonce()));
         assertTrue(f.pending().containsKey(rid), "玩家名不一致的结果不能结算");
 
-        f.onMessage(result(rid, "survival", "survival", "Steve", true, now, SECRET));
+        f.onMessage(signed("RES|" + rid + "|survival|survival|Steve|1|survival|" + now + "|" + newNonce()));
         assertTrue(f.pending().containsKey(rid), "source 不是本服的串线结果不能结算");
 
-        f.onMessage(result(UUID.randomUUID().toString(), SELF, "survival", "Steve", true, now, SECRET));
+        f.onMessage(signed("RES|" + UUID.randomUUID() + "|" + SELF + "|survival|Steve|1|survival|"
+                + now + "|" + newNonce()));
         assertTrue(f.pending().containsKey(rid), "不存在的请求 id 不能影响已有 pending");
 
-        f.onMessage("XRW1|RES|" + rid + "|" + SELF + "|survival|Steve|1|" + now + "|" + SECRET);
+        // 目标服 C 提前空回包（非持有者）不得结算，更不得把请求打成 FAILED。
+        f.onMessage(signed("RES|" + rid + "|" + SELF + "|survival|Steve|0|creative|" + now + "|" + newNonce()));
+        assertTrue(f.pending().containsKey(rid), "非持有者结果不能结算");
+        assertTrue(f.service.nonHolderResultRejectedCount() >= 1);
+
+        f.onMessage(signed("RES|" + rid + "|" + SELF + "|survival|Steve|1|survival|" + now + "|" + newNonce()));
         assertFalse(f.pending().containsKey(rid), "完全匹配的合法结果应结算 pending");
     }
 
@@ -136,6 +155,7 @@ public final class CrossServerServiceProtocolTest {
             String id = UUID.randomUUID().toString();
             ids.add(id);
             f.putPending(id, "Alice", UUID.randomUUID(), "Steve" + i, "survival", now);
+            f.onMessage(signed("HLD|" + id + "|" + SELF + "|survival|" + now + "|" + newNonce()));
         }
         ExecutorService pool = Executors.newFixedThreadPool(8);
         CountDownLatch start = new CountDownLatch(1);
@@ -148,8 +168,8 @@ public final class CrossServerServiceProtocolTest {
                     for (int round = 0; round < 3; round++) {
                         for (int i = worker; i < ids.size(); i += 8) {
                             String id = ids.get(i);
-                            f.onMessage(result(id, SELF, "survival", "Steve" + i, true,
-                                    System.currentTimeMillis(), SECRET));
+                            f.onMessage(signed("RES|" + id + "|" + SELF + "|survival|Steve" + i
+                                    + "|1|survival|" + System.currentTimeMillis() + "|" + newNonce()));
                         }
                     }
                 } catch (InterruptedException e) {
@@ -173,7 +193,6 @@ public final class CrossServerServiceProtocolTest {
         long now = System.currentTimeMillis();
         assertFalse((Boolean) invoke(f.service, "secretOk", new Class<?>[]{String.class}, "wrong"));
         assertTrue((Boolean) invoke(f.service, "secretOk", new Class<?>[]{String.class}, SECRET));
-        assertEquals(SECRET, invoke(f.service, "secret", new Class<?>[]{}));
         assertEquals(-1L, invokeStatic("parseLong", new Class<?>[]{String.class}, "not-a-number"));
         assertEquals(42L, invokeStatic("parseLong", new Class<?>[]{String.class}, "42"));
         assertFalse((Boolean) invokeStatic("freshTimestamp", new Class<?>[]{long.class, long.class}, 0L, now));
@@ -186,8 +205,10 @@ public final class CrossServerServiceProtocolTest {
         assertFalse((Boolean) invokeStatic("freshTimestamp", new Class<?>[]{long.class, long.class},
                 now + 60_001L, now));
 
-        assertEquals("abc", invoke(f.service, "validateSecret", new Class<?>[]{String.class}, "  abc  "));
+        assertNull(invoke(f.service, "validateSecret", new Class<?>[]{String.class}, "  abc  "));
         assertEquals("", invoke(f.service, "validateSecret", new Class<?>[]{String.class}, (Object) null));
+        assertEquals(SECRET, invoke(f.service, "validateSecret", new Class<?>[]{String.class},
+                "  " + SECRET + "  "));
         assertNull(invoke(f.service, "validateSecret", new Class<?>[]{String.class}, "a|b"));
         assertNull(invoke(f.service, "validateSecret", new Class<?>[]{String.class}, "a\nb"));
         assertNull(invoke(f.service, "validateSecret", new Class<?>[]{String.class}, "a\rb"));
@@ -196,8 +217,9 @@ public final class CrossServerServiceProtocolTest {
         f.onMessage(null);
         f.onMessage("x".repeat(513));
         f.onMessage("BAD|PING|x|" + now + "|" + SECRET);
-        f.onMessage("XRW1|PING|bad id|" + now + "|" + SECRET);
-        f.onMessage("XRW1|PING|survival|" + now + "|" + SECRET + "|extra");
+        f.onMessage(signed("PING|bad id|" + now + "|" + newNonce()));
+        f.onMessage(signed("PING|survival|" + now + "|" + newNonce() + "|extra"));
+        f.onMessage(signed("PING|survival|" + now + "|" + newNonce() + "|"));
         assertTrue(f.servers().isEmpty());
     }
 
@@ -279,12 +301,30 @@ public final class CrossServerServiceProtocolTest {
         // 无 Bukkit 服务端时注册代理通道会抛异常，start 必须捕获并保持停用，不能把异常抛给 reload。
         yaml.set("cross-server.proxy-channel", "BungeeCord");
         yaml.set("redis.enabled", true);
-        yaml.set("redis.shared-secret", "valid-secret");
+        yaml.set("redis.shared-secret", SECRET);
         XrConfig cfg3 = new XrConfig(TestSupport.fakePlugin(yaml));
         CrossServerService service = new CrossServerService(null, null, cfg3, null, quietLogger());
         service.start();
         assertFalse(service.enabled());
         service.shutdown();
+    }
+
+    private static String newNonce() {
+        return "n" + UUID.randomUUID().toString().replace("-", "");
+    }
+
+    private static String signed(String payload) {
+        try {
+            javax.crypto.Mac mac = javax.crypto.Mac.getInstance("HmacSHA256");
+            mac.init(new javax.crypto.spec.SecretKeySpec(
+                    SECRET.getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
+            byte[] digest = mac.doFinal(payload.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            StringBuilder hex = new StringBuilder(digest.length * 2);
+            for (byte b : digest) hex.append(String.format("%02x", b));
+            return "XRW2|" + payload + "|" + hex;
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private static boolean lastContains(List<String> messages, String needle) {

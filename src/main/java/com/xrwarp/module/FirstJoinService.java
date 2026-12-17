@@ -204,11 +204,7 @@ public final class FirstJoinService implements Listener {
                 plans.remove(uuid, plan);
                 return;
             }
-            if (!store.put(pendingRecord(plan))) {
-                plans.remove(uuid, plan);
-                logger.warning("首次进服 PENDING 记录写入失败，保持默认出生点：" + uuid);
-                return;
-            }
+            // PENDING 已在异步登录阶段原子写入共享数据库；同步出生事件只读内存计划，绝不执行 JDBC。
             World world = Bukkit.getWorld(plan.world());
             if (world == null) {
                 plans.remove(uuid, plan);
@@ -251,7 +247,15 @@ public final class FirstJoinService implements Listener {
         clearPreparing(uuid);
         spawnSeen.remove(uuid);
         plans.remove(uuid);
-        FirstJoinRecord existing = store.get(uuid).orElse(null);
+        FirstJoinStore.LookupResult lookup = store.lookup(uuid);
+        if (!lookup.ok()) {
+            // 共享库读取失败必须 fail-closed 到默认出生，绝不能在未知状态下重新随机或覆盖旧记录。
+            plans.remove(uuid);
+            logger.warning("首次进服记录读取失败，保持默认出生（fail-closed）：" + uuid
+                    + "，原因=" + lookup.error());
+            return;
+        }
+        FirstJoinRecord existing = lookup.record();
         OfflinePlayer offline = Bukkit.getOfflinePlayer(uuid);
         boolean playedBefore = offline.hasPlayedBefore();
         if (existing != null) {
@@ -260,10 +264,12 @@ public final class FirstJoinService implements Listener {
                 return;
             }
             if (playedBefore) {
-                // 玩家已经真正进过服：原版/CMI 的 last location 与床/重生锚才是权威状态。
-                // 旧实现会把 PENDING 坐标补写成 DONE，若上次出生改写其实失败，就会凭空
-                // 得到一个玩家从未落过的重生点；这里直接删除过期/未完成记录，绝不伪造坐标。
-                store.remove(uuid);
+                // 玩家已经真正进过服：原版/CMI 的 last location 与床/重生锚才是权威状态，绝不伪造坐标。
+                if (!store.remove(uuid)) {
+                    plans.remove(uuid);
+                    logger.warning("首次进服遗留 PENDING 清理失败，保持默认出生：" + uuid);
+                    return;
+                }
                 plans.remove(uuid);
                 logger.warning("首次进服记录仍为 PENDING，但玩家已进过服，已删除旧记录：" + uuid);
                 return;
@@ -273,8 +279,12 @@ public final class FirstJoinService implements Listener {
                 plans.put(uuid, resumed);
                 return;
             }
-            // 过期 PENDING 不能把玩家送回几天前的坐标；清掉后按新首次进服重新取点。
-            store.remove(uuid);
+            // 过期 PENDING 不能把玩家送回几天前的坐标；删除失败时 fail-closed 保持默认出生。
+            if (!store.remove(uuid)) {
+                plans.remove(uuid);
+                logger.warning("过期首次进服 PENDING 清理失败，保持默认出生：" + uuid);
+                return;
+            }
         }
 
         if (playedBefore) {
@@ -284,14 +294,14 @@ public final class FirstJoinService implements Listener {
         }
 
         // 新一次登录从零开始：旧计划可能没有经过本次登录的领地/边界复核。
-        // plans / spawnSeen / preparing 已在方法开头统一清理，这里不再重复。
         Object prepareToken = new Object();
         preparing.put(uuid, prepareToken);
         preparingStarted.put(uuid, System.currentTimeMillis());
 
         CompletableFuture<FirstJoinPlan> future;
         try {
-            future = acquireJoinPlan(uuid, System.currentTimeMillis());
+            future = acquireJoinPlan(uuid, System.currentTimeMillis())
+                    .thenApply(candidate -> persistJoinPlan(uuid, candidate));
         } catch (Throwable t) {
             clearPreparing(uuid);
             logger.log(Level.FINE, "首次进服锚点预取启动失败，保持默认出生", t);
@@ -348,6 +358,27 @@ public final class FirstJoinService implements Listener {
         // 防止点池/调度器异常时登录阶段无限等待。
         result.orTimeout(Math.max(1_000, config.join().prepareTimeoutMs() + 1_000), TimeUnit.MILLISECONDS);
         return result.exceptionally(error -> null);
+    }
+
+    /**
+     * 在异步登录线程里把候选计划原子写入共享库；只有抢占成功或读到其他服已写入的
+     * 同一新鲜 PENDING 才返回可发布计划。写失败/已有 DONE/竞态失败一律返回 null，
+     * 让出生事件保持默认出生点，绝不在同步出生事件中执行 JDBC。
+     */
+    private FirstJoinPlan persistJoinPlan(UUID uuid, FirstJoinPlan candidate) {
+        if (candidate == null || !config.joinEnabled() || !validPlan(candidate)) return null;
+        FirstJoinRecord pending = pendingRecord(candidate);
+        if (store.claimPending(pending)) return candidate;
+        FirstJoinStore.LookupResult shared = store.lookup(uuid);
+        if (!shared.ok()) {
+            logger.warning("首次进服 PENDING 抢占失败且共享库不可读，保持默认出生（fail-closed）：" + uuid);
+            return null;
+        }
+        FirstJoinRecord current = shared.record();
+        if (current == null || current.state() != FirstJoinRecord.State.PENDING) return null;
+        FirstJoinPlan winner = current.toPlan();
+        return winner.fresh(System.currentTimeMillis(), PLAN_TTL_MILLIS) && validPlan(winner)
+                ? winner : null;
     }
 
     private void attemptJoinPoint(UUID uuid, int attempt, CompletableFuture<FirstJoinPlan> result,
@@ -423,12 +454,7 @@ public final class FirstJoinService implements Listener {
             plans.remove(uuid, plan);
             return;
         }
-        // 先把 PENDING 同步落盘，再改写出生位置；写失败就保持默认出生，绝不产生“无记录随机”。
-        if (!store.put(pendingRecord(plan))) {
-            plans.remove(uuid, plan);
-            logger.warning("首次进服 PENDING 记录写入失败，保持默认出生点：" + uuid);
-            return;
-        }
+        // PENDING 已在异步登录阶段持久化成功，这里只读内存计划并改写出生位置。
         World world = Bukkit.getWorld(plan.world());
         if (world == null) {
             plans.remove(uuid, plan);
@@ -615,8 +641,7 @@ public final class FirstJoinService implements Listener {
                 firstSpawn = cmi.getBoolean("Spawn.FirstSpawn.Use", false);
                 spawnOnJoin = cmi.getBoolean("Spawn.SpawnOnJoin", false);
             }
-        } catch (Throwable ignored) {
-            // CMI 配置读取失败不能影响本插件启用；仍然输出通用提示。
+        } catch (RuntimeException | LinkageError suppressedError) { com.xrwarp.util.CatchLog.suppressed("FirstJoinService", "可选兼容或清理路径", suppressedError);// CMI 配置读取失败不能影响本插件启用；仍然输出通用提示。
         }
         if (firstSpawn || spawnOnJoin) {
             logger.warning("检测到 CMI 首次出生配置：Spawn.FirstSpawn.Use=" + firstSpawn

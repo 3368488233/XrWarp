@@ -15,15 +15,20 @@
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
+        <!-- 固定归档时间戳，保证不同机器/不同本地仓库构建出的 JAR 字节级一致。 -->
+        <project.build.outputTimestamp>2026-12-17T00:00:00Z</project.build.outputTimestamp>
         <!-- 单包策略：Java 17 字节码 + 1.20.6 API，运行时兼容 Paper/Leaf 1.20.6–26.4 与 Folia 26.3。 -->
         <maven.compiler.release>17</maven.compiler.release>
         <!-- JDK 21 默认按 Paper 1.20.6 API 编译；JDK 17 无法读取 Java 21 类文件，
              profile jdk17 会改用同为 Java 17 类文件的 Paper 1.20.4 API。两者产物都是
              Java 17 字节码，运行时均兼容 Paper 1.20.6+。 -->
-        <paper.version>1.20.6-R0.1-SNAPSHOT</paper.version>
+        <paper.version>1.20.6-R0.1-pinned127</paper.version>
         <jar.name>XrWarp-2.3.1</jar.name>
         <!-- verify 阶段 JaCoCo 强制门槛；各领域核心/数学层行覆盖率不得低于 60%。 -->
         <jacoco.line.minimum>0.70</jacoco.line.minimum>
+        <!-- 真实 Redis 传输冒烟由 run-cross-server-matrix.sh 显式启用并注入端口；
+             默认 verify 不纳入，避免出现 skipped 测试。显式运行时传 -Dxrwarp.real.redis.exclude=none。 -->
+        <xrwarp.real.redis.exclude>**/RedisBusRealServerTest.java</xrwarp.real.redis.exclude>
     </properties>
 
     <profiles>
@@ -33,12 +38,84 @@
                 <jdk>[17,21)</jdk>
             </activation>
             <properties>
-                <paper.version>1.20.4-R0.1-SNAPSHOT</paper.version>
+                <paper.version>1.20.4-R0.1-pinned176</paper.version>
             </properties>
+        </profile>
+        <profile>
+            <id>security</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-dependency-plugin</artifactId>
+                        <version>3.6.1</version>
+                        <executions>
+                            <execution>
+                                <id>list-runtime-dependencies</id>
+                                <phase>generate-resources</phase>
+                                <goals><goal>list</goal></goals>
+                                <configuration>
+                                    <includeScope>runtime</includeScope>
+                                    <outputFile>${project.build.directory}/runtime-dependencies.txt</outputFile>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                    <plugin>
+                        <groupId>com.github.spotbugs</groupId>
+                        <artifactId>spotbugs-maven-plugin</artifactId>
+                        <version>4.8.6.6</version>
+                        <configuration>
+                            <effort>Max</effort>
+                            <threshold>High</threshold>
+                            <!-- 仅过滤 Bukkit 句柄/旧兼容判空等低优先级样式告警，详见过滤文件注释；
+                                 安全/高危真实缺陷仍失败关闭。 -->
+                            <excludeFilterFile>${project.basedir}/verification/spotbugs-exclude.xml</excludeFilterFile>
+                            <failOnError>true</failOnError>
+                            <xmlOutput>true</xmlOutput>
+                        </configuration>
+                        <executions>
+                            <execution>
+                                <id>spotbugs-static-analysis</id>
+                                <phase>verify</phase>
+                                <goals><goal>check</goal></goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.codehaus.mojo</groupId>
+                        <artifactId>exec-maven-plugin</artifactId>
+                        <version>3.1.1</version>
+                        <executions>
+                            <execution>
+                                <id>osv-vulnerability-scan</id>
+                                <phase>verify</phase>
+                                <goals><goal>exec</goal></goals>
+                                <configuration>
+                                    <executable>bash</executable>
+                                    <workingDirectory>${project.basedir}</workingDirectory>
+                                    <arguments>
+                                        <argument>${project.basedir}/verification/security-scan.sh</argument>
+                                        <argument>${project.build.directory}/runtime-dependencies.txt</argument>
+                                    </arguments>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
         </profile>
     </profiles>
 
     <repositories>
+        <!-- 固定 Paper API 归档（timestamped 版本 + SHA-256），离线/干净仓库可复现。 -->
+        <repository>
+            <id>xrwarp-pinned</id>
+            <url>file://${project.basedir}/third_party/maven-repo</url>
+            <releases><enabled>true</enabled></releases>
+            <!-- 使用本地固定别名（不可变发布坐标），原文件为上游不可变 timestamp 构建并记录 SHA-256。 -->
+            <snapshots><enabled>false</enabled></snapshots>
+        </repository>
         <repository>
             <id>papermc</id>
             <url>https://repo.papermc.io/repository/maven-public/</url>
@@ -83,6 +160,14 @@
             <artifactId>mysql-connector-j</artifactId>
             <version>8.4.0</version>
             <scope>runtime</scope>
+            <exclusions>
+                <!-- 仅 X DevAPI/X 协议使用 protobuf；本插件只走标准 JDBC 且打包时裁除 x/xdevapi，
+                     排除该传递依赖可避免分发无用组件及其已知漏洞。 -->
+                <exclusion>
+                    <groupId>com.google.protobuf</groupId>
+                    <artifactId>protobuf-java</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
 
         <!-- MariaDB 驱动。 -->
@@ -91,13 +176,6 @@
             <artifactId>mariadb-java-client</artifactId>
             <version>3.5.11</version>
             <scope>runtime</scope>
-        </dependency>
-
-        <!-- Redis 客户端；只用单连接发布 + 一条订阅连接，不建立大连接池。 -->
-        <dependency>
-            <groupId>redis.clients</groupId>
-            <artifactId>jedis</artifactId>
-            <version>4.4.6</version>
         </dependency>
 
         <!-- 纯 Java 单元测试；只在 test 阶段使用，不进入运行时 jar。 -->
@@ -133,9 +211,12 @@
                 <artifactId>maven-compiler-plugin</artifactId>
                 <version>3.13.0</version>
                 <configuration>
+                    <fork>true</fork>
                     <compilerArgs>
                         <arg>-Xlint:all</arg>
+                        <arg>-Werror</arg>
                         <arg>-proc:none</arg>
+                        <arg>-XDignore.symbol.file</arg>
                     </compilerArgs>
                 </configuration>
             </plugin>
@@ -146,6 +227,9 @@
                 <version>3.2.5</version>
                 <configuration>
                     <argLine>@{argLine} -Dfile.encoding=UTF-8</argLine>
+                    <excludes>
+                        <exclude>${xrwarp.real.redis.exclude}</exclude>
+                    </excludes>
                 </configuration>
             </plugin>
 
@@ -325,6 +409,28 @@
                 </executions>
             </plugin>
 
+            <!-- verify 阶段对最终 shaded JAR 做许可证/第三方声明门禁。 -->
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>exec-maven-plugin</artifactId>
+                <version>3.1.1</version>
+                <executions>
+                    <execution>
+                        <id>verify-shaded-license</id>
+                        <phase>verify</phase>
+                        <goals><goal>exec</goal></goals>
+                        <configuration>
+                            <executable>bash</executable>
+                            <workingDirectory>${project.basedir}</workingDirectory>
+                            <arguments>
+                                <argument>${project.basedir}/verification/verify-license.sh</argument>
+                                <argument>${project.build.directory}/${jar.name}.jar</argument>
+                            </arguments>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+
             <!-- 每次 package 都强制重打原始 jar：否则在已 shade 的 target jar 上二次运行
                  shade 会把依赖再塞一遍并产生重复条目警告、增大体积。 -->
             <plugin>
@@ -351,8 +457,20 @@
                             <shadedArtifactAttached>false</shadedArtifactAttached>
                             <filters>
                                 <filter>
+                                    <artifact>com.mysql:mysql-connector-j</artifact>
+                                    <excludes>
+                                        <exclude>LICENSE</exclude>
+                                    </excludes>
+                                </filter>
+                                <filter>
                                     <artifact>*:*</artifact>
                                     <excludes>
+                                        <exclude>META-INF/LICENSE</exclude>
+                                        <exclude>META-INF/LICENSE.*</exclude>
+                                        <exclude>META-INF/LICENSE.txt</exclude>
+                                        <exclude>META-INF/NOTICE</exclude>
+                                        <exclude>META-INF/NOTICE.*</exclude>
+                                        <exclude>META-INF/NOTICE.txt</exclude>
                                         <exclude>module-info.class</exclude>
                                         <exclude>META-INF/versions/*/module-info.class</exclude>
                                         <exclude>META-INF/*.SF</exclude>
@@ -393,14 +511,6 @@
                                 <relocation>
                                     <pattern>org.mariadb</pattern>
                                     <shadedPattern>com.xrwarp.libs.mariadb</shadedPattern>
-                                </relocation>
-                                <relocation>
-                                    <pattern>redis.clients.jedis</pattern>
-                                    <shadedPattern>com.xrwarp.libs.jedis</shadedPattern>
-                                </relocation>
-                                <relocation>
-                                    <pattern>org.apache.commons.pool2</pattern>
-                                    <shadedPattern>com.xrwarp.libs.pool2</shadedPattern>
                                 </relocation>
                                 <relocation>
                                     <pattern>com.google.gson</pattern>

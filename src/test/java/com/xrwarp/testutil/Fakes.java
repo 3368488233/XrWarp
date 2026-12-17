@@ -74,6 +74,7 @@ public final class Fakes {
         private final World proxy;
 
         private FakeWorld(String name) {
+            BukkitBootstrap.install();
             this.name = name;
             this.proxy = (World) Proxy.newProxyInstance(World.class.getClassLoader(),
                     new Class<?>[]{World.class}, (p, method, args) -> switch (method.getName()) {
@@ -164,6 +165,7 @@ public final class Fakes {
 
         public FakePlayer(UUID uuid, String name, World world, double x, double y, double z,
                           float yaw, float pitch) {
+            BukkitBootstrap.install();
             this.uuid = uuid;
             this.name = name;
             this.world = world;
@@ -293,6 +295,7 @@ public final class Fakes {
         private final org.bukkit.entity.ArmorStand proxy;
 
         public FakeArmorStand(World world) {
+            BukkitBootstrap.install();
             this.location = new Location(world, 0, 0, 0);
             this.proxy = (org.bukkit.entity.ArmorStand) Proxy.newProxyInstance(
                     org.bukkit.entity.ArmorStand.class.getClassLoader(),
@@ -479,6 +482,7 @@ public final class Fakes {
 
     public static Runnable installServer(Map<String, World> worlds, Map<UUID, Player> players,
                                          Map<String, Plugin> plugins, Object servicesManager) {
+        BukkitBootstrap.install();
         try {
             Field field = Bukkit.class.getDeclaredField("server");
             field.setAccessible(true);

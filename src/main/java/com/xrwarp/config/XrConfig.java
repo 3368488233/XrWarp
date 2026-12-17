@@ -4,7 +4,12 @@ import com.xrwarp.random.BiomeRules;
 import com.xrwarp.random.RegionSpec;
 import org.bukkit.Material;
 import org.bukkit.configuration.file.FileConfiguration;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.Plugin;
+
+import java.io.File;
+import java.io.IOException;
+import java.util.concurrent.atomic.AtomicLong;
 
 import java.util.List;
 import java.util.Locale;
@@ -25,9 +30,15 @@ import java.util.Set;
 public final class XrConfig {
 
     private final Plugin plugin;
+    private final AtomicLong reloadEpoch = new AtomicLong(1L);
     private volatile FileConfiguration cfg;
     private volatile NetworkSettingsLoader networkLoader;
     private volatile TeleportSettingsLoader teleportLoader;
+
+    /** 已构建但尚未发布的完整配置快照；可在异步线程准备，主线程只做原子替换。 */
+    public record Snapshot(FileConfiguration cfg, NetworkSettingsLoader network,
+                           TeleportSettingsLoader teleport) {
+    }
 
     public XrConfig(Plugin plugin) {
         this.plugin = plugin;
@@ -37,12 +48,47 @@ public final class XrConfig {
     public void reload() {
         plugin.reloadConfig();
         FileConfiguration next = plugin.getConfig();
-        // 先构建新快照再发布，避免并发读取看到“新 cfg + 旧加载器”的混合状态。
-        NetworkSettingsLoader nextNetwork = new NetworkSettingsLoader(plugin, next);
-        TeleportSettingsLoader nextTeleport = new TeleportSettingsLoader(plugin, next);
-        this.cfg = next;
-        this.networkLoader = nextNetwork;
-        this.teleportLoader = nextTeleport;
+        applySnapshot(prepareSnapshot(next));
+    }
+
+    /** 在任意线程构建不可变配置快照；不修改当前生效配置。 */
+    public Snapshot prepareSnapshot(FileConfiguration next) {
+        if (next == null) throw new IllegalArgumentException("配置为空");
+        return new Snapshot(next, new NetworkSettingsLoader(plugin, next),
+                new TeleportSettingsLoader(plugin, next));
+    }
+
+    /** 从磁盘读取 config.yml 并构建快照；只应在异步线程调用。 */
+    @SuppressWarnings("deprecation")
+    public Snapshot loadSnapshotFromDisk() throws IOException {
+        File file = new File(plugin.getDataFolder(), "config.yml");
+        YamlConfiguration yaml = new YamlConfiguration();
+        if (file.isFile()) {
+            try {
+                yaml.load(file);
+            } catch (org.bukkit.configuration.InvalidConfigurationException e) {
+                throw new IOException("config.yml 格式无效：" + e.getMessage(), e);
+            }
+        } else {
+            // 首次启动/测试桩没有落盘文件时退回当前内存配置快照。
+            FileConfiguration current = plugin.getConfig();
+            return prepareSnapshot(current);
+        }
+        return prepareSnapshot(yaml);
+    }
+
+    /** 主线程原子替换整个快照；并发读取不会看到“新 cfg + 旧加载器”的混合状态。 */
+    public void applySnapshot(Snapshot next) {
+        if (next == null) throw new IllegalArgumentException("配置快照为空");
+        this.cfg = next.cfg();
+        this.networkLoader = next.network();
+        this.teleportLoader = next.teleport();
+        reloadEpoch.incrementAndGet();
+    }
+
+    /** 配置代次：每次原子替换递增，异步搜索提交前捕获、最终传送前比对。 */
+    public long reloadEpoch() {
+        return reloadEpoch.get();
     }
 
     public FileConfiguration raw() {

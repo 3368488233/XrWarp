@@ -75,8 +75,7 @@ public final class ClaimRegistry {
         for (ClaimProvider provider : availableProviders()) {
             try {
                 if (provider.available()) return true;
-            } catch (Throwable ignored) {
-                // 单个 provider 的可用性异常不应让其他 provider 失效
+            } catch (Throwable suppressedError) { com.xrwarp.util.CatchLog.suppressed("ClaimRegistry", "可选兼容或清理路径", suppressedError);// 单个 provider 的可用性异常不应让其他 provider 失效
             }
         }
         return false;
@@ -88,8 +87,7 @@ public final class ClaimRegistry {
         for (ClaimProvider provider : availableProviders()) {
             try {
                 if (provider.available()) count++;
-            } catch (Throwable ignored) {
-                // 同上：忽略单个 provider 的异常
+            } catch (Throwable suppressedError) { com.xrwarp.util.CatchLog.suppressed("ClaimRegistry", "可选兼容或清理路径", suppressedError);// 同上：忽略单个 provider 的异常
             }
         }
         return count;

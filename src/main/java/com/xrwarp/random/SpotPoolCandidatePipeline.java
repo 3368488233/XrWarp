@@ -185,11 +185,8 @@ final class SpotPoolCandidatePipeline {
             int chunkX = x >> 4;
             int chunkZ = z >> 4;
             int start = ThreadLocalRandom.current().nextInt(256);
+            java.util.List<int[]> candidates = new java.util.ArrayList<>(columns);
             int tried = 0;
-            boolean terrainFailed = false;
-            boolean biomeFailed = false;
-            boolean spacingFailed = false;
-            BiomeRules rules = manager.config().biomeRules(spec.id());
             for (int step = 0; step < 256 && tried < columns; step++) {
                 int cx;
                 int cz;
@@ -206,38 +203,109 @@ final class SpotPoolCandidatePipeline {
                             manager.config().search().borderMargin())) continue;
                 }
                 tried++;
-                int groundY = manager.safety().checkLocal(world, cx, cz, spec.minY(), spec.maxY());
-                if (groundY == SafetyGate.UNSAFE) {
+                candidates.add(new int[]{cx, cz});
+            }
+            if (candidates.isEmpty()) {
+                attempt.finish(SpotPool.Reason.TERRAIN);
+                return;
+            }
+            new ColumnSearch(pool, world, spec, attempt, candidates).advance();
+        } catch (Throwable t) {
+            attempt.finish(SpotPool.Reason.OTHER);
+        }
+    }
+
+    /**
+     * 按列串行检查候选：每列调用 {@link SafetyGate#inspectLocalAsync}，Folia 下 5x5
+     * 邻列在各自区块区域线程读取；群系读取回到该候选列自身区块线程执行。
+     */
+    private final class ColumnSearch {
+        private final SpotPool pool;
+        private final World world;
+        private final RegionSpec spec;
+        private final PoolAttempt attempt;
+        private final java.util.List<int[]> candidates;
+        private final BiomeRules rules;
+        private int index;
+        private boolean terrainFailed;
+        private boolean biomeFailed;
+        private boolean spacingFailed;
+
+        private ColumnSearch(SpotPool pool, World world, RegionSpec spec, PoolAttempt attempt,
+                             java.util.List<int[]> candidates) {
+            this.pool = pool;
+            this.world = world;
+            this.spec = spec;
+            this.attempt = attempt;
+            this.candidates = candidates;
+            this.rules = manager.config().biomeRules(spec.id());
+        }
+
+        void advance() {
+            if (manager.isClosed() || pool.isClosed() || attempt.settled.get()) {
+                attempt.finish(SpotPool.Reason.OTHER);
+                return;
+            }
+            if (index >= candidates.size()) {
+                finishAll();
+                return;
+            }
+            int[] col = candidates.get(index++);
+            int cx = col[0];
+            int cz = col[1];
+            manager.safety().inspectLocalAsync(world, cx, cz, spec.minY(), spec.maxY(),
+                    manager.scheduler).whenComplete((check, error) -> {
+                if (error != null || check == null || !check.safe()) {
                     terrainFailed = true;
-                    continue;
+                    advance();
+                    return;
                 }
-                String biomeKey = biomeKey(world.getBiome(cx, groundY + 1, cz));
-                if (rules.filterEnabled() && !rules.allows(biomeKey)) {
-                    biomeFailed = true;
-                    continue;
-                }
-                if (rules.weightEnabled()
-                        && ThreadLocalRandom.current().nextDouble() > rules.acceptance(biomeKey)) {
-                    biomeFailed = true;
-                    continue;
-                }
-                if (tooClose(spec.world(), cx, cz)) {
-                    spacingFailed = true;
-                    continue;
-                }
-                final int hitX = cx;
-                final int hitZ = cz;
-                final int hitY = groundY;
+                final int groundY = check.groundY();
                 try {
-                    manager.runAsyncTracked(
-                            () -> checkClaim(pool, world, hitX, hitY, hitZ, attempt));
+                    manager.scheduler.runAtChunk(world, cx >> 4, cz >> 4, () -> {
+                        if (manager.isClosed() || pool.isClosed() || attempt.settled.get()) {
+                            attempt.finish(SpotPool.Reason.OTHER);
+                            return;
+                        }
+                        try {
+                            String biomeKey = biomeKey(world.getBiome(cx, groundY + 1, cz));
+                            if (rules.filterEnabled() && !rules.allows(biomeKey)) {
+                                biomeFailed = true;
+                                advance();
+                                return;
+                            }
+                            if (rules.weightEnabled()
+                                    && ThreadLocalRandom.current().nextDouble()
+                                    > rules.acceptance(biomeKey)) {
+                                biomeFailed = true;
+                                advance();
+                                return;
+                            }
+                            if (tooClose(spec.world(), cx, cz)) {
+                                spacingFailed = true;
+                                advance();
+                                return;
+                            }
+                            try {
+                                manager.runAsyncTracked(
+                                        () -> checkClaim(pool, world, cx, groundY, cz, attempt));
+                            } catch (Throwable t) {
+                                attempt.finish(SpotPool.Reason.OTHER);
+                            }
+                        } catch (Throwable t) {
+                            attempt.finish(SpotPool.Reason.OTHER);
+                        }
+                    });
                 } catch (Throwable t) {
                     attempt.finish(SpotPool.Reason.OTHER);
                 }
-                return;
-            }
+            });
+        }
+
+        private void finishAll() {
             if (terrainFailed) {
-                manager.ledger().recordFailure(spec.world(), x, z,
+                manager.ledger().recordFailure(spec.world(), candidates.get(0)[0],
+                        candidates.get(0)[1],
                         manager.config().pool().badTtlSeconds(),
                         manager.config().pool().badFailureThreshold());
                 attempt.finish(SpotPool.Reason.TERRAIN);
@@ -248,8 +316,6 @@ final class SpotPoolCandidatePipeline {
             } else {
                 attempt.finish(SpotPool.Reason.TERRAIN);
             }
-        } catch (Throwable t) {
-            attempt.finish(SpotPool.Reason.OTHER);
         }
     }
 

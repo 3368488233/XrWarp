@@ -1,47 +1,38 @@
 # 实机日志归档说明
 
-采集日期：2026-12-17（UTC+8）。被测版本：XrWarp 2.3.1（最终 JDK 21 `clean verify` 构建的 `XrWarp-2.3.1.jar`，SHA-256 `2d799f3ef47a82c841eb979f8ba79761ee6849b93090804506fa0e16b4484070`，6,841,229 字节，Java 17 字节码）。本轮实机日志来自 2.3.1 迭代构建：存储层、领地查询层与最终版本未变；WorldGuard 修复后的构建在抽出 `findLocationConstructor` 辅助方法前采集，行为等价且有 3 个单测覆盖；长时压测运行修复后的最终主代码。服务端均使用 Java 25 运行。
+采集日期：2026-12-17（UTC+8）。被测版本：XrWarp 2.3.1。本目录顶层文件均为**最终整改工作树/最终 JAR**（JDK 17 可复现构建 SHA-256 `2cf724ee6f4ed98fe8740b87a849b32890ba0c803b6c254a4f81f24a0fba2e59`，5,588,675 字节）的结果；`baseline-pre-remediation/` 是整改前旧日志，不得作为最终验收输出。
 
-脱敏规则：绝对路径替换为 `<server264>`、`<folia>`、`<server>`、`<home>`、`<tmp>` 等；回环地址替换为 `<loopback>`，玩家连接端口替换为 `<port>`；玩家 UUID 替换为 `<uuid>`。日志未包含密码、令牌或外部网络地址；测试账号名保留以便对照用例。
+## 构建与静态门禁（最终工作树）
 
-## 构建与测试
+- `verify-2.3.1-jdk17.log`：JDK 17.0.21 `mvn -B clean verify` 完整输出：115 tests，0 failures/errors/skips，10 组 JaCoCo 门槛通过，许可证校验通过，BUILD SUCCESS。
+- `verify-2.3.1-jdk21.log`：JDK 21.0.13.1 `mvn -B clean verify`：115 tests，0 skip，BUILD SUCCESS。
+- `verify-2.3.1-offline-jdk17.log`：JDK 17 `mvn -o -B clean verify`：115 tests，0 skip，BUILD SUCCESS。
+- `verify-2.3.1-security-jdk17.log`：JDK 17 `mvn -B -Psecurity clean verify`：115 tests，SpotBugs `BugInstance size is 0`，OSV 4 个运行时依赖 0 漏洞，许可证通过，BUILD SUCCESS。
+- `reproducibility-2.3.1.log`：两个互相独立的干净本地仓库 `mvn -o -B -Dmaven.test.skip=true clean package`：两次 JAR SHA-256 均为 `2cf7…2e59`，`cmp` IDENTICAL；4 个运行时依赖 artifact 两侧哈希一致。
+- `dependency-tree-2.3.1.log`：`mvn -B dependency:tree` 输出，无 SNAPSHOT。
+- `targeted-tests-20261217-225342.log`：8 个指定测试类实际运行，共 11 tests / 0 failures / 0 errors / 0 skipped，BUILD SUCCESS。
 
-- `verify-2.3.1-jdk17.log` / `verify-2.3.1-jdk21.log`：JDK 17 与 JDK 21 本地 `mvn -o -B clean verify` 完整输出（38 测试类 / 93 测试通过，10 个 JaCoCo 门槛全部通过，BUILD SUCCESS；绝对路径脱敏为 `<repo>`/`<m2>`/`<jdk17>`/`<jdk21>`/`<home>`/`<tmp>`）。
+## 跨服三节点与 Redis（最终工作树）
 
-## Paper 26.4 与 Folia 26.3 基线
+- `cross-server-matrix-20261217-225613.log`：`bash verification/run-cross-server-matrix.sh` 完整输出：三节点受控 RESP2 Redis A—B—C 协议证据行（`A_SUCCESS=1 B_CONNECT=1 HLD=1 RES_OK=1 RES_FAIL=0 audit=SUCCESS … early_result=deferred duplicate=settled-once nonholder=rejected timeout=once`）、弱密钥 4 例 fail-closed、强密钥 HMAC-SHA256/无明文/伪造/错误密钥/过期/重放/常量时间证据行，以及真实 Redis 7.2.5 冒烟 `RedisBusRealServerTest` PASS。
 
-- `paper26.4-2.3.1-server.log`：Paper 26.4-53-main@e19204b 完整服务端日志（干净环境仅 XrWarp 2.3.1 + PacketEvents 2.15.1 + H2；含启动、空闲后首登、`op`、管理命令、主世界/下界/末地 RTP、`kick` 重进、跨服 send、正常停服）。
-- `paper26.4-2.3.1-client-chat.log`：Paper 26.4 真实客户端聊天栏完整摘录（两次会话拼接：首登与管理命令、RTP 与世界/维度消息、重进）。
-- `paper26.4-2.3.1-rcon-send.txt`：Paper RCON `xrwarp send` 三条命令输出；成功提交行以服务端日志 `[XrWarp] 已把 R23FinalPaper 提交传送到 server-2` 为准。
-- `paper26.4-2.3.1-thirdparty-diagnostic.log`：同测试服加载 CMI、CMILib、LuckPerms、Vault、Multiverse-Core、PacketEvents 时的诊断日志（含第三方旧命令节点触发的 `Invalid argument type: string()` 堆栈）；只作第三方冲突诊断，不作为最终验收证据。
-- `folia26.3-2.3.1-server.log`：Folia 26.3-8-ver/26.3.x@7337820 完整服务端日志（XrWarp 2.3.1 + H2，superflat 测试世界；含启动、两个新账号首登、管理命令、`/xrwarp rtp`、`/xw rtp`、`kick` 重进、跨服 send、正常停服）。
-- `folia26.3-2.3.1-client-chat.log`：Folia 26.3 真实客户端聊天栏完整摘录（两次会话拼接）。
-- `folia26.3-2.3.1-rcon-send.txt`：Folia RCON `xrwarp send` 三条命令输出；成功提交行以服务端日志 `[XrWarp] 已把 R23FinalFolia 提交传送到 server-2` 为准。
+## Paper 26.4 与 Folia 26.3 真实服务端矩阵（最终 JAR）
 
-## 真实数据库（MySQL 8.4.7 / MariaDB 10.11.5）
+- `server-matrix-20261217-230204-summary.log`：`verification/run-server-matrix.sh` 汇总输出；Paper 26.4 与 Folia 26.3 全部 PASS。
+- `server-matrix-20261217-230204-Paper-26.4--{server,client1-chat,client2-chat,admin}.log`、`--Folia-26.3--…`：对应服务端日志、真实客户端聊天与管理员操作记录。服务端日志 grep `Exception|ERROR|SEVERE|ThreadAccess|调度失败|未处理异常|Error occurred while enabling|Could not load` 无命中。测试配置使用最终 JAR 与测试专用权限桥 `verification/matrix-test-plugin/MatrixGrant.jar`（不进发布 JAR）。
 
-- `mysql-2.3.1-server.log` / `mysql-2.3.1-client-chat.log` / `mysql-2.3.1-rcon.txt`：MySQL 8.4.7（3308，库 `xrwarp_live`）Paper 26.4 实服启动、新账号 `DBMysql03` 首登、`send` 成功/拒绝与正常停服日志。
-- `maria-2.3.1-server.log` / `maria-2.3.1-client-chat.log` / `maria-2.3.1-rcon.txt`：MariaDB 10.11.5（3307，库 `xrwarp_live`）对应日志，新账号 `DBMaria01`。
-- `mysql-mariadb-2.3.1-db-query.txt`：两库 `xrwarp_first_join` 与 `xrwarp_transfers` 实查结果（含 MariaDB `detail` 列 UTF-8 HEX 校验）。
+## 真实 MariaDB 10.11.20（最终 JAR）
 
-## 真实领地插件（Paper 26.4）
+- `mariadb-final-2.3.1-server.log`：Paper 26.4-53 + 最终 JAR 连接 `MariaDB 127.0.0.1:3307/xrwarp_live`；按 UUID 查询/有界缓存日志；Done (9.252s)。
+- `mariadb-final-2.3.1-client.log`：Minecraft 26.4 真实客户端聊天首登提示 `[XrWarp] 你已在新世界安家，这里就是你的出生点。`
+- `mariadb-final-2.3.1-db-query.txt`：MariaDB 实查 `xrwarp_first_join` 存在 `DONE` 记录（`world 569.5,-60,243.5`）与表清单。
 
-- `lands-2.3.1-{server,client-chat}.log` / `lands-2.3.1-rcon.txt`：Lands 9.3.0 + `LandOp01`，领地内拒绝（`领地=19`）、创建领地前后对照。
-- `towny-2.3.1-{server,client-chat}.log` / `towny-2.3.1-rcon.txt`：Towny 0.103.2.0 + `TownOp01`，Haven 领地内拒绝/默认出生点回退，中心移城外后 RTP 成功 `(81,76)`。
-- `worldguard-2.3.1-{server,client-chat}.log` / `worldguard-2.3.1-rcon.txt`：WorldGuard 7.0.22 + WorldEdit 7.4.7-beta-01 + `WGGuard01`，`block-all` 区域内拒绝（`领地=19`）、区域外成功 `(81,84)`；对应 `WorldGuardProvider` `Extent` 构造器反射修复。
+## 整改前历史基线（`baseline-pre-remediation/`，不作为最终结果）
 
-## 长时高负载压测（10 分钟 / 120 采样）
+由整改前 `README` 引用的旧日志整体移入该子目录，采集于 2026-12-17 14:18–15:28 +08:00（被测旧 JAR SHA-256 `2d799f…4070`，6,841,229 字节，早于本轮 P0 代码整改）：
 
-- `load-paper26.4-2.3.1-samples.csv`：120 个采样点（t=0..595s，每 5 秒）的 TPS/MSPT/RSS/线程/FD/点池计数。
-- `load-paper26.4-2.3.1-summary.txt`：指标汇总与修复说明（队列满丢弃由 `OTHER` 改为 `PRESSURE` 后干净重跑）。
-- `load-paper26.4-2.3.1-console.log`：压测服 Paper 完整控制台日志（脱敏），系统失败告警 0 条、XrWarp 异常 0 条。
-- `load-paper26.4-2.3.1-rcon-raw.log`：每 12 个样本采集一次的 RCON 原始输出（tps/mspt/rtpstats/pool）。
-- `load-paper26.4-2.3.1-script.py`：压测采样脚本（RCON 批量发命令并写 CSV）。
+- `mysql-2.3.1-*`、`maria-2.3.1-*`、`mysql-mariadb-2.3.1-db-query.txt`：旧版 MySQL 8.4.7（3308）与 MariaDB 10.11.5（3307）首登/send/JSON 字段历史证据。
+- `lands-2.3.1-*`、`towny-2.3.1-*`、`worldguard-2.3.1-*`：旧版 Paper 26.4 上 Lands 9.3.0、Towny 0.103.2.0、WorldGuard 7.0.22 真实客户端领地拒绝/放行历史证据。
+- `paper26.4-2.3.1-*`、`folia26.3-2.3.1-*`、`load-paper26.4-2.3.1-*`：旧版 Paper/Folia 基线日志与 10 分钟高负载压测（120 采样点）。
 
-测试配置差异（仓库 `src/main/resources/config.yml` 未修改）：
-
-- Paper 26.4：仓库默认配置 + `cross-server.enabled: true` + `cross-server.allowed-servers: [server-2]` + 测试用额外区域 `nether_test`（`world_nether`）与 `end_test`（`world_the_end`）；`data/` 为全新目录。
-- Folia 26.3：测试世界为 superflat，临时 `search.min-y: -64`、`join.min-y: -64`；同样启用跨服并只允许 `server-2`；`data/` 为全新目录。
-- 领地三服：临时 `pool.enabled=false`、`claims.require-provider=true`、主世界中心为目标领地中心/城外、`min-y=-64..100`、`cooldown=0`。
-- 压测服：superflat、`difficulty peaceful`、view-distance=4、H2 `auto-server=false`、跨服/Redis/领地 provider/动画关闭、点池 `target-size=4 / max-in-flight=12 / refill-interval-ticks=20`。
-- 最终 Paper 轮次有意只保留 XrWarp 与 PacketEvents，以排除 CMI/LuckPerms 等第三方旧命令节点对 Paper 26.x 命令树同步的干扰；对应诊断见 `paper26.4-2.3.1-thirdparty-diagnostic.log` 与 `VERIFICATION.md` 第 4 节。
+脱敏说明：顶层服务端矩阵日志中临时测试服端口随机，玩家名为测试生成的短名；未包含密码、令牌或外部地址。旧日志中的 `<loopback>` 等脱敏标记保持原样。最终验证命令与未验证边界见根目录 `VERIFICATION.md`。

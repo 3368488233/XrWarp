@@ -105,7 +105,7 @@ redis:
   host: 127.0.0.1
   # Redis 端口，默认 6379。
   port: 6379
-  # Redis 密码；空字符串表示无密码。
+  # Redis 密码；空字符串表示无密码（生产环境仍须网络隔离或 Redis TLS）。
   password: ""
   # Redis 数据库编号 0-15。
   database: 0
@@ -113,8 +113,9 @@ redis:
   timeout-ms: 3000
   # 发布/订阅频道；所有 XrWarp 服必须一致。
   channel: xrwarp:network
-  # 共享密钥；为空表示不校验，生产环境建议设置同一串随机值。
-  # 不能包含竖线 | 或换行，最长 128 个字符。
+  # 共享密钥：启用 Redis 时必填，至少 32 字节随机值（所有节点一致）；为空/不足 32 字节时
+  # Redis 协调与跨服网络会 fail-closed 停用（绝不退化成空密钥或不校验）。
+  # 消息使用 XRW2 + HMAC-SHA256 签名，不再明文携带密钥；不能包含竖线 | 或换行。
   shared-secret: ""
 
 modules:
