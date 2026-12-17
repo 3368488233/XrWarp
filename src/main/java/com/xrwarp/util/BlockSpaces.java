@@ -1,7 +1,6 @@
 package com.xrwarp.util;
 
 import org.bukkit.Material;
-import org.bukkit.Tag;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 
@@ -58,7 +57,12 @@ public final class BlockSpaces {
         if (type.isAir()) return true;
         // 树叶必须先于 isPassable 判定：不允许树叶时，无论 Bukkit 是否把树叶算作
         // 可穿过方块，都必须拦下；否则降落柱会穿过树冠，玩家落在树叶里。
-        if (Tag.LEAVES.isTagged(type)) return allowLeaves;
+        if (isLeaves(type)) return allowLeaves;
         return block.isPassable();
+    }
+
+    /** 所有原版树叶材质名都以 _LEAVES 结尾；纯名称判定不依赖服务端 Tag 注册表。 */
+    public static boolean isLeaves(Material type) {
+        return type != null && type.name().endsWith("_LEAVES");
     }
 }

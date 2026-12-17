@@ -2,6 +2,7 @@ package com.xrwarp.testutil;
 
 import org.bukkit.Bukkit;
 import org.bukkit.Keyed;
+import org.bukkit.NamespacedKey;
 import org.bukkit.Registry;
 import org.bukkit.Server;
 import org.objectweb.asm.ClassWriter;
@@ -9,9 +10,18 @@ import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.lang.reflect.Proxy;
+import java.net.URL;
+import java.net.URLConnection;
+import java.net.URLStreamHandler;
+import java.util.Collections;
+import java.util.Enumeration;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -50,41 +60,196 @@ public final class BukkitBootstrap {
     /** 幂等安装：已有服务端时不覆盖；否则安装引导 Server 并强制初始化 Registry。 */
     public static synchronized void install() {
         if (installed) return;
-        // Paper 1.20.6+ 的 Registry 走 RegistryAccess 服务提供者，不访问 Bukkit.server；
-        // 只有 Java 17 类文件的旧 API（1.20.2/1.20.4）才需要引导桩。
+        boolean hasRegistryAccess;
         try {
             Class.forName("io.papermc.paper.registry.RegistryAccess", false,
                     BukkitBootstrap.class.getClassLoader());
-            installed = true;
-            return;
+            hasRegistryAccess = true;
         } catch (ClassNotFoundException ignored) {
-            // 继续安装旧 API 引导桩
+            hasRegistryAccess = false;
         }
         try {
             Field serverField = Bukkit.class.getDeclaredField("server");
             serverField.setAccessible(true);
-            if (serverField.get(null) == null) {
+            if (generatedLoader == null) {
                 generatedLoader = new ClassLoader(BukkitBootstrap.class.getClassLoader()) {
                     Class<?> define(String name, byte[] bytes) {
                         return defineClass(name, bytes, 0, bytes.length);
                     }
                 };
+            }
+            if (serverField.get(null) == null) {
                 Class<?> registryClass = defineImpl(generatedLoader, REGISTRY_IMPL, Registry.class, true);
                 Class<?> serverClass = defineImpl(generatedLoader, SERVER_IMPL, Server.class, false);
                 Object server = serverClass.getDeclaredConstructor().newInstance();
                 serverField.set(null, server);
-                // 仅存类型引用，避免被 Unused 警告；Registry 实现构造时使用该 Class。
                 if (registryClass == null) throw new IllegalStateException("registry stub missing");
             }
-            // 触发 Registry 初始化；此后 World/Player/Server 动态代理可安全生成。
-            Class.forName(Registry.class.getName(), true, Bukkit.class.getClassLoader());
+            if (hasRegistryAccess) {
+                installRegistryAccessService();
+            } else {
+                // 旧 API（1.20.2/1.20.4）的 Registry 直接访问 Bukkit.server，这里强制触发初始化。
+                Class.forName(Registry.class.getName(), true, Bukkit.class.getClassLoader());
+            }
             installed = true;
-        } catch (ReflectiveOperationException e) {
+        } catch (ReflectiveOperationException | IOException e) {
             throw new ExceptionInInitializerError(e);
         }
     }
 
+    /**
+     * Paper 1.20.6+ 的 Registry 通过 ServiceLoader 获取 RegistryAccess。
+     * 测试环境没有服务端实现，这里生成一个只返回桩 Registry 的提供者，并通过临时
+     * TCCL 暴露 META-INF/services 资源；RegistryAccessHolder 初始化后会缓存 Optional，
+     * 之后即可恢复原 TCCL。
+     */
+    private static void installRegistryAccessService() throws ReflectiveOperationException, IOException {
+        String implInternal = "com/xrwarp/testutil/generated/RegistryAccessImpl";
+        String implName = implInternal.replace('/', '.');
+        String serviceName = "META-INF/services/io.papermc.paper.registry.RegistryAccess";
+        byte[] serviceBytes = (implName + "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, implInternal, null,
+                "java/lang/Object", new String[]{"io/papermc/paper/registry/RegistryAccess"});
+        MethodVisitor ctor = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        ctor.visitCode();
+        ctor.visitVarInsn(Opcodes.ALOAD, 0);
+        ctor.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        ctor.visitInsn(Opcodes.RETURN);
+        ctor.visitMaxs(1, 1);
+        ctor.visitEnd();
+        for (String desc : new String[]{
+                "(Ljava/lang/Class;)Lorg/bukkit/Registry;",
+                "(Lio/papermc/paper/registry/RegistryKey;)Lorg/bukkit/Registry;"}) {
+            MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC, "getRegistry", desc, null, null);
+            mv.visitCode();
+            mv.visitVarInsn(Opcodes.ALOAD, 1);
+            mv.visitMethodInsn(Opcodes.INVOKESTATIC, "com/xrwarp/testutil/BukkitBootstrap", "registryStub",
+                    "(Ljava/lang/Object;)Lorg/bukkit/Registry;", false);
+            mv.visitInsn(Opcodes.ARETURN);
+            mv.visitMaxs(1, 2);
+            mv.visitEnd();
+        }
+        cw.visitEnd();
+        byte[] implBytes = cw.toByteArray();
+        ClassLoader serviceLoader = new ClassLoader(generatedLoader) {
+            Class<?> define(String name, byte[] bytes) {
+                return defineClass(name, bytes, 0, bytes.length);
+            }
+
+            @Override
+            public URL getResource(String name) {
+                if (serviceName.equals(name)) return resourceUrl(name, serviceBytes);
+                return super.getResource(name);
+            }
+
+            @Override
+            public Enumeration<URL> getResources(String name) throws IOException {
+                if (serviceName.equals(name)) {
+                    return Collections.enumeration(java.util.List.of(resourceUrl(name, serviceBytes)));
+                }
+                return super.getResources(name);
+            }
+        };
+        Class<?> implClass = (Class<?>) define(serviceLoader, implName, implBytes);
+        if (implClass == null) throw new IllegalStateException("registry access stub missing");
+        Thread thread = Thread.currentThread();
+        ClassLoader previous = thread.getContextClassLoader();
+        try {
+            thread.setContextClassLoader(serviceLoader);
+            Class.forName("org.bukkit.Registry", true, BukkitBootstrap.class.getClassLoader());
+        } finally {
+            thread.setContextClassLoader(previous);
+        }
+    }
+
+    private static URL resourceUrl(String name, byte[] bytes) {
+        try {
+            return new URL(null, "xrwarp-test:///" + name, new URLStreamHandler() {
+                @Override
+                protected URLConnection openConnection(URL url) {
+                    return new URLConnection(url) {
+                        @Override
+                        public void connect() {
+                        }
+
+                        @Override
+                        public InputStream getInputStream() {
+                            return new ByteArrayInputStream(bytes);
+                        }
+                    };
+                }
+            });
+        } catch (java.net.MalformedURLException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** 为 RegistryAccess 桩返回按类型生成的 Registry 实现。 */
+    @SuppressWarnings("rawtypes")
+    public static Registry registryStub(Object keyOrClass) {
+        Class<?> type = Object.class;
+        if (keyOrClass instanceof Class<?> clazz) {
+            type = clazz;
+        } else if (keyOrClass != null) {
+            // 不能在 Registry.<clinit> 期间加载 BlockType（它自身也可能触碰 Registry），
+            // 这里先保持 Object.class，真正 get(key) 时再按需生成 BlockType 代理。
+            type = Object.class;
+        }
+        try {
+            Class<?> impl = Class.forName(REGISTRY_IMPL.replace('/', '.'), true, generatedLoader);
+            return (Registry) impl.getDeclaredConstructor(Class.class).newInstance(type);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** 1.20.6+ BlockType 代理：根据材质名回答 isAir/isSolid，避免测试依赖真实服务端注册表。 */
+    private static Keyed blockTypeStub(Class<?> type, NamespacedKey key) {
+        String name = key.getKey();
+        boolean air = name.equals("air") || name.equals("cave_air") || name.equals("void_air");
+        Set<String> nonSolid = Set.of("air", "cave_air", "void_air", "water", "lava",
+                "short_grass", "tall_grass", "fern", "large_fern", "snow", "fire", "soul_fire",
+                "dead_bush", "seagrass", "cobweb");
+        return (Keyed) Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[]{type},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "isAir" -> air;
+                    case "isSolid" -> !nonSolid.contains(name);
+                    case "getKey" -> key;
+                    case "translationKey" -> "block.minecraft." + name;
+                    case "toString" -> "BlockType[" + name + "]";
+                    case "hashCode" -> System.identityHashCode(proxy);
+                    case "equals" -> proxy == args[0];
+                    default -> defaultReturn(method.getReturnType());
+                });
+    }
+
+    private static Object defaultReturn(Class<?> type) {
+        if (type == boolean.class) return false;
+        if (type == byte.class) return (byte) 0;
+        if (type == char.class) return (char) 0;
+        if (type == short.class) return (short) 0;
+        if (type == int.class) return 0;
+        if (type == long.class) return 0L;
+        if (type == float.class) return 0f;
+        if (type == double.class) return 0d;
+        return null;
+    }
+
     /** Registry 桩的 get(key) 目标：返回非空的 Keyed 占位实例，兼容各类静态常量初始化。 */
+    public static Object stubKeyed(Class<?> type, NamespacedKey key) {
+        if (key != null && (type == Object.class || "org.bukkit.block.BlockType".equals(type.getName()))) {
+            try {
+                Class<?> blockType = Class.forName("org.bukkit.block.BlockType", false,
+                        BukkitBootstrap.class.getClassLoader());
+                return blockTypeStub(blockType, key);
+            } catch (ClassNotFoundException ignored) {
+                // 旧 API 没有 BlockType，走普通占位对象
+            }
+        }
+        return stubKeyed(type);
+    }
+
     public static Object stubKeyed(Class<?> type) {
         try {
             if (type.isEnum()) {
@@ -92,9 +257,9 @@ public final class BukkitBootstrap {
                 if (constants != null && constants.length > 0) return constants[0];
             }
             if (!type.isInterface() && !Modifier.isAbstract(type.getModifiers())) {
-                return unsafe().allocateInstance(type);
+                return allocateInstance(type);
             }
-            return unsafe().allocateInstance(STUB_TYPES.get(type));
+            return allocateInstance(STUB_TYPES.get(type));
         } catch (Throwable t) {
             throw new IllegalStateException("无法生成 Registry 占位对象：" + type.getName(), t);
         }
@@ -149,9 +314,10 @@ public final class BukkitBootstrap {
                 && method.getReturnType() == Keyed.class) {
             mv.visitVarInsn(Opcodes.ALOAD, 0);
             mv.visitFieldInsn(Opcodes.GETFIELD, internalName, "type", "Ljava/lang/Class;");
+            mv.visitVarInsn(Opcodes.ALOAD, 1);
             mv.visitMethodInsn(Opcodes.INVOKESTATIC,
                     "com/xrwarp/testutil/BukkitBootstrap", "stubKeyed",
-                    "(Ljava/lang/Class;)Ljava/lang/Object;", false);
+                    "(Ljava/lang/Class;Lorg/bukkit/NamespacedKey;)Ljava/lang/Object;", false);
             mv.visitTypeInsn(Opcodes.CHECKCAST, "org/bukkit/Keyed");
             mv.visitInsn(Opcodes.ARETURN);
         } else if (!registryImpl && "getRegistry".equals(method.getName())
@@ -230,14 +396,14 @@ public final class BukkitBootstrap {
         }
     }
 
-    private static sun.misc.Unsafe unsafe() {
-        try {
-            Field field = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
-            field.setAccessible(true);
-            return (sun.misc.Unsafe) field.get(null);
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException(e);
-        }
+    /** 通过反射调用测试期占位对象的分配，避免源码直接引用 sun.misc.Unsafe 触发编译告警。 */
+    private static Object allocateInstance(Class<?> type) throws ReflectiveOperationException {
+        Class<?> unsafeClass = Class.forName("sun.misc.Unsafe");
+        Field field = unsafeClass.getDeclaredField("theUnsafe");
+        field.setAccessible(true);
+        Object unsafe = field.get(null);
+        Method allocate = unsafeClass.getMethod("allocateInstance", Class.class);
+        return allocate.invoke(unsafe, type);
     }
 
     private static void emitDefaultReturn(MethodVisitor mv, Class<?> type) {

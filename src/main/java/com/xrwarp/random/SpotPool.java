@@ -34,6 +34,7 @@ public final class SpotPool {
     private final AtomicLong expired = new AtomicLong();
     private final AtomicLong waitTimeouts = new AtomicLong();
     private final AtomicLong rejectedQueue = new AtomicLong();
+    private final AtomicLong rejectedPressure = new AtomicLong();
     private volatile boolean closed;
 
     public SpotPool(RegionSpec spec, PoolHost manager) {
@@ -185,6 +186,7 @@ public final class SpotPool {
             case BIOME -> rejectedBiome.incrementAndGet();
             case SPACING -> rejectedSpacing.incrementAndGet();
             case DUPLICATE -> rejectedDuplicate.incrementAndGet();
+            case PRESSURE -> rejectedPressure.incrementAndGet();
             default -> {
             }
         }
@@ -265,6 +267,7 @@ public final class SpotPool {
                 + " 群系失败=" + rejectedBiome.get()
                 + " 间距失败=" + rejectedSpacing.get()
                 + " 重复=" + rejectedDuplicate.get()
+                + " 背压=" + rejectedPressure.get()
                 + " 过期=" + expired.get()
                 + " 队列丢弃=" + rejectedQueue.get()
                 + " 等待超时=" + waitTimeouts.get();
@@ -275,5 +278,5 @@ public final class SpotPool {
     }
 
     /** 失败原因：只用于计数，不携带异常栈。 */
-    public enum Reason { TERRAIN, BIOME, SPACING, DUPLICATE, OTHER }
+    public enum Reason { TERRAIN, BIOME, SPACING, DUPLICATE, PRESSURE, OTHER }
 }

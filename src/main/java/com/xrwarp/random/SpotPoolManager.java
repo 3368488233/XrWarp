@@ -50,8 +50,10 @@ public final class SpotPoolManager implements PoolHost {
     private final XrConfig config;
     private final ClaimRegistry registry;
     private final SafetyGate safety;
-    private final SchedulerAdapter scheduler;
+    final SchedulerAdapter scheduler;
     private final BadSpotLedger ledger;
+    private final ChunkLoadLimiter limiter;
+    final PoolHealthTracker health;
     private final Map<String, SpotPool> pools = new ConcurrentHashMap<>();
     private final Map<String, Deque<RecentSpot>> recent = new ConcurrentHashMap<>();
     private volatile Semaphore chunkLoads;
@@ -66,7 +68,7 @@ public final class SpotPoolManager implements PoolHost {
     private final AtomicBoolean maintenance = new AtomicBoolean();
     /** 取点触发的补货合并标记，确保只向全局线程提交一次补货任务。 */
     private final AtomicBoolean refillScheduled = new AtomicBoolean();
-    private final Set<Attempt> activeAttempts = ConcurrentHashMap.newKeySet();
+    final Set<PoolAttempt> activeAttempts = ConcurrentHashMap.newKeySet();
     /** 统计通过 Bukkit/Folia 异步调度器提交的池任务，关服时等待它们退出，避免拖到插件卸载之后。 */
     private final AtomicInteger asyncTasks = new AtomicInteger();
     private volatile long lastTickWarnAt;
@@ -75,13 +77,37 @@ public final class SpotPoolManager implements PoolHost {
 
     public SpotPoolManager(Plugin plugin, XrConfig config, ClaimRegistry registry, SafetyGate safety,
                            SchedulerAdapter scheduler, BadSpotLedger ledger) {
+        this(plugin, config, registry, safety, scheduler, ledger, null);
+    }
+
+    public SpotPoolManager(Plugin plugin, XrConfig config, ClaimRegistry registry, SafetyGate safety,
+                           SchedulerAdapter scheduler, BadSpotLedger ledger, ChunkLoadLimiter limiter) {
         this.plugin = plugin;
         this.config = config;
         this.registry = registry;
         this.safety = safety;
         this.scheduler = scheduler;
         this.ledger = ledger;
+        this.limiter = limiter == null ? new ChunkLoadLimiter(config) : limiter;
+        this.health = new PoolHealthTracker(config, plugin);
         this.chunkLoads = new Semaphore(Math.max(1, config.pool().maxConcurrentLoads()));
+    }
+
+    /** 供诊断命令查看共享区块加载许可与区域退避状态。 */
+    public ChunkLoadLimiter limiter() {
+        return limiter;
+    }
+
+    public boolean backedOff(String regionId) {
+        return health.isBackedOff(pool(regionId));
+    }
+
+    public long backoffRemainingSeconds(String regionId) {
+        return health.backoffRemainingSeconds(pool(regionId));
+    }
+
+    public long lastDemandAt(String regionId) {
+        return health.lastDemandAt(regionId);
     }
 
     /** 按配置构建所有区域；配置关闭时返回空表，RTP 自动退回实时搜索，首次进服保持默认出生。 */
@@ -119,7 +145,7 @@ public final class SpotPoolManager implements PoolHost {
         // 不在这里清 busy：旧池的在途回调结束时会 release；清掉会让新操作被旧回调误释放。
         chunkLoads = new Semaphore(Math.max(1, config.pool().maxConcurrentLoads()));
         for (SpotPool pool : pools.values()) pool.shutdown();
-        for (Attempt attempt : new ArrayList<>(activeAttempts)) attempt.finish(SpotPool.Reason.OTHER);
+        for (PoolAttempt attempt : new ArrayList<>(activeAttempts)) attempt.finish(SpotPool.Reason.OTHER);
         try {
             if (!config.pool().enabled()) {
                 pools.clear();
@@ -169,6 +195,7 @@ public final class SpotPoolManager implements PoolHost {
     private void buildPools() {
         pools.clear();
         recent.clear();
+        health.reset();
         for (RegionSpec spec : config.regions().values()) {
             if (Bukkit.getWorld(spec.world()) == null) {
                 plugin.getLogger().warning("预检区域 " + spec.id() + " 的世界 " + spec.world()
@@ -186,7 +213,7 @@ public final class SpotPoolManager implements PoolHost {
         maintenance.set(false);
         // 先取消自己的周期任务，避免等待异步线程时又提交新的补货；随后取消所有在途 Future。
         cancelTimer();
-        for (Attempt attempt : new ArrayList<>(activeAttempts)) attempt.finish(SpotPool.Reason.OTHER);
+        for (PoolAttempt attempt : new ArrayList<>(activeAttempts)) attempt.finish(SpotPool.Reason.OTHER);
         // 等待不能放在 synchronized 内：异步回调可能还需要 enter/exit 或池锁才能退出，
         // 持锁睡眠会把正常关服拖成 5 秒超时，也容易与重载互锁。
         long deadline = System.currentTimeMillis() + 5_000L;
@@ -261,6 +288,7 @@ public final class SpotPoolManager implements PoolHost {
             XrConfig.PoolSettings settings = config.pool();
             for (SpotPool pool : new ArrayList<>(pools.values())) {
                 try {
+                    if (!health.shouldRefill(pool)) continue;
                     pool.tick(settings.spotTtlSeconds());
                 } catch (Throwable t) {
                     // 单个区域的异常不能让整个周期任务被服务端取消，也不能拖垮其他区域补货。
@@ -342,6 +370,7 @@ public final class SpotPoolManager implements PoolHost {
         if (closed) return CompletableFuture.completedFuture(null);
         SpotPool pool = pool(regionId);
         if (pool == null) return CompletableFuture.completedFuture(null);
+        health.noteDemand(pool);
         // 定时器启动失败/间隔很大时，玩家取点也触发一次补货与超时清理，避免池子彻底断流。
         // acquire 可能在 AsyncPlayerPreLogin 线程或点池回调线程被调用，不能在调用线程
         // 直接 tick/读 Bukkit 世界：统一切回全局线程，并合并同一时刻的多次触发。
@@ -362,7 +391,9 @@ public final class SpotPoolManager implements PoolHost {
                     XrConfig.PoolSettings settings = config.pool();
                     for (SpotPool pool : pools.values()) {
                         try {
-                            if (pool.queued() < pool.spec().targetSize()) pool.tick(settings.spotTtlSeconds());
+                            if (pool.queued() < pool.spec().targetSize() && health.shouldRefill(pool)) {
+                                pool.tick(settings.spotTtlSeconds());
+                            }
                         } catch (Throwable t) {
                             warnTick("取点补货异常（区域 " + pool.spec().id() + "）", t);
                         }
@@ -378,7 +409,7 @@ public final class SpotPoolManager implements PoolHost {
     }
 
     private void sweepAttempts(long now) {
-        for (Attempt attempt : activeAttempts) {
+        for (PoolAttempt attempt : activeAttempts) {
             attempt.timeoutIfDue(now);
         }
     }
@@ -458,6 +489,7 @@ public final class SpotPoolManager implements PoolHost {
         if (closed) return 0;
         SpotPool pool = pool(regionId);
         if (pool == null || pool.isClosed()) return 0;
+        health.noteDemand(pool);
         // count=0 表示“不要提交”，不能悄悄改成 1：join.pool-size=0 时靠这条规则彻底关掉补货。
         int submitted = Math.min(Math.max(0, count), 512);
         if (submitted == 0) return 0;
@@ -508,7 +540,7 @@ public final class SpotPoolManager implements PoolHost {
         // 捕获当前信号量：reload 会替换 chunkLoads，旧任务必须释放自己借用的那一个。
         final Semaphore loads = chunkLoads;
         if (!pool.reserve(chunkKey)) { pool.fail(SpotPool.Reason.DUPLICATE); pool.finishAttempt(); return; }
-        final Attempt attempt = new Attempt(pool, chunkKey);
+        final PoolAttempt attempt = new PoolAttempt(pool, chunkKey, this);
         activeAttempts.add(attempt);
         try {
             runAsyncTracked(() -> {
@@ -525,15 +557,29 @@ public final class SpotPoolManager implements PoolHost {
                     // 不用阻塞式等待：Paper/Folia 的异步调度线程数量有限，get(8s) 会把
                     // 线程全部占满，登录阶段的 confirm 只能排队，最终表现为首登超时。
                     if (!loads.tryAcquire()) {
-                        attempt.finish(SpotPool.Reason.OTHER);
+                        attempt.finish(SpotPool.Reason.PRESSURE);
+                        return;
+                    }
+                    if (!limiter.tryAcquire()) {
+                        loads.release();
+                        attempt.finish(SpotPool.Reason.PRESSURE);
                         return;
                     }
                     final int chunkX = x >> 4;
                     final int chunkZ = z >> 4;
-                    final CompletableFuture<Chunk> chunkFuture = loadChunk(world, chunkX, chunkZ);
+                    final CompletableFuture<Chunk> chunkFuture;
+                    try {
+                        chunkFuture = loadChunk(world, chunkX, chunkZ);
+                    } catch (Throwable t) {
+                        loads.release();
+                        limiter.release();
+                        attempt.finish(SpotPool.Reason.OTHER);
+                        return;
+                    }
                     if (chunkFuture == null) {
                         loads.release();
-                        attempt.finish(SpotPool.Reason.OTHER);
+                        limiter.release();
+                        attempt.finish(SpotPool.Reason.PRESSURE);
                         return;
                     }
                     attempt.attachChunkFuture(chunkFuture);
@@ -563,6 +609,7 @@ public final class SpotPoolManager implements PoolHost {
                             }
                         } finally {
                             loads.release();
+                            limiter.release();
                         }
                     });
                 } catch (Throwable t) {
@@ -584,7 +631,7 @@ public final class SpotPoolManager implements PoolHost {
      * Paper 主线程已完成区块加载时直接检查，少一次 runAtChunk 排队；Folia 始终交给区域线程，
      * 绝不在错误的区域线程上读取方块。Spigot 的同步回退本来就在主线程，也会命中直接路径。
      */
-    private void scheduleLocalCheck(SpotPool pool, World world, int x, int z, Attempt attempt) {
+    private void scheduleLocalCheck(SpotPool pool, World world, int x, int z, PoolAttempt attempt) {
         if (!scheduler.isFolia() && Bukkit.isPrimaryThread()) {
             checkLocal(pool, world, x, z, attempt);
             return;
@@ -592,40 +639,77 @@ public final class SpotPoolManager implements PoolHost {
         scheduler.runAtChunk(world, x >> 4, z >> 4, () -> checkLocal(pool, world, x, z, attempt));
     }
 
-    /** 区块线程：物理检查 + 群系过滤，然后进异步领地检查。 */
-    private void checkLocal(SpotPool pool, World world, int x, int z, Attempt attempt) {
+    /** 区块线程：物理检查 + 群系过滤；同区块多试几列，然后进异步领地检查。 */
+    private void checkLocal(SpotPool pool, World world, int x, int z, PoolAttempt attempt) {
         RegionSpec spec = pool.spec();
         try {
             if (closed || pool.isClosed() || attempt.settled.get()) {
                 attempt.finish(SpotPool.Reason.OTHER);
                 return;
             }
-            int groundY = safety.checkLocal(world, x, z, spec.minY(), spec.maxY());
-            if (groundY == SafetyGate.UNSAFE) {
-                ledger.markBad(spec.world(), x, z, config.pool().badTtlSeconds());
-                attempt.finish(SpotPool.Reason.TERRAIN);
-                return;
-            }
-            Biome biome = world.getBiome(x, groundY + 1, z);
-            String biomeKey = biomeKey(biome);
+            int columns = Math.max(1, config.search().columnsPerChunk());
+            int chunkX = x >> 4;
+            int chunkZ = z >> 4;
+            int start = ThreadLocalRandom.current().nextInt(256);
+            int tried = 0;
+            boolean terrainFailed = false;
+            boolean biomeFailed = false;
+            boolean spacingFailed = false;
             BiomeRules rules = config.biomeRules(spec.id());
-            if (rules.filterEnabled() && !rules.allows(biomeKey)) {
-                attempt.finish(SpotPool.Reason.BIOME);
+            for (int step = 0; step < 256 && tried < columns; step++) {
+                int cx;
+                int cz;
+                if (step == 0) {
+                    cx = x;
+                    cz = z;
+                } else {
+                    int index = ColumnSampler.cellIndex(start, step);
+                    cx = ColumnSampler.blockX(chunkX, index);
+                    cz = ColumnSampler.blockZ(chunkZ, index);
+                    if (cx == x && cz == z) continue;
+                    if (!spec.contains(cx, cz)) continue;
+                    if (!SafetyGate.insideBorder(world, cx, cz, config.search().borderMargin())) continue;
+                }
+                tried++;
+                int groundY = safety.checkLocal(world, cx, cz, spec.minY(), spec.maxY());
+                if (groundY == SafetyGate.UNSAFE) {
+                    terrainFailed = true;
+                    continue;
+                }
+                String biomeKey = biomeKey(world.getBiome(cx, groundY + 1, cz));
+                if (rules.filterEnabled() && !rules.allows(biomeKey)) {
+                    biomeFailed = true;
+                    continue;
+                }
+                if (rules.weightEnabled()
+                        && ThreadLocalRandom.current().nextDouble() > rules.acceptance(biomeKey)) {
+                    biomeFailed = true;
+                    continue;
+                }
+                if (tooClose(spec.world(), cx, cz)) {
+                    spacingFailed = true;
+                    continue;
+                }
+                final int hitX = cx;
+                final int hitZ = cz;
+                final int hitY = groundY;
+                try {
+                    runAsyncTracked(() -> checkClaim(pool, world, hitX, hitY, hitZ, attempt));
+                } catch (Throwable t) {
+                    attempt.finish(SpotPool.Reason.OTHER);
+                }
                 return;
             }
-            if (rules.weightEnabled()
-                    && ThreadLocalRandom.current().nextDouble() > rules.acceptance(biomeKey)) {
+            if (terrainFailed) {
+                ledger.recordFailure(spec.world(), x, z, config.pool().badTtlSeconds(),
+                        config.pool().badFailureThreshold());
+                attempt.finish(SpotPool.Reason.TERRAIN);
+            } else if (biomeFailed) {
                 attempt.finish(SpotPool.Reason.BIOME);
-                return;
-            }
-            if (tooClose(spec.world(), x, z)) {
+            } else if (spacingFailed) {
                 attempt.finish(SpotPool.Reason.SPACING);
-                return;
-            }
-            try {
-                runAsyncTracked(() -> checkClaim(pool, world, x, groundY, z, attempt));
-            } catch (Throwable t) {
-                attempt.finish(SpotPool.Reason.OTHER);
+            } else {
+                attempt.finish(SpotPool.Reason.TERRAIN);
             }
         } catch (Throwable t) {
             attempt.finish(SpotPool.Reason.OTHER);
@@ -633,7 +717,7 @@ public final class SpotPoolManager implements PoolHost {
     }
 
     /** 异步线程：WorldGuard + 领地检查，只有明确没有 claim 才入池。 */
-    private void checkClaim(SpotPool pool, World world, int x, int groundY, int z, Attempt attempt) {
+    private void checkClaim(SpotPool pool, World world, int x, int groundY, int z, PoolAttempt attempt) {
         RegionSpec spec = pool.spec();
         boolean ok = false;
         try {
@@ -660,6 +744,8 @@ public final class SpotPoolManager implements PoolHost {
                 attempt.finish(SpotPool.Reason.OTHER);
                 return;
             }
+            // 只有地形、群系、边界与领地全部通过才清零连续失败计数。
+            ledger.recordSuccess(spec.world(), x, z);
             ok = true;
         } catch (Throwable t) {
             attempt.finish(SpotPool.Reason.OTHER);
@@ -695,28 +781,8 @@ public final class SpotPoolManager implements PoolHost {
         return Math.max(-30_000_000, Math.min(30_000_000, value));
     }
 
-    /**
-     * 加载候选区块。Paper/Folia 走异步接口；Spigot 没有该 API 时回退到区块线程同步加载。
-     * 返回 null 表示当前环境连同步加载也无法调度，调用方必须按失败结算。
-     */
     private CompletableFuture<Chunk> loadChunk(World world, int chunkX, int chunkZ) {
-        try {
-            return world.getChunkAtAsync(chunkX, chunkZ, true);
-        } catch (Throwable t) {
-            CompletableFuture<Chunk> future = new CompletableFuture<>();
-            try {
-                scheduler.runAtChunk(world, chunkX, chunkZ, () -> {
-                    try {
-                        future.complete(world.getChunkAt(chunkX, chunkZ));
-                    } catch (Throwable error) {
-                        future.completeExceptionally(error);
-                    }
-                });
-            } catch (Throwable error) {
-                return null;
-            }
-            return future;
-        }
+        return PoolChunkLoader.load(scheduler, world, chunkX, chunkZ);
     }
 
     private static long chunkKey(int x, int z) {
@@ -731,64 +797,4 @@ public final class SpotPoolManager implements PoolHost {
     private record RecentSpot(double x, double z, long expireAt) {
     }
 
-    /**
-     * 一次补货尝试的结算令牌。Folia 在区域卸载时可能静默丢弃 runAtChunk/runAsync 任务，
-     * 没有超时兜底就会永久占用 inFlight，最终把点池容量拖到 0。
-     */
-    private final class Attempt {
-        private final SpotPool pool;
-        private final long chunkKey;
-        private final long createdAt = System.currentTimeMillis();
-        private final AtomicBoolean settled = new AtomicBoolean();
-        private volatile CompletableFuture<Chunk> chunkFuture;
-        private ChunkTicketLease ticket;
-
-        private Attempt(SpotPool pool, long chunkKey) {
-            this.pool = pool;
-            this.chunkKey = chunkKey;
-        }
-
-        /** 区块加载完成后补票据，挡住 Folia 下一次卸载直到区域线程检查结束。 */
-        private void holdChunk(World world, int chunkX, int chunkZ) {
-            synchronized (this) {
-                if (settled.get() || ticket != null) return;
-                ticket = ChunkTicketLease.acquire(scheduler, world, chunkX, chunkZ);
-            }
-        }
-
-        private void timeoutIfDue(long now) {
-            if (now - createdAt > 45_000L) finish(SpotPool.Reason.OTHER);
-        }
-
-        /** 绑定正在等待的区块 Future；若 Attempt 已提前结算，立即取消它。 */
-        private void attachChunkFuture(CompletableFuture<Chunk> future) {
-            this.chunkFuture = future;
-            if (settled.get()) future.cancel(true);
-        }
-
-        /** 在 Attempt 锁内提交入池，与 finish() 互斥；关闭中或已结算时拒绝提交。 */
-        private synchronized boolean commit(BooleanSupplier action) {
-            if (settled.get() || closed || pool.isClosed()) return false;
-            return action.getAsBoolean();
-        }
-
-        private void finish(SpotPool.Reason reason) {
-            ChunkTicketLease lease;
-            synchronized (this) {
-                if (!settled.compareAndSet(false, true)) return;
-                lease = ticket;
-                ticket = null;
-            }
-            if (lease != null) lease.close();
-            activeAttempts.remove(this);
-            // 取消等待中的区块加载，避免关服时 get(8s) 把线程拖住；已完成的 Future cancel 无副作用。
-            CompletableFuture<Chunk> future = chunkFuture;
-            if (future != null) future.cancel(true);
-            // Folia 可能在区域卸载时静默丢弃任务；超时结算也必须释放区块占位，
-            // 否则 reservedChunks 会永久增长，后续同区块候选点全部被当成重复。
-            pool.release(chunkKey);
-            if (reason != null) pool.fail(reason);
-            pool.finishAttempt();
-        }
-    }
 }

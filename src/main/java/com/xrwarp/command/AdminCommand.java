@@ -2,25 +2,35 @@ package com.xrwarp.command;
 
 import com.xrwarp.XrWarpPlugin;
 import com.xrwarp.config.XrConfig;
+import com.xrwarp.random.ChunkLoadLimiter;
+import com.xrwarp.random.RegionSpec;
+import com.xrwarp.random.SafetyGate;
+import com.xrwarp.random.SearchDiagnostics;
 import com.xrwarp.util.Messages;
 import org.bukkit.Bukkit;
+import org.bukkit.Chunk;
 import org.bukkit.OfflinePlayer;
+import org.bukkit.World;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabCompleter;
+import org.bukkit.entity.Player;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
-/** 管理命令：reload / status / providers / pool / network / clear。 */
+/** 管理命令：reload / status / providers / pool / network / clear / doctor / rtpstats / check。 */
 public final class AdminCommand implements CommandExecutor, TabCompleter {
 
     /** 根命令补全列表，供空数组和一级参数共用。 */
     private static final List<String> ROOT_COMMANDS =
-            List.of("reload", "status", "providers", "pool", "network", "clear");
+            List.of("reload", "status", "providers", "pool", "network", "clear",
+                    "doctor", "rtpstats", "check");
 
     private final XrWarpPlugin plugin;
 
@@ -40,7 +50,8 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
             return true;
         }
         if (args.length == 0) {
-            sender.sendMessage(Messages.msg("&b/xrwarpadmin reload|status|providers|pool|network|clear <玩家>"));
+            sender.sendMessage(Messages.msg("&b/xrwarpadmin reload|status|providers|pool|network|clear <玩家>"
+                    + "|doctor|rtpstats|check <世界> <x> <z> [minY maxY]"));
             return true;
         }
         switch (args[0].toLowerCase(Locale.ROOT)) {
@@ -54,6 +65,9 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
             case "pool" -> pool(sender, args);
             case "network" -> network(sender);
             case "clear" -> clear(sender, args);
+            case "doctor" -> doctor(sender);
+            case "rtpstats" -> rtpStats(sender);
+            case "check" -> check(sender, args);
             default -> sender.sendMessage(Messages.error("未知子命令"));
         }
         return true;
@@ -170,6 +184,196 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
         }
     }
 
+    /**
+     * 只读自检：把最常导致“搜不到点/点池不补货”的配置与运行状态集中列出来。
+     * 不写文件、不发网络请求、不打印玩家坐标或任何密钥。
+     */
+    private void doctor(CommandSender sender) {
+        XrConfig config = plugin.config();
+        XrConfig.SearchSettings search = config.search();
+        XrConfig.PoolSettings pool = config.pool();
+        XrConfig.EnvironmentBounds env = config.environmentBounds();
+        ChunkLoadLimiter limiter = plugin.chunkLimiter();
+        sender.sendMessage(Messages.msg("&bXrWarp 自检（只读）"));
+        sender.sendMessage("§7版本：" + plugin.getPluginMeta().getVersion()
+                + "，服务端：" + Bukkit.getBukkitVersion());
+        sender.sendMessage("§7搜索：高度=" + search.minY() + ".." + search.maxY()
+                + "，每区块列=" + search.columnsPerChunk()
+                + "，全局区块许可=" + limiter.inFlight() + "/" + limiter.limit()
+                + "（压力 " + limiter.pressureLabel() + "）");
+        sender.sendMessage("§7维度界限：下界=" + env.netherMinY() + ".." + env.netherMaxY()
+                + "，末地=" + env.endMinY() + ".." + env.endMaxY());
+        sender.sendMessage("§7搜索队列=" + plugin.engine().queuedSearches()
+                + "，坏点=" + plugin.ledger().size() + " 条，连续失败阈值="
+                + pool.badFailureThreshold() + "（每区块最多试 " + search.columnsPerChunk() + " 列）");
+        sender.sendMessage("§7点池：" + (!pool.enabled() ? "关闭"
+                        : plugin.pools().isClosed() ? "重建中/关闭" : "运行中")
+                + "，需求补货=" + (pool.demandOnly() ? "开" : "关")
+                + "，需求窗口=" + pool.demandWindowSeconds() + "秒"
+                + "，故障退避=" + pool.failureBackoffSeconds() + "秒");
+        int issues = 0;
+        if (config.requireProvider() && plugin.claims().availableProviderCount() == 0) {
+            sender.sendMessage("§c[警告] claims.require-provider=true，但没有可用领地 provider，随机传送会暂停");
+            issues++;
+        }
+        for (Map.Entry<String, RegionSpec> entry : config.regions().entrySet()) {
+            RegionSpec spec = entry.getValue();
+            World world = Bukkit.getWorld(spec.world());
+            if (world == null) {
+                sender.sendMessage("§c[警告] 区域 " + spec.id() + " 的世界 " + spec.world() + " 未加载");
+                issues++;
+                continue;
+            }
+            SafetyGate.Bounds bounds = plugin.safety().effectiveBounds(
+                    world.getEnvironment(), spec.minY(), spec.maxY());
+            if (bounds.minY() > bounds.maxY()
+                    || bounds.minY() > world.getMaxHeight() - 1
+                    || bounds.maxY() < world.getMinHeight()) {
+                sender.sendMessage("§c[警告] 区域 " + spec.id() + " 有效高度为空：区域 "
+                        + spec.minY() + ".." + spec.maxY() + "，维度 " + world.getEnvironment()
+                        + " 有效 " + bounds.minY() + ".." + bounds.maxY()
+                        + "，世界 " + world.getMinHeight() + ".." + (world.getMaxHeight() - 1));
+                issues++;
+                continue;
+            }
+            long backoff = plugin.pools().backoffRemainingSeconds(spec.id());
+            if (pool.enabled() && backoff > 0) {
+                sender.sendMessage("§c[警告] 区域 " + spec.id() + " 连续系统失败，退避剩余 " + backoff + " 秒");
+                issues++;
+            } else {
+                sender.sendMessage("§7区域 " + spec.id() + "：" + world.getName()
+                        + "（" + world.getEnvironment() + "）有效高度="
+                        + Math.max(bounds.minY(), world.getMinHeight()) + ".."
+                        + Math.min(bounds.maxY(), world.getMaxHeight() - 1));
+            }
+        }
+        if (issues == 0) sender.sendMessage(Messages.ok("未发现配置或运行异常"));
+        else sender.sendMessage(Messages.error("发现 " + issues + " 项需要处理，请按上面警告修改配置或加载世界"));
+    }
+
+    /** 运行统计只读快照，用于观察搜索成功率、耗时与背压；不包含任何玩家标识。 */
+    private void rtpStats(CommandSender sender) {
+        SearchDiagnostics.Snapshot snap = plugin.diagnostics().snapshot();
+        ChunkLoadLimiter limiter = plugin.chunkLimiter();
+        XrConfig.PoolSettings pool = plugin.config().pool();
+        sender.sendMessage(Messages.msg("&bRTP 搜索统计（只读，启动以来累计）"));
+        sender.sendMessage("§7搜索：开始=" + snap.started() + "，成功=" + snap.succeeded()
+                + "，无落点=" + snap.noSafe() + "，超时=" + snap.timedOut()
+                + "，取消=" + snap.cancelled() + "，异常=" + snap.errors());
+        sender.sendMessage("§7区块：加载=" + snap.chunkLoads() + "，检查列=" + snap.columnsChecked()
+                + "，背压跳过=" + snap.backpressureSkips()
+                + "，活跃搜索=" + plugin.engine().queuedSearches());
+        sender.sendMessage("§7候选：落点=" + snap.reason(SearchDiagnostics.Reason.FOUND)
+                + "，地形=" + snap.reason(SearchDiagnostics.Reason.TERRAIN)
+                + "，群系=" + snap.reason(SearchDiagnostics.Reason.BIOME)
+                + "，领地=" + snap.reason(SearchDiagnostics.Reason.CLAIM)
+                + "，边界=" + snap.reason(SearchDiagnostics.Reason.BORDER)
+                + "，坏区块=" + snap.reason(SearchDiagnostics.Reason.LEDGER)
+                + "，超时=" + snap.reason(SearchDiagnostics.Reason.TIMEOUT)
+                + "，其他=" + snap.reason(SearchDiagnostics.Reason.OTHER));
+        sender.sendMessage("§7耗时：样本=" + snap.latencySamples() + "，P50=" + snap.p50Millis()
+                + "ms，P95=" + snap.p95Millis() + "ms");
+        sender.sendMessage("§7背压：" + limiter.pressureLabel() + "，在途=" + limiter.inFlight()
+                + "/" + limiter.limit() + "，需求补货=" + (pool.demandOnly() ? "开" : "关")
+                + "，坏点=" + plugin.ledger().size() + " 条");
+    }
+
+    /** 管理员检查单个坐标为何能或不能落点；只读取区块，不做领地查询。 */
+    private void check(CommandSender sender, String[] args) {
+        if (args.length < 4 || args.length > 6) {
+            sender.sendMessage(Messages.error("用法：/xrwarpadmin check <世界> <x> <z> [minY maxY]"));
+            return;
+        }
+        World world = Bukkit.getWorld(args[1]);
+        if (world == null) {
+            sender.sendMessage(Messages.error("世界未加载：" + args[1]));
+            return;
+        }
+        double px;
+        double pz;
+        try {
+            px = Double.parseDouble(args[2]);
+            pz = Double.parseDouble(args[3]);
+        } catch (NumberFormatException e) {
+            sender.sendMessage(Messages.error("x/z 必须是数字"));
+            return;
+        }
+        if (!Double.isFinite(px) || !Double.isFinite(pz)
+                || Math.abs(px) > 30_000_000 || Math.abs(pz) > 30_000_000) {
+            sender.sendMessage(Messages.error("x/z 超出有限坐标范围"));
+            return;
+        }
+        int minY = plugin.config().search().minY();
+        int maxY = plugin.config().search().maxY();
+        if (args.length >= 5) {
+            try {
+                minY = Integer.parseInt(args[4]);
+                if (args.length == 6) maxY = Integer.parseInt(args[5]);
+            } catch (NumberFormatException e) {
+                sender.sendMessage(Messages.error("minY/maxY 必须是整数"));
+                return;
+            }
+        }
+        if (maxY <= minY) {
+            sender.sendMessage(Messages.error("maxY 必须大于 minY"));
+            return;
+        }
+        final int x = (int) Math.floor(px);
+        final int z = (int) Math.floor(pz);
+        final int low = minY;
+        final int high = maxY;
+        final int chunkX = x >> 4;
+        final int chunkZ = z >> 4;
+        CompletableFuture<Chunk> load;
+        try {
+            load = world.getChunkAtAsync(chunkX, chunkZ, true);
+        } catch (Throwable t) {
+            sender.sendMessage(Messages.error("当前服务端不支持异步区块加载，无法安全检查"));
+            return;
+        }
+        if (load == null) {
+            sender.sendMessage(Messages.error("区块加载任务提交失败"));
+            return;
+        }
+        load.orTimeout(8, TimeUnit.SECONDS).whenComplete((chunk, error) -> {
+            if (error != null || chunk == null) {
+                reply(sender, Messages.error("区块加载失败或超时，请稍后再试"));
+                return;
+            }
+            try {
+                plugin.scheduler().runAtChunk(world, chunkX, chunkZ, () -> {
+                    SafetyGate.Bounds bounds = plugin.safety().effectiveBounds(
+                            world.getEnvironment(), low, high);
+                    SafetyGate.LocalCheck result = plugin.safety().inspectLocal(world, x, z, low, high);
+                    String prefix = "§7世界 " + world.getName() + "（" + world.getEnvironment()
+                            + "）坐标 " + x + "," + z + "，输入高度=" + low + ".." + high
+                            + "，维度有效=" + bounds.minY() + ".." + bounds.maxY() + "；";
+                    if (result.safe()) {
+                        reply(sender, prefix + Messages.ok("可落点，地面 Y=" + result.groundY()
+                                + "，脚 Y=" + SafetyGate.standingY(result.groundY())));
+                    } else {
+                        reply(sender, prefix + Messages.error("不可落点：" + SafetyGate.reasonText(result.reason())));
+                    }
+                });
+            } catch (Throwable t) {
+                reply(sender, Messages.error("检查任务提交失败，请稍后再试"));
+            }
+        });
+    }
+
+    /** 回复管理命令发起者：控制台直接发，玩家回到实体线程再发，兼容 Folia。 */
+    private void reply(CommandSender sender, String text) {
+        if (sender instanceof Player player) {
+            try {
+                plugin.scheduler().runAtEntity(player, () -> player.sendMessage(text));
+                return;
+            } catch (Throwable ignored) {
+                // 调度器关闭时退回直接发送
+            }
+        }
+        sender.sendMessage(text);
+    }
+
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         return complete(sender, args);
@@ -187,6 +391,11 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
         }
         if (args.length == 2 && args[0].equalsIgnoreCase("pool")) {
             return filter(List.of("scan"), args[1]);
+        }
+        if (args.length == 2 && args[0].equalsIgnoreCase("check")) {
+            List<String> worlds = new ArrayList<>();
+            for (World world : Bukkit.getWorlds()) worlds.add(world.getName());
+            return filter(worlds, args[1]);
         }
         if (args.length == 3 && args[0].equalsIgnoreCase("pool") && args[1].equalsIgnoreCase("scan")) {
             return filter(new ArrayList<>(plugin.pools().regionIds()), args[2]);

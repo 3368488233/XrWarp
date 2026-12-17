@@ -1,5 +1,5 @@
 # ============================================================
-# XrWarp 2.2 通用进服、随机传送与跨服传送
+# XrWarp 通用进服、随机传送与跨服传送
 # ------------------------------------------------------------
 # 功能模块：
 #   join         首次进服无感落点（任意世界）
@@ -191,8 +191,24 @@ join:
 rtp:
   # 不写世界参数时默认传送到哪个世界/区域 id。留空则取第一个启用的 rtp.worlds。
   default-world: world
-  # 两次随机传送之间的冷却秒数。0 表示不限制。
+  # 两次随机传送之间的基础冷却秒数（按玩家记，重启清零）。0 表示不限制。
   cooldown-seconds: 30
+  # 按权限修正冷却。按 priority 从小到大依次应用，同一优先级按配置顺序：
+  #   ADD      在当前结果上加/减秒数
+  #   MULTIPLY 在当前结果上乘倍率
+  #   SET      直接覆盖为指定秒数
+  # 结果限制在 0..86400 秒。示例（去掉 # 即启用）：
+  # cooldown-modifiers:
+  #   vip:
+  #     permission: xrwarp.cooldown.vip
+  #     mode: MULTIPLY
+  #     value: 0.5
+  #     priority: 10
+  #   helper:
+  #     permission: xrwarp.cooldown.helper
+  #     mode: ADD
+  #     value: -5
+  #     priority: 20
   # 每次随机传送扣费金额。0 表示免费；大于 0 时必须安装 Vault 兼容经济插件。
   cost: 0
   # 玩家互相造成伤害后多少秒内禁止随机传送。0 表示关闭战斗标签。
@@ -342,6 +358,17 @@ rtp:
     spacing-window-seconds: 120
     # 物理坏点记忆保留多少秒；只记地形失败，不记领地失败。
     bad-ttl-seconds: 1800
+    # 同一区块连续物理失败达到多少次才拉黑；成功一次立即清零。
+    # 默认 2，配合 search.columns-per-chunk 的区块内多列尝试，避免一列有水就封死整块。
+    bad-failure-threshold: 2
+    # 是否只在有取点需求时补货。true：空服/无 RTP 需求时后台不加载区块；
+    # 有人取点或执行 pool scan 后，在 demand-window-seconds 内持续补货。
+    demand-only: true
+    # 最近一次取点/扫描后，视为“仍有需求”的窗口秒数。
+    demand-window-seconds: 60
+    # 系统类失败（调度器拒绝/世界异常，不含地形/群系/领地/压力）的指数退避基数秒；
+    # 连续失败时按 1x、2x、4x… 增长，最高 16 倍；0 表示关闭退避。
+    failure-backoff-seconds: 30
     # 同时最多加载多少个候选区块，防止 RTP 把服务器区块 IO 打满。
     max-concurrent-loads: 6
 
@@ -352,6 +379,15 @@ search:
   max-concurrent-searches: 4
   # 单次实时搜索最多加载多少个候选区块。
   max-chunk-loads: 32
+  # 每个已加载区块内最多检查多少列（含主候选列，1..16）。
+  # 主列失败时在同一区块随机补试其他列，减少重复加载区块；设为 1 关闭区块内补列。
+  columns-per-chunk: 3
+  # 全服实时搜索 + 预检点池共享的“同时加载区块”上限；防止多玩家同时 RTP 打满 IO。
+  max-global-chunk-loads: 24
+  # 服务端 1 分钟 TPS 低于此值，或平均 MSPT 高于 pressure-high-mspt 时，
+  # 新加载并发降到一半；更严重时降到四分之一（至少 1），已有加载不受影响。
+  pressure-low-tps: 17.0
+  pressure-high-mspt: 40.0
   # 同时预加载多少个候选区块。1=完全顺序（最省 CPU）；4=默认，1 万格搜索通常从
   # 多个候选里并行等区块生成，明显缩短“正在寻找安全落点”的等待。Folia 自动按 1 处理。
   probe-parallelism: 4
@@ -371,8 +407,9 @@ search:
 safety:
   # 是否要求落点下方必须是固体方块。true 会拒绝水面、岩浆面、树叶等。
   require-solid-ground: true
-  # 禁止作为落脚点的方块；未知方块名会被忽略，不会阻止启动。
-  forbidden-blocks:
+  # 禁止作为“落脚点”的方块；未知方块名会被忽略，不会阻止启动。
+  # 旧键 safety.forbidden-blocks 仍兼容：只有旧键时按旧名单加载，新键优先。
+  unsafe-ground-blocks:
     - WATER
     - LAVA
     - FIRE
@@ -381,6 +418,31 @@ safety:
     - CACTUS
     - COBWEB
     - POWDER_SNOW
+    - BEDROCK
+  # 禁止占据“身体/头部”的方块（脚、头以及 5x5 邻域净空都会检查）。
+  # 与落脚名单分开：例如岩浆不能站，也不能让脚/头浸在里面；可单独调整。
+  unsafe-body-blocks:
+    - WATER
+    - LAVA
+    - FIRE
+    - SOUL_FIRE
+    - COBWEB
+    - POWDER_SNOW
+    - SWEET_BERRY_BUSH
+    - CAMPFIRE
+    - SOUL_CAMPFIRE
+    - MAGMA_BLOCK
+    - CACTUS
+  # 按维度限制有效落点高度（与 search/join/区域 min-y/max-y 取交集，不能突破）。
+  # 下界使用自上而下的洞穴地面扫描，默认上限 120 避开基岩顶；末地默认沿用全局范围，
+  # 高度图读到虚空/低于下限时直接拒绝，不会把玩家送进虚空。
+  environment:
+    nether:
+      min-y: 5
+      max-y: 120
+    end:
+      min-y: 30
+      max-y: 200
 
 worldguard:
   # WorldGuard 区域策略：

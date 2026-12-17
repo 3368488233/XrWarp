@@ -6,6 +6,7 @@ import org.bukkit.Material;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.plugin.Plugin;
 
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -106,6 +107,16 @@ public final class XrConfig {
         return teleportLoader.forbiddenBlocks();
     }
 
+    /** 身体/头部不能占据的方块；与落脚方块规则分开，避免把“不能站”和“不能碰”混为一谈。 */
+    public Set<Material> unsafeBodyBlocks() {
+        return teleportLoader.unsafeBodyBlocks();
+    }
+
+    /** 各维度的有效高度边界；区域高度会再与这里求交集，防止下界选到基岩顶或末地选到虚空。 */
+    public EnvironmentBounds environmentBounds() {
+        return teleportLoader.environmentBounds();
+    }
+
     public WgSettings worldGuard() {
         return teleportLoader.worldGuard();
     }
@@ -164,7 +175,9 @@ public final class XrConfig {
 
     public record SearchSettings(int maxCandidates, int maxConcurrent, int maxChunkLoads,
                                  int probeParallelism, int timeoutSeconds, int queueSize,
-                                 int borderMargin, int minY, int maxY, int headroom) {
+                                 int borderMargin, int minY, int maxY, int headroom,
+                                 int columnsPerChunk, int maxGlobalChunkLoads,
+                                 double pressureLowTps, double pressureHighMspt) {
     }
 
     public record WgSettings(String mode, Set<String> allowRegions, Set<String> blockedRegions) {
@@ -173,7 +186,23 @@ public final class XrConfig {
     public record PoolSettings(boolean enabled, int targetSize, int batchSize, int maxInFlight,
                                int refillIntervalTicks, int acquireTimeoutMs, int spotTtlSeconds,
                                int spacingBlocks, int spacingWindowSeconds, int badTtlSeconds,
-                               int maxConcurrentLoads) {
+                               int maxConcurrentLoads, int badFailureThreshold,
+                               boolean demandOnly, int demandWindowSeconds,
+                               int failureBackoffSeconds) {
+    }
+
+    /** 某维度的默认有效高度；区域显式 min-y/max-y 会再与其求交集。 */
+    public record EnvironmentBounds(int netherMinY, int netherMaxY, int endMinY, int endMaxY) {
+    }
+
+    /** 冷却修正方式：ADD 加减秒数，MULTIPLY 按倍率缩放，SET 直接覆盖。 */
+    public enum CooldownMode { ADD, MULTIPLY, SET }
+
+    /**
+     * 单条按权限生效的冷却修正。加载时已按 priority 升序排好；同优先级保持配置顺序。
+     * value 的含义随 mode 变化：ADD 为秒数，MULTIPLY 为倍率，SET 为秒数。
+     */
+    public record CooldownModifier(String permission, CooldownMode mode, double value, int priority) {
     }
 
     public record JoinSettings(String world, int centerX, int centerZ, int minDistance,
@@ -186,9 +215,39 @@ public final class XrConfig {
     }
 
     public record RtpSettings(String defaultWorld, int cooldownSeconds, double cost,
-                              int combatTagSeconds, Map<String, RtpWorld> worlds) {
+                              int combatTagSeconds, Map<String, RtpWorld> worlds,
+                              List<CooldownModifier> cooldownModifiers) {
         public RtpWorld world(String name) {
             return name == null ? null : worlds.get(name.toLowerCase(Locale.ROOT));
+        }
+
+        /**
+         * 计算玩家本次实际冷却秒数。先应用基础冷却，再按 priority 升序依次叠加命中的修正；
+         * 结果限制在 0..86400 秒，非法值回退到 0，避免负数冷却变成立即传送或整型溢出。
+         */
+        public int effectiveCooldown(java.util.function.Predicate<String> permissions) {
+            double seconds = cooldownSeconds;
+            if (cooldownModifiers != null && permissions != null) {
+                for (CooldownModifier modifier : cooldownModifiers) {
+                    if (modifier == null || modifier.permission() == null
+                            || modifier.permission().isBlank()
+                            || !permissions.test(modifier.permission())) {
+                        continue;
+                    }
+                    double value = modifier.value();
+                    if (!Double.isFinite(value) || modifier.mode() == null) continue;
+                    switch (modifier.mode()) {
+                        case ADD -> seconds += value;
+                        case MULTIPLY -> seconds *= value;
+                        case SET -> seconds = value;
+                        default -> {
+                        }
+                    }
+                    if (!Double.isFinite(seconds)) seconds = 0;
+                }
+            }
+            if (!Double.isFinite(seconds) || seconds <= 0) return 0;
+            return (int) Math.min(86_400L, Math.round(seconds));
         }
     }
 

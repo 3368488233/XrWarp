@@ -35,7 +35,9 @@ final class TeleportSettingsLoader {
     private volatile XrConfig.RtpAnimationSettings rtpAnimationCache;
     private volatile XrConfig.WgSettings wgCache;
     private volatile Set<Material> forbiddenCache;
+    private volatile Set<Material> bodyForbiddenCache;
     private volatile Boolean solidGroundCache;
+    private volatile XrConfig.EnvironmentBounds environmentBoundsCache;
     private volatile Map<String, RegionSpec> regionCache;
     private volatile Map<String, RegionSpec> rtpRegionCache;
     private final Map<String, BiomeRules> biomeRuleCache = new ConcurrentHashMap<>();
@@ -96,7 +98,11 @@ final class TeleportSettingsLoader {
                 clamp(cfg.getInt("search.border-margin", 100), 0, 1_000_000),
                 minY,
                 maxY,
-                clamp(cfg.getInt("search.headroom", 2), 0, 64)
+                clamp(cfg.getInt("search.headroom", 2), 0, 64),
+                clamp(cfg.getInt("search.columns-per-chunk", 3), 1, 16),
+                clamp(cfg.getInt("search.max-global-chunk-loads", 24), 1, 512),
+                clamp(cfg.getDouble("search.pressure-low-tps", 17.0), 1.0, 20.0),
+                clamp(cfg.getDouble("search.pressure-high-mspt", 40.0), 5.0, 500.0)
         );
         searchCache = built;
         return built;
@@ -110,25 +116,80 @@ final class TeleportSettingsLoader {
         return value;
     }
 
+    /**
+     * 落脚方块黑名单。新键 safety.unsafe-ground-blocks 优先；
+     * 旧配置只有 safety.forbidden-blocks 时继续沿用，保证升级不改变既有行为。
+     */
     Set<Material> forbiddenBlocks() {
         Set<Material> cached = forbiddenCache;
         if (cached != null) return cached;
-        Set<Material> out = new LinkedHashSet<>();
-        List<String> raw = cfg.getStringList("safety.forbidden-blocks");
-        if (!cfg.contains("safety.forbidden-blocks")) {
+        List<String> raw;
+        if (cfg.contains("safety.unsafe-ground-blocks")) {
+            raw = cfg.getStringList("safety.unsafe-ground-blocks");
+        } else if (cfg.contains("safety.forbidden-blocks")) {
+            raw = cfg.getStringList("safety.forbidden-blocks");
+        } else {
             raw = List.of("WATER", "LAVA", "FIRE", "SOUL_FIRE", "MAGMA_BLOCK",
-                    "CACTUS", "COBWEB", "POWDER_SNOW");
+                    "CACTUS", "COBWEB", "POWDER_SNOW", "BEDROCK");
         }
-        for (String name : raw) {
-            if (name == null) continue;
-            try {
-                out.add(Material.valueOf(name.trim().toUpperCase(Locale.ROOT)));
-            } catch (IllegalArgumentException ignored) {
-                // 未知方块名跳过，不阻断启动
+        Set<Material> built = materialSet(raw);
+        forbiddenCache = built;
+        return built;
+    }
+
+    /** 身体/头部不能占据的方块；旧配置没有这个键时使用内置危险方块集合。 */
+    Set<Material> unsafeBodyBlocks() {
+        Set<Material> cached = bodyForbiddenCache;
+        if (cached != null) return cached;
+        List<String> raw = cfg.contains("safety.unsafe-body-blocks")
+                ? cfg.getStringList("safety.unsafe-body-blocks")
+                : List.of("WATER", "LAVA", "FIRE", "SOUL_FIRE", "COBWEB", "POWDER_SNOW",
+                "SWEET_BERRY_BUSH", "CAMPFIRE", "SOUL_CAMPFIRE", "MAGMA_BLOCK", "CACTUS");
+        Set<Material> built = materialSet(raw);
+        bodyForbiddenCache = built;
+        return built;
+    }
+
+    private static Set<Material> materialSet(List<String> raw) {
+        Set<Material> out = new LinkedHashSet<>();
+        if (raw != null) {
+            for (String name : raw) {
+                if (name == null) continue;
+                String trimmed = name.trim();
+                if (trimmed.isEmpty()) continue;
+                try {
+                    out.add(Material.valueOf(trimmed.toUpperCase(Locale.ROOT)));
+                } catch (IllegalArgumentException ignored) {
+                    // 未知方块名跳过，不阻断启动
+                }
             }
         }
-        Set<Material> built = Set.copyOf(out);
-        forbiddenCache = built;
+        return Set.copyOf(out);
+    }
+
+    /**
+     * 维度有效高度：下界默认压到 120 以下避开基岩顶，末地沿用全局搜索高度；
+     * 管理员显式配置 safety.environment.* 时以显式值为准，但仍需 max > min。
+     */
+    XrConfig.EnvironmentBounds environmentBounds() {
+        XrConfig.EnvironmentBounds cached = environmentBoundsCache;
+        if (cached != null) return cached;
+        XrConfig.SearchSettings search = search();
+        int netherMin = clamp(cfg.getInt("safety.environment.nether.min-y", search.minY()),
+                -4096, 4096);
+        int netherMaxDefault = Math.min(search.maxY(), 120);
+        if (netherMaxDefault <= netherMin) netherMaxDefault = netherMin == 4097 ? 4097 : netherMin + 1;
+        int netherMax = clamp(cfg.getInt("safety.environment.nether.max-y", netherMaxDefault),
+                -4096, 4097);
+        if (netherMax <= netherMin) netherMax = netherMin == 4097 ? 4097 : netherMin + 1;
+        int endMin = clamp(cfg.getInt("safety.environment.end.min-y", search.minY()), -4096, 4096);
+        int endMaxDefault = Math.max(endMin == 4097 ? 4097 : endMin + 1, search.maxY());
+        int endMax = clamp(cfg.getInt("safety.environment.end.max-y", endMaxDefault),
+                -4096, 4097);
+        if (endMax <= endMin) endMax = endMin == 4097 ? 4097 : endMin + 1;
+        XrConfig.EnvironmentBounds built = new XrConfig.EnvironmentBounds(
+                netherMin, netherMax, endMin, endMax);
+        environmentBoundsCache = built;
         return built;
     }
 
@@ -180,12 +241,42 @@ final class TeleportSettingsLoader {
         double cost = cfg.getDouble("rtp.cost", 0);
         if (!Double.isFinite(cost) || cost < 0) cost = 0;
         String defaultWorld = trimWorld(cfg.getString("rtp.default-world", ""));
+        List<XrConfig.CooldownModifier> modifiers = new ArrayList<>();
+        ConfigurationSection modifierSection = cfg.getConfigurationSection("rtp.cooldown-modifiers");
+        if (modifierSection != null) {
+            for (String key : modifierSection.getKeys(false)) {
+                ConfigurationSection modifier = modifierSection.getConfigurationSection(key);
+                if (modifier == null) continue;
+                String rawPermission = modifier.getString("permission", "");
+                String permission = rawPermission == null ? "" : rawPermission.trim();
+                if (permission.isEmpty()) {
+                    plugin.getLogger().warning("rtp.cooldown-modifiers." + key + " 缺少 permission，已忽略");
+                    continue;
+                }
+                String modeRaw = modifier.getString("mode", "MULTIPLY");
+                XrConfig.CooldownMode mode = cooldownModeOf(modeRaw);
+                if (mode == null) {
+                    plugin.getLogger().warning("rtp.cooldown-modifiers." + key
+                            + " mode 非法（" + modeRaw + "），已忽略");
+                    continue;
+                }
+                double value = modifier.getDouble("value", Double.NaN);
+                if (!Double.isFinite(value)) {
+                    plugin.getLogger().warning("rtp.cooldown-modifiers." + key + " value 非法，已忽略");
+                    continue;
+                }
+                modifiers.add(new XrConfig.CooldownModifier(permission, mode, value,
+                        modifier.getInt("priority", 0)));
+            }
+        }
+        modifiers.sort(java.util.Comparator.comparingInt(XrConfig.CooldownModifier::priority));
         XrConfig.RtpSettings built = new XrConfig.RtpSettings(
                 defaultWorld.toLowerCase(Locale.ROOT),
                 clamp(cfg.getInt("rtp.cooldown-seconds", 30), 0, 86_400),
                 cost,
                 clamp(cfg.getInt("rtp.combat-tag-seconds", 15), 0, 3600),
-                Collections.unmodifiableMap(worlds)
+                Collections.unmodifiableMap(worlds),
+                List.copyOf(modifiers)
         );
         rtpCache = built;
         return built;
@@ -314,7 +405,11 @@ final class TeleportSettingsLoader {
                 clamp(cfg.getInt("rtp.pool.spacing-blocks", 48), 0, 1_000_000),
                 clamp(cfg.getInt("rtp.pool.spacing-window-seconds", 120), 0, 86_400),
                 clamp(cfg.getInt("rtp.pool.bad-ttl-seconds", 1800), 0, 604_800),
-                clamp(cfg.getInt("rtp.pool.max-concurrent-loads", 6), 1, 64)
+                clamp(cfg.getInt("rtp.pool.max-concurrent-loads", 6), 1, 64),
+                clamp(cfg.getInt("rtp.pool.bad-failure-threshold", 2), 1, 10),
+                cfg.getBoolean("rtp.pool.demand-only", true),
+                clamp(cfg.getInt("rtp.pool.demand-window-seconds", 60), 1, 3600),
+                clamp(cfg.getInt("rtp.pool.failure-backoff-seconds", 30), 0, 3600)
         );
         poolCache = built;
         return built;
@@ -483,6 +578,11 @@ final class TeleportSettingsLoader {
         return Collections.unmodifiableSet(out);
     }
 
+    private static double clamp(double value, double lo, double hi) {
+        if (!Double.isFinite(value)) return lo;
+        return Math.max(lo, Math.min(hi, value));
+    }
+
     private static int clamp(int value, int lo, int hi) {
         return Math.max(lo, Math.min(hi, value));
     }
@@ -534,5 +634,15 @@ final class TeleportSettingsLoader {
         } catch (IllegalArgumentException e) {
             return XrConfig.RtpAnimationSettings.ApexWaitMode.CONDITION;
         }
+    }
+
+    private static XrConfig.CooldownMode cooldownModeOf(String raw) {
+        if (raw == null) return null;
+        return switch (raw.trim().toUpperCase(Locale.ROOT)) {
+            case "ADD" -> XrConfig.CooldownMode.ADD;
+            case "MULTIPLY" -> XrConfig.CooldownMode.MULTIPLY;
+            case "SET" -> XrConfig.CooldownMode.SET;
+            default -> null;
+        };
     }
 }

@@ -1,5 +1,7 @@
 package com.xrwarp.module;
 
+import com.xrwarp.api.XrWarpPostTeleportEvent;
+import com.xrwarp.api.XrWarpPreTeleportEvent;
 import com.xrwarp.claim.ClaimRegistry;
 import com.xrwarp.config.XrConfig;
 import com.xrwarp.model.SearchTicket;
@@ -27,6 +29,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.logging.Level;
 
 /**
  * 通用随机传送：任意已配置世界/区域，先预检点池，点池不可用或空了就实时搜索。
@@ -85,8 +88,9 @@ public final class RtpModule implements Listener {
             return false;
         }
         XrConfig.RtpSettings settings = config.rtp();
+        int effectiveCooldown = settings.effectiveCooldown(player::hasPermission);
         TeleportService.CheckResult check = teleport.precheck(player, settings.cost(),
-                settings.cooldownSeconds());
+                effectiveCooldown);
         if (!check.ok()) {
             player.sendMessage(Messages.error(check.reason()));
             return false;
@@ -324,11 +328,29 @@ public final class RtpModule implements Listener {
                 }
                 Location location = new Location(world, spot.x(), feetY, spot.z(),
                         spot.yaw(), spot.pitch());
+                XrWarpPreTeleportEvent preEvent = new XrWarpPreTeleportEvent(
+                        player, location, target.regionId(), target.displayName());
+                try {
+                    Bukkit.getPluginManager().callEvent(preEvent);
+                } catch (Throwable t) {
+                    Bukkit.getLogger().log(Level.WARNING, "XrWarp 传送前事件监听器执行异常", t);
+                }
+                if (preEvent.isCancelled()) {
+                    release.run();
+                    if (player.isOnline()) player.sendMessage(Messages.error("传送已被取消"));
+                    return;
+                }
                 try {
                     teleport.teleport(player, location, config.rtp().cost(), () -> {
                         // 只有真正传送成功才记入间距窗口；扣费失败/传送被拒不能污染后续落点。
                         pools.noteHanded(spot);
                         release.run();
+                        try {
+                            Bukkit.getPluginManager().callEvent(new XrWarpPostTeleportEvent(
+                                    player, location, target.regionId(), target.displayName()));
+                        } catch (Throwable t) {
+                            Bukkit.getLogger().log(Level.WARNING, "XrWarp 传送后事件监听器执行异常", t);
+                        }
                         if (player.isOnline()) {
                             player.sendMessage(Messages.ok("已随机传送到 " + target.displayName()
                                     + "（" + Math.round(spot.x()) + ", " + Math.round(spot.z()) + "）"));
