@@ -36,6 +36,7 @@
 - **真实代理暴露的 Redis 订阅超时断连**：`RedisBus.subscribeLoop` 复用 `openConnection()` 的 `soTimeout=timeoutMs`，空闲约 5 秒触发 `Read timed out`，每 8 秒重连一次，产生最长约 3 秒收不到 PUBLISH 的窗口（三节点日志反复出现 `Redis 连接断开，3 秒后重试：Read timed out`）。修复为订阅 socket 打开后 `socket.setSoTimeout(0)`（连接超时仍由 connect 控制，关闭仍以关闭 socket 非阻塞唤醒）。先补回归测试 `RedisBusRealServerTest.idleSubscriberKeepsReceivingPastConfiguredReadTimeout`（timeout 300ms，延迟 900ms 发布），修复前真实 Redis 失败（`空闲超过读超时后订阅连接仍应保持在线`），修复后通过。
 - **真实跨服暴露的审计乱序覆盖**：各节点 `TransferRepository` 用异步写线程 upsert，持有方 B 迟到的 `SENT` 会覆盖请求方 A 已写入的终态 `SUCCESS`，且控制台请求时 `player_uuid` 为空。修复为可移植的条件更新 + 不存在才插入 + 并发冲突回退，SQL 条件只允许状态单调前进（`REQUESTED → SENT → SUCCESS/FAILED/TIMEOUT`），终态不被迟到记录覆盖，已有记录 UUID 为空时回填；删除未使用的 `Database.SqlDialect.upsertTransfer`。先补 `TransferRepositoryTest` 断言“迟到的 SENT 不得把 SUCCESS 降级/终态保留详情/迟到记录补全玩家 UUID”，修复前失败于 `迟到的 SENT 不得把 SUCCESS 降级`；`CrossServerThreeNodeTest` 改为 A/B/C 各自使用独立 `TransferRepository` 写同一 H2 库，覆盖真实独立写线程竞态。
 - 回归证据：`verification/logs/regression-real-e2e-before-fix-20261218.log`（2 failures / 3 tests）与 `verification/logs/regression-real-e2e-after-fix-20261218.log`（4 tests / 0 failures，含 `TransferRepositoryTest` 7 项断言）。
+- **发布门禁脚本偶发 SIGPIPE**：第二轮 tag 复验的 Release job 在 `verify-shaded-license` 报 `JAR 根 LICENSE 版本不符`；根因是 `verify-license.sh` 的 `echo "$LICENSE_TEXT" | grep -q` 在 `set -euo pipefail` 下 grep 命中后提前退出、echo 写入大文件收到 SIGPIPE 使管道偶发非零。已改为写临时文件后直接 `grep -q`（`unzip -p ... > "$TMP/jar-license"` 与 `grep -q ... "$TMP/jar-license"`，NOTICE/entries 同样去管道），连续 3 次本地校验通过，并随最终 tag 重建由 CI/Release 再次验证。
 
 ## 2. 完整修改文件列表
 

@@ -93,6 +93,7 @@ OSV 依赖漏洞扫描通过：4 个运行时依赖，0 个已知漏洞
 - 根路径 `LICENSE` 为 XrWarp GPLv3 正文（35,147 字节，SHA-256 `8ceb4b9e…b903`；与根 `LICENSE`、`src/main/resources/LICENSE` 三者逐字节一致）；
 - `THIRD_PARTY_NOTICES.txt`：列出 4 个实际 shade 依赖（HikariCP 5.1.0 Apache-2.0、H2 2.3.232 MPL-2.0/EPL-1.0、MySQL Connector/J 8.4.0 GPLv3 + FOSS Exception、MariaDB Java Client 3.5.11 LGPL-2.1），以及版本、URL、修改与重定位到 `com.xrwarp.libs.*` 的事实；历史审计说明 protobuf 已排除、不进入发布 JAR；
 - `licenses/` 下各依赖完整许可证/版权正文与 MySQL FOSS Exception；`verify-license.sh` 强制校验不包含 protobuf / MySQL X DevAPI 等旧 shade 残留。
+- `verify-license.sh` 在第二轮发布复验中暴露并修复了 `pipefail` + `grep -q` 管道 SIGPIPE 偶发失败（改为临时文件后直接 grep），连续 3 次本地校验通过。
 
 ### 2.5 真实端到端暴露的两个缺陷、回归测试与修复
 

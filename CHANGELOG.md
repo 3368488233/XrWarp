@@ -21,6 +21,7 @@
 - `RedisBus.subscribeLoop` 打开订阅连接后将 socket 读超时设为 0，避免空闲超过 `timeout-ms` 时反复 `Read timed out` 断线重连造成最长约 3 秒的跨服消息丢失窗口；修复前回归测试在真实 Redis 上失败（`空闲超过读超时后订阅连接仍应保持在线`），修复后通过。
 - `TransferRepository.write` 改为可移植的原子条件更新 + 不存在才插入 + 并发冲突回退，审计状态只允许前进（`REQUESTED → SENT → SUCCESS/FAILED/TIMEOUT`），迟到的 `SENT` 不再覆盖 `SUCCESS`，终态保留最终详情，并补全缺失的玩家 UUID；删除未使用的 `Database.SqlDialect.upsertTransfer`。修复前 `TransferRepositoryTest` 断言“迟到的 SENT 不得把 SUCCESS 降级”失败，修复后通过；`CrossServerThreeNodeTest` 改为三节点各自使用独立 `TransferRepository` 写入同一 H2 库以覆盖真实跨线程竞态。
 - 真实代理三节点端到端（Velocity 4.3.1 + Folia 26.3 三后端 + MySQL 8.4.7 + Redis 7.2.5 + 26.3 真实客户端）跑通，最终审计 `SUCCESS` 且保留玩家 UUID；修复前失败与修复后通过日志分别保存为 `regression-real-e2e-before-fix-20261218.log`、`regression-real-e2e-after-fix-20261218.log`。
+- 发布门禁 `verification/verify-license.sh` 修复 `set -o pipefail` 下 `echo/unzip | grep -q` 因 grep 提前退出触发 SIGPIPE 导致偶发“JAR 根 LICENSE 版本不符”的问题：改为临时文件后直接 `grep -q`；连续 3 次本地校验通过，并随 tag 重建由 CI/Release 再次验证。
 
 ### 工程与安全
 
