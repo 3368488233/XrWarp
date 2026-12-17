@@ -111,7 +111,24 @@ public final class TeleportService {
      */
     public void teleport(Player player, Location target, double cost,
                          Runnable onSuccess, Runnable onFailure) {
+        teleport(player, target, cost, 0, onSuccess, onFailure);
+    }
+
+    /**
+     * 最终授权版传送：扣费/传送前在调用线程重新执行完整前置校验（在线/死亡/坐骑/战斗/
+     * 冷却/经济可用与余额），任何失败都不扣费并只回调一次 onFailure。
+     */
+    public void teleport(Player player, Location target, double cost, int cooldownSeconds,
+                         Runnable onSuccess, Runnable onFailure) {
         if (shuttingDown) {
+            runQuietly(onFailure);
+            return;
+        }
+        CheckResult finalCheck = precheck(player, cost, cooldownSeconds);
+        if (!finalCheck.ok()) {
+            if (player != null && player.isOnline() && finalCheck.reason() != null) {
+                player.sendMessage(Messages.error(finalCheck.reason()));
+            }
             runQuietly(onFailure);
             return;
         }
@@ -299,8 +316,7 @@ public final class TeleportService {
                     failed.run();
                 }
             }, ticks);
-        } catch (Throwable ignored) {
-            // 插件关闭阶段调度器拒绝任务；shutdown() 会统一结算。
+        } catch (RuntimeException | LinkageError suppressedError) { com.xrwarp.util.CatchLog.suppressed("TeleportService", "可选兼容或清理路径", suppressedError);// 插件关闭阶段调度器拒绝任务；shutdown() 会统一结算。
         }
     }
 
@@ -334,8 +350,7 @@ public final class TeleportService {
             try {
                 if (failure.succeeded().get()) failure.success().run();
                 else failure.failure().run();
-            } catch (Throwable ignored) {
-                // 单个结算失败不能阻止其余传送结算
+            } catch (RuntimeException | LinkageError suppressedError) { com.xrwarp.util.CatchLog.suppressed("TeleportService", "可选兼容或清理路径", suppressedError);// 单个结算失败不能阻止其余传送结算
             }
         }
         failures.clear();
@@ -359,8 +374,7 @@ public final class TeleportService {
         } catch (Throwable t) {
             try {
                 scheduler.runGlobal(() -> economy.deposit(player, cost));
-            } catch (Throwable ignored) {
-                economy.deposit(player, cost);
+            } catch (RuntimeException | LinkageError suppressedError) { com.xrwarp.util.CatchLog.suppressed("TeleportService", "可选兼容或清理路径", suppressedError);economy.deposit(player, cost);
             }
         }
     }
@@ -391,8 +405,7 @@ public final class TeleportService {
         if (runnable == null) return;
         try {
             runnable.run();
-        } catch (Throwable ignored) {
-            // 回调失败不能影响传送主流程
+        } catch (RuntimeException | LinkageError suppressedError) { com.xrwarp.util.CatchLog.suppressed("TeleportService", "可选兼容或清理路径", suppressedError);// 回调失败不能影响传送主流程
         }
     }
 }

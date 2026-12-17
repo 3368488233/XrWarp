@@ -9,6 +9,7 @@ import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.bukkit.event.player.PlayerJoinEvent;
+import net.kyori.adventure.text.Component;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.util.Vector;
 import org.junit.jupiter.api.BeforeAll;
@@ -47,6 +48,7 @@ public final class AnimationLifecycleTest {
             Counters cb = new Counters();
             assertTrue(f.service.play(player.proxy(), destination, cb));
             assertTrue(f.service.isAnimating(player.uuid));
+            awaitAnimationStarted(player);
             assertTrue(f.service.maximumTicks() > 100, "watchdog 预算必须覆盖预加载和等待");
 
             // 运行中途应确实进入过动画态（旁观或飞行/关闭物理），否则测试会假通过。
@@ -78,6 +80,7 @@ public final class AnimationLifecycleTest {
             Location destination = new Location(f.world.proxy(), 8.5, 80, 4.5, 0f, 0f);
             Counters cb = new Counters();
             assertTrue(f.service.play(player.proxy(), destination, cb));
+            awaitAnimationStarted(player);
             Counters second = new Counters();
             assertFalse(f.service.play(player.proxy(), destination, second),
                     "同一玩家不能叠加两段动画");
@@ -104,6 +107,7 @@ public final class AnimationLifecycleTest {
             Location destination = new Location(f.world.proxy(), 30.5, 80, 12.5, 90f, 0f);
             Counters cb = new Counters();
             assertTrue(f.service.play(player.proxy(), destination, cb));
+            awaitAnimationStarted(player);
             f.scheduler.advanceTicks(3);
             f.service.shutdown();
             f.service.shutdown();
@@ -155,7 +159,8 @@ public final class AnimationLifecycleTest {
             Fakes.FakePlayer stuck = new Fakes.FakePlayer(UUID.randomUUID(), "Stuck",
                     world.proxy(), 10.5, 70, 20.5, 45f, 12f);
             Location origin = stuck.location.clone();
-            assertTrue(first.begin(stuck.proxy(), GameMode.SURVIVAL, origin));
+            assertTrue(first.beginAsync(stuck.proxy(), GameMode.SURVIVAL, origin, ok -> assertEquals(true, ok)));
+            awaitPersisted(dataFolder.resolve("animation-recovery.tsv"));
             assertEquals(1, first.pending());
 
             // 模拟强杀后重进：玩家状态被留在旁观者 + 无物理 + 零速度。
@@ -167,7 +172,7 @@ public final class AnimationLifecycleTest {
             players.put(stuck.uuid, stuck.proxy());
             AnimationRecovery second = new AnimationRecovery(plugin, scheduler);
             assertEquals(1, second.pending(), "重启后必须能从落盘文件恢复待处理记录");
-            second.onJoin(new PlayerJoinEvent(stuck.proxy(), "join"));
+            second.onJoin(new PlayerJoinEvent(stuck.proxy(), Component.empty()));
             scheduler.advanceTicks(2);
             assertEquals(GameMode.SURVIVAL, stuck.gameMode);
             assertFalse(stuck.noPhysics);
@@ -184,10 +189,12 @@ public final class AnimationLifecycleTest {
             // 状态正常时只是一条已完成记录：清理记录且不把玩家传送回旧出发点。
             Fakes.FakePlayer healthy = new Fakes.FakePlayer(UUID.randomUUID(), "Healthy",
                     world.proxy(), 1.5, 64, 2.5, 0f, 0f);
-            assertTrue(second.begin(healthy.proxy(), GameMode.SURVIVAL, healthy.location.clone()));
+            assertTrue(second.beginAsync(healthy.proxy(), GameMode.SURVIVAL, healthy.location.clone(),
+                    ok -> assertEquals(true, ok)));
+            awaitPersisted(dataFolder.resolve("animation-recovery.tsv"));
             healthy.location.setX(50);
             players.put(healthy.uuid, healthy.proxy());
-            second.onJoin(new PlayerJoinEvent(healthy.proxy(), "join"));
+            second.onJoin(new PlayerJoinEvent(healthy.proxy(), Component.empty()));
             scheduler.advanceTicks(2);
             assertEquals(50, healthy.location.getX(), 1e-9, "健康玩家不应被回溯");
             assertEquals(0, second.pending());
@@ -210,7 +217,9 @@ public final class AnimationLifecycleTest {
             AnimationRecovery recovery = new AnimationRecovery(plugin, scheduler);
             Fakes.FakePlayer player = new Fakes.FakePlayer(UUID.randomUUID(), "Denied",
                     world.proxy(), 1, 64, 1, 0, 0);
-            assertTrue(recovery.begin(player.proxy(), GameMode.SURVIVAL, player.location.clone()));
+            assertTrue(recovery.beginAsync(player.proxy(), GameMode.SURVIVAL, player.location.clone(),
+                    ok -> assertEquals(true, ok)));
+            awaitPersisted(folder.resolve("animation-recovery.tsv"));
             // 模拟第三方插件拦截游戏模式恢复：调用看似成功但状态仍是旁观者。
             player.gameMode = GameMode.SPECTATOR;
             player.noPhysics = true;
@@ -218,7 +227,7 @@ public final class AnimationLifecycleTest {
             players.put(player.uuid, player.proxy());
             // FakePlayer 的 setGameMode 按参数生效；为了制造“恢复被取消”的失败，直接让玩家离线前先测离线保留。
             player.online = false;
-            recovery.onJoin(new PlayerJoinEvent(player.proxy(), "join"));
+            recovery.onJoin(new PlayerJoinEvent(player.proxy(), Component.empty()));
             scheduler.advanceTicks(2);
             assertEquals(1, recovery.pending(), "离线/恢复失败必须保留记录等待下次登录");
 
@@ -244,6 +253,39 @@ public final class AnimationLifecycleTest {
         } finally {
             restoreServer.run();
         }
+    }
+
+    private static void awaitPersisted(Path file) {
+        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
+        while (System.nanoTime() < deadline) {
+            if (java.nio.file.Files.isRegularFile(file)) {
+                try { Thread.sleep(40L); } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new AssertionError("等待恢复表落盘被中断", e);
+                }
+                return;
+            }
+            try { Thread.sleep(5L); } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new AssertionError("等待恢复表落盘被中断", e);
+            }
+        }
+        throw new AssertionError("恢复表未在 5 秒内异步落盘：" + file);
+    }
+
+    /** 恢复记录由专用 IO 线程异步落盘并回到实体线程后才改玩家状态；测试等待这一异步握手完成。 */
+    private static void awaitAnimationStarted(Fakes.FakePlayer player) {
+        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
+        while (System.nanoTime() < deadline) {
+            if (player.noPhysics) return;
+            try {
+                Thread.sleep(5L);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new AssertionError("等待动画启动被中断", e);
+            }
+        }
+        throw new AssertionError("动画未在 5 秒内完成异步恢复记录落盘并启动");
     }
 
     private static void assertRestored(Fakes.FakePlayer player, Location destination,

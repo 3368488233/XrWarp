@@ -43,4 +43,29 @@ public final class ArchitectureGuardTest {
         assertTrue(count > 70, "主源码扫描数量异常：" + count);
         assertTrue(violations.isEmpty(), "类行数超出上限：" + violations);
     }
+
+    @Test
+    void throwableCatchesAreLoggedOrIsolatedAndNmsLoadingIsCentralized() throws IOException {
+        Path root = Path.of("src/main/java/com/xrwarp");
+        List<String> violations = new ArrayList<>();
+        try (Stream<Path> files = Files.walk(root)) {
+            for (Path file : files.filter(p -> p.toString().endsWith(".java")).toList()) {
+                String text = Files.readString(file);
+                if (text.contains("catch (Throwable ignored")) {
+                    violations.add(file + " 仍存在静默 catch (Throwable ignored)");
+                }
+                for (String line : text.split("\n")) {
+                    if (line.contains("catch (Throwable suppressedError)")
+                            && !line.contains("CatchLog.suppressed(")) {
+                        violations.add(file + " 可选 Throwable 捕获缺少限流日志");
+                    }
+                    if (line.contains("Class.forName(\"net.minecraft")
+                            && !file.getFileName().toString().equals("NmsVersionAdapter.java")) {
+                        violations.add(file + " 绕过 NmsVersionAdapter 直接加载 NMS 类");
+                    }
+                }
+            }
+        }
+        assertTrue(violations.isEmpty(), "架构不变量违规：" + violations);
+    }
 }

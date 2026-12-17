@@ -97,6 +97,7 @@ public final class RtpModule implements Listener {
         }
 
         UUID uuid = player.getUniqueId();
+        long reloadEpoch = config.reloadEpoch();
         Object token = pools.enter(uuid);
         if (token == null) {
             player.sendMessage(Messages.error("正在传送，请稍候"));
@@ -109,9 +110,9 @@ public final class RtpModule implements Listener {
 
         try {
             if (pools.has(target.regionId()) && !pools.isClosed()) {
-                deliverPooled(player, target, token, release);
+                deliverPooled(player, target, token, release, reloadEpoch);
             } else {
-                deliverLive(player, target, release);
+                deliverLive(player, target, token, release, reloadEpoch);
             }
             return true;
         } catch (Throwable t) {
@@ -121,17 +122,18 @@ public final class RtpModule implements Listener {
         }
     }
 
-    private void deliverPooled(Player player, Target target, Object token, Runnable release) {
+    private void deliverPooled(Player player, Target target, Object token, Runnable release,
+                               long reloadEpoch) {
         CompletableFuture<PoolSpot> future;
         try {
             future = pools.acquire(target.regionId());
         } catch (Throwable t) {
-            deliverLive(player, target, release);
+            deliverLive(player, target, token, release, reloadEpoch);
             return;
         }
         future.whenComplete((spot, error) -> {
             if (spot == null) {
-                deliverLive(player, target, release);
+                deliverLive(player, target, token, release, reloadEpoch);
                 return;
             }
             if (!player.isOnline()) {
@@ -142,7 +144,7 @@ public final class RtpModule implements Listener {
             pools.confirm(spot).whenComplete((safe, confirmError) -> {
                 if (!Boolean.TRUE.equals(safe)) {
                     // 预检后领地可能变化；这个点丢弃，退回实时搜索重新查，不二次使用。
-                    deliverLive(player, target, release);
+                    deliverLive(player, target, token, release, reloadEpoch);
                     return;
                 }
                 try {
@@ -152,7 +154,7 @@ public final class RtpModule implements Listener {
                             return;
                         }
                         try {
-                            deliver(player, target, spot, release);
+                            deliver(player, target, spot, token, release, reloadEpoch);
                         } catch (Throwable t) {
                             release.run();
                             player.sendMessage(Messages.error("随机传送启动失败，请稍后再试"));
@@ -166,8 +168,9 @@ public final class RtpModule implements Listener {
         });
     }
 
-    private void deliverLive(Player player, Target target, Runnable release) {
-        if (!player.isOnline()) {
+    private void deliverLive(Player player, Target target, Object token, Runnable release,
+                             long reloadEpoch) {
+        if (!player.isOnline() || !pools.owns(player.getUniqueId(), token)) {
             release.run();
             return;
         }
@@ -190,13 +193,13 @@ public final class RtpModule implements Listener {
                 notifyError(player, "未找到安全落点，请稍后再试");
                 return;
             }
-            if (!player.isOnline()) {
+            if (!player.isOnline() || !pools.owns(player.getUniqueId(), token)) {
                 release.run();
                 return;
             }
             try {
                 scheduler.runAtEntity(player, () -> {
-                    if (!player.isOnline()) {
+                    if (!player.isOnline() || !pools.owns(player.getUniqueId(), token)) {
                         release.run();
                         return;
                     }
@@ -212,7 +215,7 @@ public final class RtpModule implements Listener {
                     PoolSpot spot = new PoolSpot(holder.world, holder.x, holder.y, holder.z,
                             holder.yaw, holder.pitch, System.currentTimeMillis());
                     try {
-                        deliver(player, target, spot, release);
+                        deliver(player, target, spot, token, release, reloadEpoch);
                     } catch (Throwable t) {
                         release.run();
                         player.sendMessage(Messages.error("随机传送启动失败，请稍后再试"));
@@ -225,7 +228,18 @@ public final class RtpModule implements Listener {
         });
     }
 
-    private void deliver(Player player, Target target, PoolSpot spot, Runnable release) {
+    private void deliver(Player player, Target target, PoolSpot spot, Object token,
+                         Runnable release, long reloadEpoch) {
+        if (!pools.owns(player.getUniqueId(), token)) {
+            release.run();
+            return;
+        }
+        String rejection = rejectFinal(player, reloadEpoch);
+        if (rejection != null) {
+            release.run();
+            if (!rejection.isEmpty()) notifyError(player, rejection);
+            return;
+        }
         World world = Bukkit.getWorld(spot.world());
         if (world == null) {
             release.run();
@@ -248,7 +262,7 @@ public final class RtpModule implements Listener {
             Runnable done = withChunkTicket(release, world, chunkX, chunkZ);
             try {
                 scheduler.runAtChunk(world, chunkX, chunkZ,
-                        () -> verifyThenTeleport(player, target, spot, world, blockX, blockZ, done));
+                        () -> verifyThenTeleport(player, target, spot, token, world, blockX, blockZ, done, reloadEpoch));
             } catch (Throwable t) {
                 done.run();
                 notifyError(player, "随机传送启动失败，请稍后再试");
@@ -265,7 +279,7 @@ public final class RtpModule implements Listener {
             // 行为与旧版本一致，至少保证功能可用。
             try {
                 scheduler.runAtChunk(world, chunkX, chunkZ,
-                        () -> verifyThenTeleport(player, target, spot, world, blockX, blockZ, release));
+                        () -> verifyThenTeleport(player, target, spot, token, world, blockX, blockZ, release, reloadEpoch));
             } catch (Throwable inner) {
                 release.run();
                 notifyError(player, "随机传送启动失败，请稍后再试");
@@ -287,7 +301,7 @@ public final class RtpModule implements Listener {
                     Runnable done = withChunkTicket(release, world, chunkX, chunkZ);
                     try {
                         scheduler.runAtChunk(world, chunkX, chunkZ,
-                                () -> verifyThenTeleport(player, target, spot, world, blockX, blockZ, done));
+                                () -> verifyThenTeleport(player, target, spot, token, world, blockX, blockZ, done, reloadEpoch));
                     } catch (Throwable t) {
                         done.run();
                         notifyError(player, "随机传送启动失败，请稍后再试");
@@ -295,35 +309,49 @@ public final class RtpModule implements Listener {
                 });
     }
 
-    /** 区块线程：最终地形复检通过后，再回实体线程发起传送。 */
-    private void verifyThenTeleport(Player player, Target target, PoolSpot spot, World world,
-                                    int blockX, int blockZ, Runnable release) {
-        if (!player.isOnline()) {
+    /** 区块线程入口：发起按区块归属的最终地形复检，通过后再回实体线程发起传送。 */
+    private void verifyThenTeleport(Player player, Target target, PoolSpot spot, Object token,
+                                    World world, int blockX, int blockZ, Runnable release,
+                                    long reloadEpoch) {
+        if (!player.isOnline() || !pools.owns(player.getUniqueId(), token)) {
             release.run();
             return;
         }
         // 点池里的点是“生成时安全”，地形可能已经被玩家改变；交付前做最后一次复检，
         // 防止把玩家送进新搭的墙、被挖空的坑或长出来的树里。
-        int currentGround;
-        try {
-            currentGround = safety.checkLocal(world, blockX, blockZ,
-                    target.region().minY(), target.region().maxY());
-        } catch (Throwable t) {
-            currentGround = SafetyGate.UNSAFE;
-        }
-        if (currentGround == SafetyGate.UNSAFE) {
-            release.run();
-            notifyError(player, "落点地形已经变化，请重新随机传送");
-            return;
-        }
+        // Folia 下 5x5 邻列按所属区块分别调度，绝不在当前区块线程跨区块读方块。
+        safety.inspectLocalAsync(world, blockX, blockZ,
+                target.region().minY(), target.region().maxY(), scheduler)
+                .whenComplete((check, error) -> {
+            if (error != null || check == null || !check.safe()) {
+                release.run();
+                notifyError(player, "落点地形已经变化，请重新随机传送");
+                return;
+            }
+            continueVerifyThenTeleport(player, target, spot, token, world, check.groundY(),
+                    release, reloadEpoch);
+        });
+    }
+
+    private void continueVerifyThenTeleport(Player player, Target target, PoolSpot spot,
+                                            Object token, World world, int currentGround,
+                                            Runnable release, long reloadEpoch) {
         // 复检返回的地面高度已通过“实心地面 + 脚/头空间 + 5x5 净空”全套检查，
         // 直接按新地面站立就是安全的。旧实现要求与预检高度完全相等，草/雪/树叶长一格
         // 或玩家随手放一块方块就会让整次传送失败；高度漂移不等于落点不安全。
         double feetY = SafetyGate.standingY(currentGround);
         try {
             scheduler.runAtEntity(player, () -> {
-                if (!player.isOnline()) {
+                if (!player.isOnline() || !pools.owns(player.getUniqueId(), token)) {
                     release.run();
+                    return;
+                }
+                // 最终扣费/传送前在玩家实体线程重新执行完整准入检查；搜索期间撤销权限、
+                // 关闭模块、切换 provider 要求、进入战斗或配置重载都必须取消且不得扣费。
+                String rejection = finalAdmission(player, target, reloadEpoch);
+                if (rejection != null) {
+                    release.run();
+                    if (!rejection.isEmpty()) player.sendMessage(Messages.error(rejection));
                     return;
                 }
                 Location location = new Location(world, spot.x(), feetY, spot.z(),
@@ -341,7 +369,7 @@ public final class RtpModule implements Listener {
                     return;
                 }
                 try {
-                    teleport.teleport(player, location, config.rtp().cost(), () -> {
+                    teleport.teleport(player, location, config.rtp().cost(), finalCooldown(player), () -> {
                         // 只有真正传送成功才记入间距窗口；扣费失败/传送被拒不能污染后续落点。
                         pools.noteHanded(spot);
                         release.run();
@@ -375,6 +403,37 @@ public final class RtpModule implements Listener {
         }
     }
 
+    /** 交付前快速复核（实体线程）：重载代数、模块开关、权限与 provider 要求。 */
+    private String rejectFinal(Player player, long reloadEpoch) {
+        if (!player.isOnline()) return "";
+        if (config.reloadEpoch() != reloadEpoch) return "配置已重载，请重新发起随机传送";
+        if (!config.rtpEnabled()) return "随机传送模块已关闭";
+        if (!player.hasPermission("xrwarp.rtp")) return "你没有随机传送权限";
+        if (config.requireProvider() && !registry.hasAvailableProvider()) {
+            return "服务器未检测到可用的领地插件，随机传送已暂停";
+        }
+        return null;
+    }
+
+    /** 最终准入全量复核：权限/模块/provider/重载 + 冷却/费用余额/战斗/坐骑/死亡。 */
+    private String finalAdmission(Player player, Target target, long reloadEpoch) {
+        String base = rejectFinal(player, reloadEpoch);
+        if (base != null) return base;
+        RegionSpec current = target == null ? null
+                : findRegion(config.rtpRegions(), target.regionId());
+        if (current == null || !current.world().equals(target.region().world())) {
+            return "目标区域已不可用，请重新发起随机传送";
+        }
+        int cooldown = finalCooldown(player);
+        TeleportService.CheckResult check = teleport.precheck(player, config.rtp().cost(), cooldown);
+        if (!check.ok()) return check.reason();
+        return null;
+    }
+
+    private int finalCooldown(Player player) {
+        return config.rtp().effectiveCooldown(player::hasPermission);
+    }
+
     /** 给点池令牌的释放动作绑定临时区块票据；重复调用只释放一次，避免误关别的尝试的票据。 */
     private Runnable withChunkTicket(Runnable release, World world, int chunkX, int chunkZ) {
         ChunkTicketLease lease = ChunkTicketLease.acquire(scheduler, world, chunkX, chunkZ);
@@ -396,8 +455,7 @@ public final class RtpModule implements Listener {
             scheduler.runAtEntity(player, () -> {
                 if (player.isOnline()) player.sendMessage(text);
             });
-        } catch (Throwable ignored) {
-            // 服务端关闭中调度器会拒绝任务，提示丢失不影响资源释放
+        } catch (RuntimeException | LinkageError suppressedError) { com.xrwarp.util.CatchLog.suppressed("RtpModule", "可选兼容或清理路径", suppressedError);// 服务端关闭中调度器会拒绝任务，提示丢失不影响资源释放
         }
     }
 

@@ -39,7 +39,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /** 在假 Bukkit Server 门面下覆盖跨服启用/停用、本地玩家提交、失败结算、自目标请求与超时。 */
 public final class CrossServerBukkitPathTest {
 
-    private static final String SECRET = "s3cret-key";
+    private static final String SECRET = "XrWarp-Test-Secret-0123456789-abcdef";
     private static final String SELF = "lobby";
 
     @Test
@@ -172,21 +172,21 @@ public final class CrossServerBukkitPathTest {
             // 自目标请求且玩家不在线：立即回报失败结果并记入去重表。
             long now = System.currentTimeMillis();
             String failedId = UUID.randomUUID().toString();
-            f.onMessage("XRW1|REQ|" + failedId + "|survival|" + SELF + "|Nobody|" + now + "|" + SECRET);
-            assertTrue(f.seenRequests().containsKey(failedId));
+            f.onMessage(signed("REQ|" + failedId + "|survival|" + SELF + "|Nobody|" + now + "|" + newNonce()));
+            assertTrue(f.seenRequests().containsKey(failedId), "无玩家时仍记入去重表但不回失败包");
 
             // 自目标请求且玩家在线：立即回报成功结果。
             Player here = f.player("Here", UUID.randomUUID(), true, null);
             f.server.playersByName.put("Here", here);
             String hereId = UUID.randomUUID().toString();
-            f.onMessage("XRW1|REQ|" + hereId + "|survival|" + SELF + "|Here|" + now + "|" + SECRET);
+            f.onMessage(signed("REQ|" + hereId + "|survival|" + SELF + "|Here|" + now + "|" + newNonce()));
             assertTrue(f.seenRequests().containsKey(hereId));
 
             // 非自目标的白名单请求且玩家存在：走代理提交。
             String remoteId = UUID.randomUUID().toString();
             Player remote = f.player("Remote", UUID.randomUUID(), true, null);
             f.server.playersByName.put("Remote", remote);
-            f.onMessage("XRW1|REQ|" + remoteId + "|creative|survival|Remote|" + now + "|" + SECRET);
+            f.onMessage(signed("REQ|" + remoteId + "|creative|survival|Remote|" + now + "|" + newNonce()));
             assertEquals(1, f.server.pluginMessages.size());
 
             // 冷却表超过阈值会清理历史项；去重表超过上限会裁剪。
@@ -219,6 +219,24 @@ public final class CrossServerBukkitPathTest {
         m.setAccessible(true);
         m.invoke(f.service, player, target, requestId, requesterName, requesterUuid,
                 remote, requesterServer);
+    }
+
+    private static String newNonce() {
+        return "n" + UUID.randomUUID().toString().replace("-", "");
+    }
+
+    private static String signed(String payload) {
+        try {
+            javax.crypto.Mac mac = javax.crypto.Mac.getInstance("HmacSHA256");
+            mac.init(new javax.crypto.spec.SecretKeySpec(
+                    SECRET.getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
+            byte[] digest = mac.doFinal(payload.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            StringBuilder hex = new StringBuilder(digest.length * 2);
+            for (byte b : digest) hex.append(String.format("%02x", b));
+            return "XRW2|" + payload + "|" + hex;
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private static CommandSender sender(List<String> sink, boolean permission, String name) {

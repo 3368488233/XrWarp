@@ -121,22 +121,20 @@ public final class ClientChunkCacheWarmup {
             Object connection = connectionField.get(handle);
             if (connection == null) return null;
             ClassLoader loader = handle.getClass().getClassLoader();
-            Class<?> packetBase = Class.forName("net.minecraft.network.protocol.Packet", false, loader);
+            Class<?> packetBase = NmsVersionAdapter.loadClass(loader, "net.minecraft.network.protocol.Packet");
             Method send = connection.getClass().getMethod("send", packetBase);
             Object level = handle.getClass().getMethod("level").invoke(handle);
             Method getChunk = level.getClass().getMethod("getChunkIfLoaded", int.class, int.class);
             Object light = level.getClass().getMethod("getLightEngine").invoke(level);
-            Class<?> chunkClass = Class.forName("net.minecraft.world.level.chunk.LevelChunk", false, loader);
-            Class<?> lightClass = Class.forName(
-                    "net.minecraft.world.level.lighting.LevelLightEngine", false, loader);
-            Class<?> chunkPacketClass = Class.forName(
-                    "net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket",
-                    false, loader);
+            Class<?> chunkClass = NmsVersionAdapter.loadClass(loader, "net.minecraft.world.level.chunk.LevelChunk");
+            Class<?> lightClass = NmsVersionAdapter.loadClass(loader,
+                    "net.minecraft.world.level.lighting.LevelLightEngine");
+            Class<?> chunkPacketClass = NmsVersionAdapter.loadClass(loader,
+                    "net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket");
             Constructor<?> chunkPacketConstructor = chunkPacketClass.getConstructor(
                     chunkClass, lightClass, BitSet.class, BitSet.class);
-            Class<?> radiusPacketClass = Class.forName(
-                    "net.minecraft.network.protocol.game.ClientboundSetChunkCacheRadiusPacket",
-                    false, loader);
+            Class<?> radiusPacketClass = NmsVersionAdapter.loadClass(loader,
+                    "net.minecraft.network.protocol.game.ClientboundSetChunkCacheRadiusPacket");
             Constructor<?> radiusPacketConstructor = radiusPacketClass.getConstructor(int.class);
 
             ClientChunkCacheWarmup warmup = new ClientChunkCacheWarmup(player, connection, send,
@@ -176,8 +174,7 @@ public final class ClientChunkCacheWarmup {
                 sent.set(index);
                 sentCount++;
                 sentNow++;
-            } catch (Throwable ignored) {
-                // 单个区块发包失败不阻断后续区块；连接断开时由 restore 统一收尾。
+            } catch (Throwable suppressedError) { com.xrwarp.util.CatchLog.suppressed("ClientChunkCacheWarmup", "可选兼容或清理路径", suppressedError);// 单个区块发包失败不阻断后续区块；连接断开时由 restore 统一收尾。
             }
         }
         return sentNow;
@@ -226,8 +223,7 @@ public final class ClientChunkCacheWarmup {
         try {
             if (connection == null) return;
             sendMethod.invoke(connection, radiusPacketConstructor.newInstance(originalRadius));
-        } catch (Throwable ignored) {
-            // 连接断开时客户端状态自然销毁，无需兜底。
+        } catch (Throwable suppressedError) { com.xrwarp.util.CatchLog.suppressed("ClientChunkCacheWarmup", "可选兼容或清理路径", suppressedError);// 连接断开时客户端状态自然销毁，无需兜底。
         }
     }
 
@@ -246,15 +242,13 @@ public final class ClientChunkCacheWarmup {
             Object connection = connectionField.get(handle);
             if (connection == null) return;
             ClassLoader loader = handle.getClass().getClassLoader();
-            Class<?> packetBase = Class.forName("net.minecraft.network.protocol.Packet", false, loader);
-            Class<?> radiusPacketClass = Class.forName(
-                    "net.minecraft.network.protocol.game.ClientboundSetChunkCacheRadiusPacket",
-                    false, loader);
+            Class<?> packetBase = NmsVersionAdapter.loadClass(loader, "net.minecraft.network.protocol.Packet");
+            Class<?> radiusPacketClass = NmsVersionAdapter.loadClass(loader,
+                    "net.minecraft.network.protocol.game.ClientboundSetChunkCacheRadiusPacket");
             Constructor<?> constructor = radiusPacketClass.getConstructor(int.class);
             connection.getClass().getMethod("send", packetBase)
                     .invoke(connection, constructor.newInstance(radius));
-        } catch (Throwable ignored) {
-            // 客户端未进入游戏或版本不支持时直接跳过。
+        } catch (Throwable suppressedError) { com.xrwarp.util.CatchLog.suppressed("ClientChunkCacheWarmup", "可选兼容或清理路径", suppressedError);// 客户端未进入游戏或版本不支持时直接跳过。
         }
     }
 
@@ -262,19 +256,16 @@ public final class ClientChunkCacheWarmup {
     private static int clientRenderDistance(Player player) {
         try {
             return player.getClientViewDistance();
-        } catch (Throwable ignored) {
-            return -1;
+        } catch (Throwable suppressedError) { com.xrwarp.util.CatchLog.suppressed("ClientChunkCacheWarmup", "可选兼容或清理路径", suppressedError);return -1;
         }
     }
 
     private static int currentSendRadius(Player player) {
         try {
             return Math.max(2, player.getSendViewDistance());
-        } catch (Throwable ignored) {
-            try {
+        } catch (Throwable suppressedError) { com.xrwarp.util.CatchLog.suppressed("ClientChunkCacheWarmup", "可选兼容或清理路径", suppressedError);try {
                 return Math.max(2, player.getViewDistance());
-            } catch (Throwable ignoredAgain) {
-                return 10;
+            } catch (Throwable suppressedFailure) { com.xrwarp.util.CatchLog.suppressed("ClientChunkCacheWarmup", "可选兼容或清理路径", suppressedFailure);return 10;
             }
         }
     }

@@ -196,7 +196,14 @@ public final class TeleportServiceTest {
             AtomicInteger fail = new AtomicInteger();
             Location target = f.target(20, 80, 20);
             service.teleport(player.proxy(), target, 10, ok::incrementAndGet, fail::incrementAndGet);
-            assertTrue(service.precheck(player.proxy(), 0, 0).ok() || true);
+            long startDeadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
+            while (System.nanoTime() < startDeadline && !player.noPhysics
+                    && ok.get() == 0 && fail.get() == 0) {
+                try { Thread.sleep(5L); } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
             for (int i = 0; i < 1200 && ok.get() == 0 && fail.get() == 0; i++) {
                 f.scheduler.advanceTicks(1);
             }

@@ -14,6 +14,8 @@ import org.bukkit.World;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
+import org.bukkit.command.ConsoleCommandSender;
+import org.bukkit.command.RemoteConsoleCommandSender;
 import org.bukkit.command.TabCompleter;
 import org.bukkit.entity.Player;
 
@@ -45,7 +47,7 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
 
     /** 供 Paper Brigadier 命令桥复用；不依赖 Bukkit 的 Command 对象。 */
     public boolean run(CommandSender sender, String[] args) {
-        if (!sender.hasPermission("xrwarp.admin")) {
+        if (!hasAdminAccess(sender)) {
             sender.sendMessage(Messages.error("你没有管理权限"));
             return true;
         }
@@ -55,11 +57,10 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
             return true;
         }
         switch (args[0].toLowerCase(Locale.ROOT)) {
-            case "reload" -> {
-                plugin.reloadAll();
-                sender.sendMessage(Messages.ok("配置、点池、领地 provider、跨服通道已重载；"
-                        + "storage 段修改需要重启"));
-            }
+            case "reload" -> plugin.reloadAllAsync(
+                    () -> sender.sendMessage(Messages.ok("配置、点池、领地 provider、跨服通道已重载；"
+                            + "storage 段修改需要重启")),
+                    error -> sender.sendMessage(Messages.error(error)));
             case "status" -> status(sender);
             case "providers" -> providers(sender);
             case "pool" -> pool(sender, args);
@@ -74,17 +75,19 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
         return true;
     }
 
-    /** 再次扫描插件目录内的旧 2.1 H2 文件，导出 TSV 并按 UUID 补写缺失记录。 */
+    /** 再次扫描插件目录内的旧 2.1 H2 文件；磁盘与数据库操作在后台线程执行后回调主线程。 */
     private void migrateLegacyH2(CommandSender sender) {
-        var report = plugin.migrateLegacyH2Now();
-        String prefix = report.clean() ? Messages.ok("旧 H2 迁移完成：") : Messages.error("旧 H2 迁移未完全成功：");
-        sender.sendMessage(prefix + report.summary());
-        for (String error : report.errors()) {
-            sender.sendMessage("§7- " + error);
-        }
-        for (var export : report.exports()) {
-            sender.sendMessage("§7导出：" + export.getFileName());
-        }
+        sender.sendMessage("§7正在后台扫描并迁移旧 H2 数据，请稍候…");
+        plugin.migrateLegacyH2Async(report -> {
+            String prefix = report.clean() ? Messages.ok("旧 H2 迁移完成：") : Messages.error("旧 H2 迁移未完全成功：");
+            sender.sendMessage(prefix + report.summary());
+            for (String error : report.errors()) {
+                sender.sendMessage("§7- " + error);
+            }
+            for (var export : report.exports()) {
+                sender.sendMessage("§7导出：" + export.getFileName());
+            }
+        }, error -> sender.sendMessage(Messages.error(error)));
     }
 
     /** 配置已开但插件没装时单独提示，避免“开了没反应”的疑问。 */
@@ -98,7 +101,7 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
         sender.sendMessage("§7模块：进服=" + plugin.config().joinEnabled()
                 + "，随机传送=" + plugin.config().rtpEnabled());
         sender.sendMessage("§7存储：" + plugin.firstJoinStore().backend()
-                + "，首次进服记录=" + plugin.firstJoinStore().count() + " 条"
+                + "，首次进服记录≈" + plugin.firstJoinStore().cachedCount() + " 条"
                 + "，状态=" + (plugin.firstJoinStore().available() ? "正常" : "不可用（进服自动落点已停用）"));
         sender.sendMessage("§7跨服：server-id=" + plugin.crossServer().serverId()
                 + "，状态=" + (plugin.crossServer().enabled() ? "启用" : "关闭")
@@ -187,15 +190,12 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
             sender.sendMessage(Messages.error("找不到该玩家（服务器里没有进服记录）"));
             return;
         }
-        boolean cleared = plugin.firstJoinStore().remove(target.getUniqueId());
+        // 共享库删除与动画恢复清理全部在后台 IO 线程完成，回调主线程回复；
         // 中断恢复记录一起清：管理员既然要求重置这个人，就不该下次上线又被送回旧出发点。
-        plugin.animationRecovery().clear(target.getUniqueId());
-        if (cleared) {
-            sender.sendMessage(Messages.ok("已清除 " + args[1] + " 的首次进服记录与动画中断记录；"
-                    + "仅从未进服的新玩家会在首次登录时随机落点"));
-        } else {
-            sender.sendMessage(Messages.error("清除失败，请查看控制台"));
-        }
+        plugin.clearPlayerDataAsync(target.getUniqueId(), args[1],
+                () -> sender.sendMessage(Messages.ok("已清除 " + args[1] + " 的首次进服记录与动画中断记录；"
+                        + "仅从未进服的新玩家会在首次登录时随机落点")),
+                error -> sender.sendMessage(Messages.error(error)));
     }
 
     /**
@@ -381,8 +381,7 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
             try {
                 plugin.scheduler().runAtEntity(player, () -> player.sendMessage(text));
                 return;
-            } catch (Throwable ignored) {
-                // 调度器关闭时退回直接发送
+            } catch (RuntimeException | LinkageError suppressedError) { com.xrwarp.util.CatchLog.suppressed("AdminCommand", "可选兼容或清理路径", suppressedError);// 调度器关闭时退回直接发送
             }
         }
         sender.sendMessage(text);
@@ -395,7 +394,7 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
 
     /** 供 Paper Brigadier 命令桥复用；不依赖 Bukkit 的 Command 对象。 */
     public List<String> complete(CommandSender sender, String[] args) {
-        if (!sender.hasPermission("xrwarp.admin")) return List.of();
+        if (!hasAdminAccess(sender)) return List.of();
         // 与玩家命令一致：空数组表示“刚输入 /xrwarpadmin ”，返回根补全而不是空列表。
         if (args.length == 0) {
             return filter(ROOT_COMMANDS, "");
@@ -424,5 +423,12 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
             if (value.toLowerCase(Locale.ROOT).startsWith(lower)) out.add(value);
         }
         return out;
+    }
+
+    /** 控制台与 RCON 属于服务器管理端，保留管理权限语义；玩家（含 OP）必须显式授权。 */
+    private static boolean hasAdminAccess(CommandSender sender) {
+        return sender instanceof ConsoleCommandSender
+                || sender instanceof RemoteConsoleCommandSender
+                || sender.hasPermission("xrwarp.admin");
     }
 }

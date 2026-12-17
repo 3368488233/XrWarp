@@ -79,8 +79,7 @@ public abstract class AbstractProvider implements ClaimProvider {
         if (loader == null) return null;
         try {
             return Class.forName(name, false, loader);
-        } catch (Throwable ignored) {
-            return null;
+        } catch (Throwable suppressedError) { com.xrwarp.util.CatchLog.suppressed("AbstractProvider", "可选兼容或清理路径", suppressedError);return null;
         }
     }
 

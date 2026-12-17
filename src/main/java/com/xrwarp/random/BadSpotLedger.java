@@ -11,6 +11,9 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -31,6 +34,11 @@ public final class BadSpotLedger {
     private final AtomicBoolean dirty = new AtomicBoolean(false);
     private final AtomicLong version = new AtomicLong();
     private final AtomicLong lastSave = new AtomicLong(System.currentTimeMillis());
+    private final ExecutorService writer = Executors.newSingleThreadExecutor(runnable -> {
+        Thread thread = new Thread(runnable, "XrWarp-Ledger-IO");
+        thread.setDaemon(true);
+        return thread;
+    });
     private volatile long lastCleanupAt;
 
     public BadSpotLedger(Plugin plugin) {
@@ -178,6 +186,30 @@ public final class BadSpotLedger {
     public void saveIfDirty(long intervalMs) {
         if (!dirty.get() || System.currentTimeMillis() - lastSave.get() < intervalMs) return;
         save();
+    }
+
+    /** 异步写盘：文件 I/O 在专用后台线程执行，调用方（命令/关服线程）立即返回。 */
+    public void saveAsync() {
+        try {
+            writer.execute(this::save);
+        } catch (RejectedExecutionException ignored) {
+            // 已关闭：最后一次同步收尾由 closeAsync 提交前的任务完成。
+        }
+    }
+
+    /** 关服收尾：提交最后一次落盘后关闭后台写线程，不等待、不阻塞主线程。 */
+    public void closeAsync() {
+        try {
+            writer.execute(this::save);
+        } catch (RejectedExecutionException ignored) {
+            // 重复关闭。
+        }
+        writer.shutdown();
+    }
+
+    /** 账本从未成功载入时只关闭写线程，绝不把空表写回覆盖磁盘旧文件。 */
+    public void shutdownWriterOnly() {
+        writer.shutdown();
     }
 
     /** 原子写盘：先写临时文件再替换，避免关服瞬间写坏。 */

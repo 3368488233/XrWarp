@@ -1,0 +1,8 @@
+== 当前最终 JAR 真实 MariaDB 验证（2026-12-17 23:12 +08:00）==
+服务端：Paper 26.4-53 / Minecraft 26.4；Java 25；XrWarp 2.3.1 最终 JAR
+数据库：MariaDB 10.11.20 127.0.0.1:3307/xrwarp_live
+player_uuid	record_state	world_name	pos_x	pos_y	pos_z
+666a9054-ebcc-3b84-85a7-121d8d8b968e	DONE	world	569.5	-60	243.5
+Tables_in_xrwarp_live
+xrwarp_first_join
+xrwarp_transfers

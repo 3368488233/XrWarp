@@ -67,8 +67,7 @@ final class FoliaSchedulerAdapter implements SchedulerAdapter {
         if (world == null) return;
         try {
             world.removePluginChunkTicket(chunkX, chunkZ, plugin);
-        } catch (Throwable ignored) {
-            // 关服/区域卸载时票据存储可能已关闭；清理失败不影响主流程，插件卸载会统一清理。
+        } catch (RuntimeException | LinkageError suppressedError) { com.xrwarp.util.CatchLog.suppressed("FoliaSchedulerAdapter", "可选兼容或清理路径", suppressedError);// 关服/区域卸载时票据存储可能已关闭；清理失败不影响主流程，插件卸载会统一清理。
         }
     }
 

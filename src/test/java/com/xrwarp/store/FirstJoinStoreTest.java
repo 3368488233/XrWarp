@@ -161,9 +161,9 @@ public final class FirstJoinStoreTest {
             boolean raceLoaded = raceReload.load();
             check("异步 DONE 不会复活已删除记录", raceLoaded
                     && removed.stream().allMatch(id -> raceReload.get(id).isEmpty()));
-            check("旧异步 DONE 不覆盖更新的 PENDING", raceLoaded
+            check("新 PENDING 不得覆盖已 DONE 记录", raceLoaded
                     && overwritten.stream().allMatch(id -> raceReload.get(id)
-                    .map(r -> r.state() == FirstJoinRecord.State.PENDING && r.x() == 5.0)
+                    .map(r -> r.state() == FirstJoinRecord.State.DONE && r.x() == 4.0)
                     .orElse(false)));
             raceReload.close();
 

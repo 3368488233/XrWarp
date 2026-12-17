@@ -3,6 +3,7 @@ package com.xrwarp.animation;
 import com.xrwarp.animation.camera.CameraPlanner;
 import com.xrwarp.animation.camera.CameraRigs;
 import com.xrwarp.animation.camera.ClientChunkCacheWarmup;
+import com.xrwarp.animation.camera.NmsVersionAdapter;
 import com.xrwarp.config.XrConfig;
 import com.xrwarp.config.XrConfig.RtpAnimationSettings;
 import com.xrwarp.scheduler.SchedulerAdapter;
@@ -83,6 +84,8 @@ public final class RtpAnimationService implements Listener {
             logger.info("PacketEvents 包相机已启用：" + CameraRigs.status(plugin)
                     + "；AUTO/PACKET 模式会优先使用客户端假相机。");
         }
+        NmsVersionAdapter.Probe probe = NmsVersionAdapter.probe(plugin);
+        if (!probe.available()) logger.warning("NMS 能力探测失败，动画关闭并回退普通传送：" + probe.reason());
     }
 
     /**
@@ -121,6 +124,7 @@ public final class RtpAnimationService implements Listener {
 
     public boolean play(Player player, Location destination, Callback callback, Policy policy) {
         if (callback == null) return false;
+        if (!NmsVersionAdapter.probe(plugin).available()) return false;
         AnimationPolicyEvaluator.Decision decision = policyEvaluator.evaluate(
                 player, destination, policy, watchdog.shuttingDown());
         if (decision == null) return false;
@@ -201,6 +205,7 @@ public final class RtpAnimationService implements Listener {
     }
     private boolean start(AnimationSession animation) {
         Player player = animation.player;
+        if (animation.finished || animation.recoveryPending || animation.started) return false;
         // 预加载完成后只复核落点脚/头附近净空。树叶允许穿过，树干/石头拒绝；
         // 森林、蘑菇岛等落点上方的树冠不应该让整次动画退回瞬移。
         if (animation.destinationLoaded && !AnimationColumns.hasLandingColumn(
@@ -216,27 +221,16 @@ public final class RtpAnimationService implements Listener {
         if (player.isSleeping()) {
             try {
                 player.wakeup(false);
-            } catch (Throwable ignored) {
-                // 唤醒失败不阻断动画；玩家仍在原位置，后续安全检查会兜底。
+            } catch (RuntimeException | LinkageError suppressedError) { com.xrwarp.util.CatchLog.suppressed("RtpAnimationService", "可选兼容或清理路径", suppressedError);// 唤醒失败不阻断动画；玩家仍在原位置，后续安全检查会兜底。
             }
         }
         if (player.isGliding()) {
             try {
                 player.setGliding(false);
-            } catch (Throwable ignored) {
-                // 部分版本对非滑翔状态调用会抛异常，忽略即可。
+            } catch (RuntimeException | LinkageError suppressedError) { com.xrwarp.util.CatchLog.suppressed("RtpAnimationService", "可选兼容或清理路径", suppressedError);// 部分版本对非滑翔状态调用会抛异常，忽略即可。
             }
         }
 
-        // 先决定相机模式。AUTO 的优先级是：PacketEvents 客户端假相机 > 真实盔甲架 > 玩家视角。
-        // 包相机不切旁观者、不生成服务端实体；真实相机才需要旁观者。玩家视角保持原游戏模式，
-        // 开启飞行并关闭物理，逐 tick 传送玩家，避免部分 Paper/CMI 组合下旁观者 HUD 卡住。
-        // 从下面一行开始真正修改玩家状态：游戏模式、飞行、物理、无敌都会被写进 playerdata。
-        // 先落一条中断记录，服务端被强杀时下次上线由 AnimationRecovery 还原。
-        if (!stateRecovery.begin(animation)) return false;
-        // 注意：这里不能改玩家视距。服务端一改发送视距，客户端会收到
-        // SetChunkCacheRadius 并重建区块存储，约 0.2 秒内地形全部被雾遮住，
-        // 正好撞在起飞下压或下降画面上。整段动画保持服务端原视距不变。
         double cameraDistance = animation.sameWorld
                 ? Math.sqrt(animation.anchor.distanceSquared(animation.destination))
                 : Double.MAX_VALUE;
@@ -244,6 +238,51 @@ public final class RtpAnimationService implements Listener {
                 animation.settings.cameraMode(), packetCameraAvailable(), animation.sameWorld,
                 animation.arrivalOnly, animation.destinationLoaded, cameraDistance);
         if (cameraChoice == CameraPlanner.Choice.UNAVAILABLE) return false;
+        // AUTO 在目的地区块未加载时改用玩家视角；ENTITY 模式未预加载则直传，避免黑屏。
+        if (!animation.destinationLoaded
+                && animation.settings.cameraMode() == RtpAnimationSettings.CameraMode.ENTITY) {
+            return false;
+        }
+        // 中断恢复记录异步落盘：先不改任何玩家状态；落盘成功回调后回到玩家实体线程再启动。
+        animation.recoveryPending = true;
+        boolean accepted = stateRecovery.beginAsync(animation, persisted ->
+                scheduleRecoveryReady(animation, cameraChoice, persisted));
+        if (!accepted) {
+            animation.recoveryPending = false;
+            return false;
+        }
+        return true;
+    }
+
+    private void scheduleRecoveryReady(AnimationSession animation,
+                                       CameraPlanner.Choice cameraChoice, boolean persisted) {
+        animation.recoveryPending = false;
+        Runnable continuation = () -> {
+            if (animation.finished || !watchdog.owns(animation)) return;
+            if (!persisted || !animation.player.isOnline()) {
+                watchdog.abort(animation, AnimationAbortMode.FALLBACK);
+                return;
+            }
+            try {
+                if (!continueStart(animation, cameraChoice)) {
+                    watchdog.abort(animation, AnimationAbortMode.FALLBACK);
+                }
+            } catch (Throwable t) {
+                logger.log(Level.WARNING, "RTP 传送动画启动失败，已回退普通传送："
+                        + animation.player.getName(), t);
+                watchdog.abort(animation, AnimationAbortMode.FALLBACK);
+            }
+        };
+        try {
+            scheduler.runAtEntity(animation.player, continuation);
+        } catch (Throwable t) {
+            watchdog.abort(animation, AnimationAbortMode.FALLBACK);
+        }
+    }
+
+    /** 中断恢复记录落盘成功后，在玩家实体/全局线程继续修改状态并启动动画。 */
+    private boolean continueStart(AnimationSession animation, CameraPlanner.Choice cameraChoice) {
+        Player player = animation.player;
         // 从这里开始才会真正写入玩家状态；此前启动失败只清理恢复记录，不能重置
         // 玩家的速度、下落距离和朝向，否则一次被拒绝的动画也会产生可感知的副作用。
         animation.stateDirty = true;
@@ -255,8 +294,7 @@ public final class RtpAnimationService implements Listener {
             player.setAllowFlight(true);
             try {
                 player.setFlying(true);
-            } catch (Throwable ignored) {
-                // 部分服务端在非创造模式设置飞行会抛异常；传送仍然可用。
+            } catch (RuntimeException | LinkageError suppressedError) { com.xrwarp.util.CatchLog.suppressed("RtpAnimationService", "可选兼容或清理路径", suppressedError);// 部分服务端在非创造模式设置飞行会抛异常；传送仍然可用。
             }
         }
         player.setWalkSpeed(0.0f);
@@ -270,8 +308,7 @@ public final class RtpAnimationService implements Listener {
             // 动画期间玩家可能在半空、旁观或关闭物理，仍可能被怪物/爆炸伤害；
             // 一旦死亡会中断动画并进入重生流程。统一设为无敌，结束时恢复原状态。
             player.setInvulnerable(true);
-        } catch (Throwable ignored) {
-            // 低版本没有该 API 时仍能播放动画，只是可能产生移动警告。
+        } catch (RuntimeException | LinkageError suppressedError) { com.xrwarp.util.CatchLog.suppressed("RtpAnimationService", "可选兼容或清理路径", suppressedError);// 低版本没有该 API 时仍能播放动画，只是可能产生移动警告。
         }
 
         // 到达型动画（第三方插件跨世界传送）：不做升空、不做相机，直接从目的地上空下降。
@@ -287,14 +324,6 @@ public final class RtpAnimationService implements Listener {
             return true;
         }
 
-        // AUTO 在目的地区块未加载时改用玩家视角：玩家会在顶点被传送到目的地，
-        // 由服务端加载区块，下降过程能看到真实地形；如果继续用目的地高空相机，
-        // 未加载区块会显示成天空/虚空。ENTITY 是显式“只用真实相机”，目标区块
-        // 未加载时不播放动画，交给调用方直传，避免黑屏。
-        if (!animation.destinationLoaded
-                && animation.settings.cameraMode() == RtpAnimationSettings.CameraMode.ENTITY) {
-            return false;
-        }
         if (cameraChoice == CameraPlanner.Choice.PACKET) cameraController.startPacketCamera(animation);
         if (wantEntity && !cameraController.startEntityCamera(animation)) return false;
 
@@ -361,8 +390,7 @@ public final class RtpAnimationService implements Listener {
                         try {
                             scheduler.runAtEntity(animation.player,
                                     () -> pinPreloadChunk(animation, world, chunkX, chunkZ));
-                        } catch (Throwable ignored) {
-                            // 玩家已离线/插件正在关闭：无需补票据，后续流程会正常清理。
+                        } catch (RuntimeException | LinkageError suppressedError) { com.xrwarp.util.CatchLog.suppressed("RtpAnimationService", "可选兼容或清理路径", suppressedError);// 玩家已离线/插件正在关闭：无需补票据，后续流程会正常清理。
                         }
                     });
                 }
@@ -425,8 +453,7 @@ public final class RtpAnimationService implements Listener {
         if (timer == null) return;
         try {
             timer.run();
-        } catch (Throwable ignored) {
-            // 定时器已结束或插件正在卸载：无需额外处理。
+        } catch (RuntimeException | LinkageError suppressedError) { com.xrwarp.util.CatchLog.suppressed("RtpAnimationService", "可选兼容或清理路径", suppressedError);// 定时器已结束或插件正在卸载：无需额外处理。
         }
     }
 
@@ -462,8 +489,7 @@ public final class RtpAnimationService implements Listener {
                 int chunkZ = (int) key;
                 try {
                     world.removePluginChunkTicket(chunkX, chunkZ, plugin);
-                } catch (Throwable ignored) {
-                    // 世界已卸载或插件关闭中：票据随世界/插件清理。
+                } catch (RuntimeException | LinkageError suppressedError) { com.xrwarp.util.CatchLog.suppressed("RtpAnimationService", "可选兼容或清理路径", suppressedError);// 世界已卸载或插件关闭中：票据随世界/插件清理。
                 }
             }
         }
@@ -625,8 +651,7 @@ public final class RtpAnimationService implements Listener {
                 }
             }
             return true;
-        } catch (Throwable ignored) {
-            // Spigot 或旧 Paper 没有 isChunkSent；退回固定顶点停留，保持兼容。
+        } catch (RuntimeException | LinkageError suppressedError) { com.xrwarp.util.CatchLog.suppressed("RtpAnimationService", "可选兼容或清理路径", suppressedError);// Spigot 或旧 Paper 没有 isChunkSent；退回固定顶点停留，保持兼容。
             return true;
         }
     }
@@ -704,35 +729,8 @@ public final class RtpAnimationService implements Listener {
     // ------------------------------------------------------------------
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
     public void onMove(PlayerMoveEvent event) {
-        if (watchdog.isEmpty() || event instanceof PlayerTeleportEvent) return;
-        AnimationSession animation = watchdog.find(event.getPlayer().getUniqueId());
-        if (animation == null || animation.finished
-                // 预加载阶段也锁住位移，避免玩家走动后动画仍从旧 anchor 起飞。
-                || (!animation.started && !animation.preparing)) return;
-        boolean lockMove = animation.settings.lockMovement();
-        boolean lockView = animation.settings.lockView();
-        // 两个开关互相独立：只锁视角时也必须生效，不能因为没锁位移就整段跳过。
-        if (!lockMove && !lockView) return;
-        Location from = event.getFrom();
-        Location to = event.getTo();
-        if (to == null) return;
-        boolean moved = from.getX() != to.getX() || from.getY() != to.getY() || from.getZ() != to.getZ();
-        boolean turned = from.getYaw() != to.getYaw() || from.getPitch() != to.getPitch();
-        if (!moved && !turned) return;
-        Location locked = from.clone();
-        if (!lockMove) {
-            // 允许走动：保留目标坐标，只回正视角。
-            locked.setX(to.getX());
-            locked.setY(to.getY());
-            locked.setZ(to.getZ());
-        }
-        locked.setYaw(lockView ? from.getYaw() : to.getYaw());
-        locked.setPitch(lockView ? from.getPitch() : to.getPitch());
-        event.setTo(locked);
-        // 锁位移 + 锁视角时可以取消，彻底挡掉任何移动包。
-        // 但 lock-view=false 时不能取消：取消事件会把客户端刚发的 yaw/pitch 一起丢掉，
-        // 配置上写着“可以自己转头”却完全转不了。此时只把坐标钉回原地，视角放行。
-        if (lockMove && lockView) event.setCancelled(true);
+        if (watchdog.isEmpty()) return;
+        AnimationMovementLock.enforce(watchdog.find(event.getPlayer().getUniqueId()), event);
     }
 
     /**

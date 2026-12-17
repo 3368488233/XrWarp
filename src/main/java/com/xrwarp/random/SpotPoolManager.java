@@ -62,6 +62,7 @@ public final class SpotPoolManager implements PoolHost {
     private volatile boolean closed;
     /** 坏点记忆是否已从磁盘载入；未载入时关服保存会覆盖掉旧文件。 */
     private volatile boolean ledgerReady;
+    private final AtomicBoolean ledgerLoading = new AtomicBoolean();
     private boolean timerStarted;
     /** 点池自己的补货任务取消句柄；reload/关服必须主动取消，避免旧定时器继续空转。 */
     private Runnable timerCancel;
@@ -153,7 +154,9 @@ public final class SpotPoolManager implements PoolHost {
         closed = false;
         maintenance.set(false);
         try {
-            ledgerReady = ledger.load();
+            // 坏点记忆读盘走异步线程（测试调度器同步执行），启动/重载主线程不碰文件 IO。
+            ledgerReady = false;
+            loadLedgerAsync();
             buildPools();
         } catch (Throwable t) {
             // 配置/世界枚举异常不能留下半建好的区域表和 closed=true 的假死状态。
@@ -184,7 +187,7 @@ public final class SpotPoolManager implements PoolHost {
                 recent.clear();
                 return;
             }
-            if (!ledgerReady) ledgerReady = ledger.load();
+            if (!ledgerReady) loadLedgerAsync();
             buildPools();
             if (!pools.isEmpty()) ensureTimer();
             plugin.getLogger().info("预检点池已重建：" + pools.keySet());
@@ -195,6 +198,22 @@ public final class SpotPoolManager implements PoolHost {
             plugin.getLogger().severe("预检点池重建失败，已退回实时搜索：" + t.getMessage());
         } finally {
             closed = false;
+        }
+    }
+
+    private void loadLedgerAsync() {
+        if (ledgerReady || !ledgerLoading.compareAndSet(false, true)) return;
+        try {
+            scheduler.runAsync(() -> {
+                try {
+                    if (!ledgerReady) ledgerReady = ledger.load();
+                } finally {
+                    ledgerLoading.set(false);
+                }
+            });
+        } catch (Throwable t) {
+            ledgerLoading.set(false);
+            plugin.getLogger().warning("坏点记忆异步读取提交失败：" + t.getMessage());
         }
     }
 
@@ -243,20 +262,11 @@ public final class SpotPoolManager implements PoolHost {
     public void shutdown() {
         closed = true;
         maintenance.set(false);
-        // 先取消自己的周期任务，避免等待异步线程时又提交新的补货；随后取消所有在途 Future。
+        // 先取消自己的周期任务，避免关闭期间又提交新的补货；随后取消所有在途 Future。
         cancelTimer();
         for (PoolAttempt attempt : new ArrayList<>(activeAttempts)) attempt.finish(SpotPool.Reason.OTHER);
-        // 等待不能放在 synchronized 内：异步回调可能还需要 enter/exit 或池锁才能退出，
-        // 持锁睡眠会把正常关服拖成 5 秒超时，也容易与重载互锁。
-        long deadline = System.currentTimeMillis() + 5_000L;
-        while (asyncTasks.get() > 0 && System.currentTimeMillis() < deadline) {
-            try {
-                Thread.sleep(20L);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                break;
-            }
-        }
+        // 关服/重载路径绝不在主线程 sleep/join/写盘：在途回调会因 closed 标记自行退出，
+        // 坏点记忆交给专用后台写线程收尾。
         synchronized (this) {
             for (SpotPool pool : pools.values()) {
                 pool.shutdown();
@@ -264,8 +274,14 @@ public final class SpotPoolManager implements PoolHost {
             pools.clear();
             recent.clear();
             busy.clear();
-            if (ledgerReady) ledger.save();
+            if (ledgerReady) ledger.saveAsync();
         }
+    }
+
+    /** 插件最终停用：提交坏点记忆最后落盘并关闭写线程，不阻塞关闭流程。 */
+    public void closeLedgerAsync() {
+        if (ledgerReady) ledger.closeAsync();
+        else ledger.shutdownWriterOnly();
     }
 
     /** 统一包装异步任务：异常也必须减少 asyncTasks，否则关服会无谓等待。 */

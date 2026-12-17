@@ -11,9 +11,20 @@ import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.WorldBorder;
 import org.bukkit.block.Block;
+import com.xrwarp.scheduler.ChunkTicketLease;
+import com.xrwarp.scheduler.SchedulerAdapter;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * 本地物理安全检查：边界、维度/区域高度、实心地面、落脚/身体方块规则、头顶空间与 5x5 净空。
@@ -83,6 +94,135 @@ public final class SafetyGate {
 
     /** 与 {@link #checkLocal} 相同的完整检查，但保留失败原因，供诊断命令与测试使用。 */
     public LocalCheck inspectLocal(World world, int x, int z, int minY, int maxY) {
+        LocalCheck base = inspectLocalColumn(world, x, z, minY, maxY);
+        if (!base.safe()) return base;
+        return checkNeighbors(world, x, z, base.groundY(), Math.max(2, config.search().headroom()));
+    }
+
+    /**
+     * Folia 安全入口：5×5 净空检查按列拆分，每一列只在该列所属区块的区域线程执行，
+     * 汇总后幂等完成 Future；超时/取消/区块卸载路径都会释放票据并只完成一次。
+     * Paper/Spigot 或非 Folia 调度器直接同步返回完整检查结果。
+     */
+    public CompletableFuture<LocalCheck> inspectLocalAsync(World world, int x, int z, int minY,
+                                                           int maxY, SchedulerAdapter scheduler) {
+        if (scheduler == null || !scheduler.isFolia()) {
+            return CompletableFuture.completedFuture(inspectLocal(world, x, z, minY, maxY));
+        }
+        CompletableFuture<LocalCheck> result = new CompletableFuture<>();
+        if (world == null) {
+            result.complete(LocalCheck.fail(FailReason.WORLD_NULL));
+            return result;
+        }
+        AtomicBoolean settled = new AtomicBoolean();
+        AtomicBoolean cleaned = new AtomicBoolean();
+        List<ChunkTicketLease> leases = new CopyOnWriteArrayList<>();
+        Runnable cleanup = () -> {
+            if (!cleaned.compareAndSet(false, true)) return;
+            for (ChunkTicketLease lease : leases) {
+                try {
+                    lease.close();
+                } catch (RuntimeException | LinkageError suppressedError) { com.xrwarp.util.CatchLog.suppressed("SafetyGate", "可选兼容或清理路径", suppressedError);// 已释放/重复释放均无副作用
+                }
+            }
+            leases.clear();
+        };
+        // 调用方取消（超时/关服/玩家退出）时同样立即释放所有区块票据，并让迟到任务不再读取方块。
+        result.whenComplete((value, error) -> {
+            settled.set(true);
+            cleanup.run();
+        });
+        java.util.function.BiConsumer<LocalCheck, Throwable> finish = (value, error) -> {
+            if (!settled.compareAndSet(false, true)) return;
+            cleanup.run();
+            LocalCheck out = value != null ? value
+                    : LocalCheck.fail(FailReason.CHUNK_UNLOADED);
+            result.complete(out);
+        };
+        // 保险超时：区域卸载/调度器静默丢弃任务时也必须完成 Future 并释放票据。
+        CompletableFuture.delayedExecutor(3, TimeUnit.SECONDS).execute(() ->
+                finish.accept(LocalCheck.fail(FailReason.CHUNK_UNLOADED), null));
+        int chunkX = x >> 4;
+        int chunkZ = z >> 4;
+        try {
+            ChunkTicketLease centerLease = ChunkTicketLease.acquire(scheduler, world, chunkX, chunkZ);
+            leases.add(centerLease);
+            scheduler.runAtChunk(world, chunkX, chunkZ, () -> {
+                if (settled.get()) return;
+                try {
+                    LocalCheck base = inspectLocalColumn(world, x, z, minY, maxY);
+                    if (!base.safe()) {
+                        finish.accept(base, null);
+                        return;
+                    }
+                    int groundY = base.groundY();
+                    int needed = Math.max(2, config.search().headroom());
+                    Set<Material> bodyForbidden = config.unsafeBodyBlocks();
+                    // 按所属区块分组邻列：每一组只在该区块的区域线程读取本区块方块。
+                    Map<Long, List<int[]>> groups = new LinkedHashMap<>();
+                    for (int dx = -2; dx <= 2; dx++) {
+                        for (int dz = -2; dz <= 2; dz++) {
+                            if (dx == 0 && dz == 0) continue;
+                            int nx = x + dx;
+                            int nz = z + dz;
+                            int ncx = nx >> 4;
+                            int ncz = nz >> 4;
+                            long key = (long) ncx << 32 ^ (ncz & 0xffffffffL);
+                            groups.computeIfAbsent(key, k -> new ArrayList<>()).add(new int[]{nx, nz});
+                        }
+                    }
+                    AtomicInteger remaining = new AtomicInteger(groups.size());
+                    if (groups.isEmpty()) {
+                        finish.accept(LocalCheck.ok(groundY), null);
+                        return;
+                    }
+                    for (List<int[]> columns : groups.values()) {
+                        int ncx = columns.get(0)[0] >> 4;
+                        int ncz = columns.get(0)[1] >> 4;
+                        try {
+                            if (settled.get()) return;
+                            ChunkTicketLease lease = ChunkTicketLease.acquire(scheduler, world, ncx, ncz);
+                            leases.add(lease);
+                            scheduler.runAtChunk(world, ncx, ncz, () -> {
+                                if (settled.get()) return;
+                                boolean blocked = false;
+                                try {
+                                    for (int[] col : columns) {
+                                        if (!neighborColumnClear(world, col[0], col[1],
+                                                groundY, needed, bodyForbidden)) {
+                                            blocked = true;
+                                            break;
+                                        }
+                                    }
+                                } catch (Throwable t) {
+                                    finish.accept(LocalCheck.fail(FailReason.CHUNK_UNLOADED), t);
+                                    return;
+                                }
+                                if (blocked) {
+                                    finish.accept(LocalCheck.fail(FailReason.NEIGHBOR_BLOCKED), null);
+                                    return;
+                                }
+                                if (remaining.decrementAndGet() == 0) {
+                                    finish.accept(LocalCheck.ok(groundY), null);
+                                }
+                            });
+                        } catch (Throwable t) {
+                            finish.accept(LocalCheck.fail(FailReason.CHUNK_UNLOADED), t);
+                            return;
+                        }
+                    }
+                } catch (Throwable t) {
+                    finish.accept(LocalCheck.fail(FailReason.CHUNK_UNLOADED), t);
+                }
+            });
+        } catch (Throwable t) {
+            finish.accept(LocalCheck.fail(FailReason.CHUNK_UNLOADED), t);
+        }
+        return result;
+    }
+
+    /** 单列自身完整检查（不含 5×5 邻列）：调用方必须在该列所属区块线程执行。 */
+    private LocalCheck inspectLocalColumn(World world, int x, int z, int minY, int maxY) {
         if (world == null) return LocalCheck.fail(FailReason.WORLD_NULL);
         XrConfig.SearchSettings s = config.search();
 
@@ -133,8 +273,7 @@ public final class SafetyGate {
         try {
             World.Environment env = world.getEnvironment();
             return env == null ? World.Environment.NORMAL : env;
-        } catch (Throwable ignored) {
-            return World.Environment.NORMAL;
+        } catch (RuntimeException | LinkageError suppressedError) { com.xrwarp.util.CatchLog.suppressed("SafetyGate", "可选兼容或清理路径", suppressedError);return World.Environment.NORMAL;
         }
     }
 
@@ -162,7 +301,7 @@ public final class SafetyGate {
             // 栅栏/墙/栅栏门有两格高碰撞箱，即使材质 isSolid 也不能作为可站立地面。
             if (isTallCollision(type)) return LocalCheck.fail(FailReason.GROUND_FORBIDDEN);
             if (isUsableGround(block, type)) {
-                return validateAt(world, x, y, z, env, s);
+                return validateBase(world, x, y, z, env, s);
             }
             if (isTallCollision(type) || !BlockSpaces.isClear(block, false)) {
                 return LocalCheck.fail(FailReason.GROUND_NOT_SOLID);
@@ -182,7 +321,7 @@ public final class SafetyGate {
             if (type == null || type.isAir()) continue;
             if (groundBlocked(env, type, groundForbidden) || isTallCollision(type)) continue;
             if (!isUsableGround(block, type)) continue;
-            LocalCheck candidate = validateAt(world, x, y, z, env, s);
+            LocalCheck candidate = validateBase(world, x, y, z, env, s);
             if (candidate.safe()) return candidate;
             // 这块可能只是洞顶或实心岩层：继续向下找下一层可站立表面，而不是直接放弃整列。
         }
@@ -213,9 +352,9 @@ public final class SafetyGate {
         return name.endsWith("_FENCE") || name.endsWith("_FENCE_GATE") || name.endsWith("_WALL");
     }
 
-    /** 校验一个候选地面：高度、身体/头部两格、5x5 水平净空。 */
-    private LocalCheck validateAt(World world, int x, int groundY, int z,
-                                  World.Environment env, XrConfig.SearchSettings s) {
+    /** 校验一个候选地面自身：高度、身体/头部两格（5x5 邻列由独立归属线程步骤检查）。 */
+    private LocalCheck validateBase(World world, int x, int groundY, int z,
+                                    World.Environment env, XrConfig.SearchSettings s) {
         // 玩家至少占脚、头两格；headroom=0 时仍必须给身体留出两格，
         // 否则 groundY 恰在世界最高层时会被送到世界外。
         if (!fitsWorldHeight(groundY, s.headroom(), world.getMaxHeight())) {
@@ -229,26 +368,36 @@ public final class SafetyGate {
             }
         }
 
-        // 5x5 水平净空：随机传送优先选择开阔地，5x5 内脚/头空间必须全部可站立。
-        // 邻列最高方块不高于本列地面时，上方必然全是空气，直接跳过；
-        // 邻区块未加载时不触发同步读盘，也不把中心柱判死，跳过未加载邻列比让点池饿死更安全。
+        return LocalCheck.ok(groundY);
+    }
+
+    /** 非 Folia 同步路径的 5x5 邻列净空检查。 */
+    private LocalCheck checkNeighbors(World world, int x, int z, int groundY, int needed) {
+        Set<Material> bodyForbidden = config.unsafeBodyBlocks();
         for (int dx = -2; dx <= 2; dx++) {
             for (int dz = -2; dz <= 2; dz++) {
                 if (dx == 0 && dz == 0) continue;
-                int nx = x + dx;
-                int nz = z + dz;
-                if (!world.isChunkLoaded(nx >> 4, nz >> 4)) continue;
-                int neighborHighest = world.getHighestBlockYAt(nx, nz, HeightMap.WORLD_SURFACE);
-                if (neighborHighest <= groundY) continue;
-                int neighborTop = Math.min(groundY + needed, neighborHighest);
-                for (int y = groundY + 1; y <= neighborTop; y++) {
-                    if (!bodyCellClear(world.getBlockAt(nx, y, nz), bodyForbidden)) {
-                        return LocalCheck.fail(FailReason.NEIGHBOR_BLOCKED);
-                    }
+                if (!neighborColumnClear(world, x + dx, z + dz, groundY, needed, bodyForbidden)) {
+                    return LocalCheck.fail(FailReason.NEIGHBOR_BLOCKED);
                 }
             }
         }
         return LocalCheck.ok(groundY);
+    }
+
+    /** 只检查单个邻列在 groundY+1..groundY+needed 的净空；必须在邻列所属区块线程调用。 */
+    private boolean neighborColumnClear(World world, int nx, int nz, int groundY, int needed,
+                                        Set<Material> bodyForbidden) {
+        if (!world.isChunkLoaded(nx >> 4, nz >> 4)) return true;
+        int neighborHighest = world.getHighestBlockYAt(nx, nz, HeightMap.WORLD_SURFACE);
+        if (neighborHighest <= groundY) return true;
+        int neighborTop = Math.min(groundY + needed, neighborHighest);
+        for (int y = groundY + 1; y <= neighborTop; y++) {
+            if (!bodyCellClear(world.getBlockAt(nx, y, nz), bodyForbidden)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** 脚/头/邻列格：不在身体黑名单、不是树叶或高碰撞方块，并且碰撞空间可通过。 */

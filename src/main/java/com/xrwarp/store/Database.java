@@ -144,6 +144,7 @@ public final class Database implements AutoCloseable {
                     + "yaw DOUBLE NOT NULL,"
                     + "pitch DOUBLE NOT NULL,"
                     + "updated_at BIGINT NOT NULL,"
+                    + "revision BIGINT NOT NULL DEFAULT 1,"
                     + "PRIMARY KEY (player_uuid)"
                     + ")");
             statement.executeUpdate("CREATE TABLE IF NOT EXISTS " + transfers + " ("
@@ -158,6 +159,39 @@ public final class Database implements AutoCloseable {
                     + "updated_at BIGINT NOT NULL,"
                     + "PRIMARY KEY (request_id)"
                     + ")");
+            ensureColumn(connection, firstJoin, "revision",
+                    "ALTER TABLE " + firstJoin + " ADD COLUMN revision BIGINT NOT NULL DEFAULT 1");
+        }
+    }
+
+    private void ensureColumn(Connection connection, String table, String column, String ddl)
+            throws SQLException {
+        java.sql.DatabaseMetaData meta = connection.getMetaData();
+        String plain = table;
+        try {
+            try (java.sql.ResultSet rs = meta.getColumns(null, null, plain, column)) {
+                if (rs.next()) return;
+            }
+            try (java.sql.ResultSet rs = meta.getColumns(null, null, plain.toUpperCase(java.util.Locale.ROOT),
+                    column.toUpperCase(java.util.Locale.ROOT))) {
+                if (rs.next()) return;
+            }
+        } catch (SQLException ignored) {
+            // 元数据不可用时直接尝试迁移，重复列异常由下方忽略。
+        }
+        try (Statement alter = connection.createStatement()) {
+            alter.executeUpdate(ddl);
+        } catch (SQLException e) {
+            String state = e.getSQLState();
+            String msg = e.getMessage() == null ? "" : e.getMessage().toLowerCase(java.util.Locale.ROOT);
+            if ((state != null && state.startsWith("42")) && !msg.contains("exist")
+                    && !msg.contains("duplicate")) {
+                throw e;
+            }
+            if (!msg.contains("duplicate") && !msg.contains("exist")
+                    && !msg.contains("already")) {
+                throw e;
+            }
         }
     }
 

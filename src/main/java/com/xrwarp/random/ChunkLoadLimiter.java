@@ -48,8 +48,7 @@ public final class ChunkLoadLimiter {
             if (System.nanoTime() >= deadline) return false;
             try {
                 java.util.concurrent.locks.LockSupport.parkNanos(2_000_000L);
-            } catch (Throwable ignored) {
-                return false;
+            } catch (RuntimeException | LinkageError suppressedError) { com.xrwarp.util.CatchLog.suppressed("ChunkLoadLimiter", "可选兼容或清理路径", suppressedError);return false;
             }
             if (Thread.currentThread().isInterrupted()) return false;
         }
@@ -102,21 +101,23 @@ public final class ChunkLoadLimiter {
             XrConfig.SearchSettings s = config.search();
             int base = Math.max(1, s.maxGlobalChunkLoads());
             int level = 0;
-            try {
-                double[] tps = Bukkit.getTPS();
-                double tps1m = tps != null && tps.length > 0 && Double.isFinite(tps[0]) ? tps[0] : 20.0;
-                double mspt = Bukkit.getServer() == null ? 0.0 : Bukkit.getServer().getAverageTickTime();
-                if (!Double.isFinite(mspt) || mspt < 0) mspt = 0.0;
-                double lowTps = s.pressureLowTps();
-                double highMspt = s.pressureHighMspt();
-                if (tps1m < Math.max(1.0, lowTps - 2.0) || mspt > highMspt * 1.25) {
-                    level = 2;
-                } else if (tps1m < lowTps || mspt > highMspt) {
-                    level = 1;
+            // Folia 没有全局 TPS/MSPT，且从异步线程读取会触发 region 线程亲和异常；直接走正常档。
+            if (!isFoliaRuntime()) {
+                try {
+                    double[] tps = Bukkit.getTPS();
+                    double tps1m = tps != null && tps.length > 0 && Double.isFinite(tps[0]) ? tps[0] : 20.0;
+                    double mspt = Bukkit.getServer() == null ? 0.0 : Bukkit.getServer().getAverageTickTime();
+                    if (!Double.isFinite(mspt) || mspt < 0) mspt = 0.0;
+                    double lowTps = s.pressureLowTps();
+                    double highMspt = s.pressureHighMspt();
+                    if (tps1m < Math.max(1.0, lowTps - 2.0) || mspt > highMspt * 1.25) {
+                        level = 2;
+                    } else if (tps1m < lowTps || mspt > highMspt) {
+                        level = 1;
+                    }
+                } catch (RuntimeException | LinkageError suppressedError) { com.xrwarp.util.CatchLog.suppressed("ChunkLoadLimiter", "可选兼容或清理路径", suppressedError);// 测试环境或非 Paper 服务端没有 TPS/MSPT 接口时按正常档处理。
+                    level = 0;
                 }
-            } catch (Throwable ignored) {
-                // 测试环境或非 Paper 服务端没有 TPS/MSPT 接口时按正常档处理。
-                level = 0;
             }
             pressureLevel = level;
             pressureLimit = switch (level) {
@@ -125,6 +126,23 @@ public final class ChunkLoadLimiter {
                 default -> base;
             };
             pressureSampledAt = now;
+        }
+    }
+
+    /** 判断当前是否为 Folia 运行时；静态类缺失与服务器名判断任一命中即可。 */
+    private static boolean isFoliaRuntime() {
+        try {
+            Class.forName("io.papermc.paper.threadedregions.RegionizedServer", false,
+                    ChunkLoadLimiter.class.getClassLoader());
+            return true;
+        } catch (ClassNotFoundException | LinkageError ignored) {
+            // 非 Folia 继续用服务器名兜底。
+        }
+        try {
+            String name = Bukkit.getServer() == null ? "" : Bukkit.getServer().getName();
+            return name != null && name.toLowerCase(java.util.Locale.ROOT).contains("folia");
+        } catch (RuntimeException | LinkageError ignored) {
+            return false;
         }
     }
 }

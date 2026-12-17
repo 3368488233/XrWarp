@@ -45,8 +45,7 @@ public final class CmiBackBridge {
             if (user != null) {
                 resolved.setLastTeleportLocation().invoke(user, back.clone());
             }
-        } catch (Throwable ignored) {
-            // CMI 未加载、版本变化或玩家数据未就绪：跳过，不影响主流程。
+        } catch (Throwable suppressedError) { com.xrwarp.util.CatchLog.suppressed("CmiBackBridge", "可选兼容或清理路径", suppressedError);// CMI 未加载、版本变化或玩家数据未就绪：跳过，不影响主流程。
             cache = null;
         }
     }
@@ -76,8 +75,7 @@ public final class CmiBackBridge {
                 Cache built = new Cache(cmiPlugin, getInstance, getPlayerManager, getUser, setLast);
                 cache = built;
                 return built;
-            } catch (Throwable ignored) {
-                return null;
+            } catch (Throwable suppressedError) { com.xrwarp.util.CatchLog.suppressed("CmiBackBridge", "可选兼容或清理路径", suppressedError);return null;
             }
         }
     }

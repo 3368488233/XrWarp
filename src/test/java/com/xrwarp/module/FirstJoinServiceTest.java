@@ -17,6 +17,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import net.kyori.adventure.text.Component;
 import org.bukkit.plugin.Plugin;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -35,6 +36,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** 首次进服编排：登录门禁、已有 DONE/PENDING 处理、合法 PENDING 续写与退出清理。 */
+@SuppressWarnings("deprecation")
 public final class FirstJoinServiceTest {
 
     private static final Logger LOG = Logger.getLogger("XrWarpFirstJoinServiceTest");
@@ -129,7 +131,7 @@ public final class FirstJoinServiceTest {
             Map<UUID, Player> players = new HashMap<>();
             players.put(id, player.proxy());
             f.players.put(id, player.proxy());
-            f.service.onJoin(new PlayerJoinEvent(player.proxy(), "join"));
+            f.service.onJoin(new PlayerJoinEvent(player.proxy(), Component.empty()));
             f.scheduler.advanceTicks(2);
             assertNotNull(player.bedSpawn, "合法 PENDING 计划在落地后应写入重生点");
             assertEquals(1.5, player.bedSpawn.getX(), 1e-9);
@@ -142,13 +144,13 @@ public final class FirstJoinServiceTest {
             assertEquals(FirstJoinRecord.State.DONE, f.store.get(id).orElseThrow().state());
 
             // 退出事件清理短生命周期状态；再次退出/停服也不抛异常。
-            f.service.onQuit(new PlayerQuitEvent(player.proxy(), "quit"));
-            f.service.onQuit(new PlayerQuitEvent(player.proxy(), "quit"));
+            f.service.onQuit(new PlayerQuitEvent(player.proxy(), Component.empty()));
+            f.service.onQuit(new PlayerQuitEvent(player.proxy(), Component.empty()));
             f.service.shutdown();
             UUID none = UUID.randomUUID();
             Fakes.FakePlayer empty = new Fakes.FakePlayer(none, "NoPlan", f.world.proxy(),
                     0, 64, 0, 0, 0);
-            f.service.onJoin(new PlayerJoinEvent(empty.proxy(), "join"));
+            f.service.onJoin(new PlayerJoinEvent(empty.proxy(), Component.empty()));
         } finally {
             f.close();
         }
@@ -172,12 +174,12 @@ public final class FirstJoinServiceTest {
                         });
         // Paper 1.20.6 在 PlayerProfile 前新增 boolean 参数，1.20.4 没有；按运行时构造器适配以同时编译两套 API。
         try {
-            return (AsyncPlayerPreLoginEvent) AsyncPlayerPreLoginEvent.class
+            return AsyncPlayerPreLoginEvent.class
                     .getConstructor(String.class, InetAddress.class, UUID.class, boolean.class,
                             com.destroystokyo.paper.profile.PlayerProfile.class)
                     .newInstance("Tester", InetAddress.getLoopbackAddress(), id, false, profile);
         } catch (NoSuchMethodException legacy) {
-            return (AsyncPlayerPreLoginEvent) AsyncPlayerPreLoginEvent.class
+            return AsyncPlayerPreLoginEvent.class
                     .getConstructor(String.class, InetAddress.class, UUID.class,
                             com.destroystokyo.paper.profile.PlayerProfile.class)
                     .newInstance("Tester", InetAddress.getLoopbackAddress(), id, profile);

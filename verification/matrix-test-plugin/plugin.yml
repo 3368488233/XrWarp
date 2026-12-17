@@ -1,0 +1,7 @@
+name: MatrixGrant
+version: 1.0.0
+main: matrix.MatrixGrantPlugin
+api-version: '1.20'
+folia-supported: true
+depend: [XrWarp]
+description: Test-only explicit permission grant bridge and teleport recorder for real server matrix

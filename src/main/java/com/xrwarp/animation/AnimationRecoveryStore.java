@@ -85,6 +85,30 @@ public final class AnimationRecoveryStore {
         if (entries.remove(player) != null) flush();
     }
 
+    /** 仅在内存登记/替换记录，不触碰磁盘；调用方负责在专用 IO 线程调用 {@link #flush()}。 */
+    public synchronized Entry stagePut(Entry entry) {
+        if (entry == null || entry.player() == null) return null;
+        return entries.put(entry.player(), entry);
+    }
+
+    /** 仅从内存移除记录并返回旧值，不触碰磁盘。 */
+    public synchronized Entry stageRemove(UUID player) {
+        if (player == null) return null;
+        return entries.remove(player);
+    }
+
+    /** 回滚某个 UUID 的内存记录到先前值（磁盘写失败时使用）。 */
+    public synchronized void rollback(UUID player, Entry previous) {
+        if (player == null) return;
+        if (previous == null) entries.remove(player);
+        else entries.put(player, previous);
+    }
+
+    /** 将当前内存快照原子写入磁盘；只允许在专用 IO 线程调用。 */
+    public synchronized boolean flushSnapshot() {
+        return flush();
+    }
+
     public synchronized Optional<Entry> get(UUID player) {
         if (player == null) return Optional.empty();
         return Optional.ofNullable(entries.get(player));
