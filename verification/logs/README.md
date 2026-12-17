@@ -1,6 +1,6 @@
 # 实机日志归档说明
 
-采集日期：2026-12-17 22:56 至 2026-12-18 01:05（UTC+8）。被测版本：XrWarp 2.3.1，最终代码提交 `30e3357`。本目录顶层文件为**最终整改代码/最终 JAR** 的结果：JDK 17 可复现构建 SHA-256 `2ec36d9231e96911e0ca214ccd5622f64c30d8e38b1d3874c7988248e1cd116f`（5,589,733 字节）；JDK 21 构建/Release 资产 SHA-256 `6f0729ea8136efa49065585f23e170432c4a0bf5ac3738a24245cff9823abb5d`（5,585,432 字节）。`baseline-pre-remediation/` 是整改前旧日志，不得作为最终验收输出；`observed-flake-20261217-2339-folia-*` 是首轮 Folia 实时 RTP 搜索预算耗尽失败现场（重跑通过，如实保留）。
+采集日期：2026-12-17 22:56 至 2026-12-18 01:14（UTC+8）。被测版本：XrWarp 2.3.1，最终代码提交 `7b016d0`（真机修复 `30e3357` + 发布门禁 SIGPIPE 修复 `7b016d0`）。本目录顶层文件为**最终整改代码/最终 JAR** 的结果：JDK 17 可复现构建 SHA-256 `2ec36d9231e96911e0ca214ccd5622f64c30d8e38b1d3874c7988248e1cd116f`（5,589,733 字节）；JDK 21 构建/Release 资产 SHA-256 `6f0729ea8136efa49065585f23e170432c4a0bf5ac3738a24245cff9823abb5d`（5,585,432 字节）。`baseline-pre-remediation/` 是整改前旧日志，不得作为最终验收输出；`observed-flake-20261217-2339-folia-*` 是首轮 Folia 实时 RTP 搜索预算耗尽失败现场（重跑通过，如实保留）。
 
 ## 构建与静态门禁（最终代码）
 
@@ -44,7 +44,8 @@
 ## 首轮整改与发布历史证据（保留）
 
 
-- `github-actions-release-20261217.txt`：首轮提交 `6e72d6c` 的 CI run 50090261405、Release run 50090270246、旧 Release id 486605173、旧三资产（JAR SHA-256 `605c1cdf…7749`、source zip `f98ef140…8457`）与下载校验记录（历史保留）；本轮重建 Release 的实际 run/Release id、资产哈希与下载校验记录补记于 main 后续提交（`github-actions-release-*.txt`）。
+- `github-actions-release-20261217.txt`：首轮提交 `6e72d6c` 的 CI run 50090261405、Release run 50090270246、旧 Release id 486605173、旧三资产（JAR SHA-256 `605c1cdf…7749`、source zip `f98ef140…8457`）与下载校验记录（历史保留）。
+- `github-actions-release-20261218.txt`：最终提交 `7b016d0` 的 CI run 50110745485（JDK17/21 success）、Release run 50110763627（success）、Release id 486741870、三资产大小/SHA-256（JAR `6f0729…bb5d` 5,585,432 字节、source zip `2f5182d0…0511` 6,181,992 字节、SHA256SUMS `2c88b8eb…0bf0fe` 173 字节）、下载后 `sha256sum -c` 两项 OK、JAR/source zip 检查与失败中间运行 50110265565 的修复说明。
 - `mariadb-final-2.3.1-*` 已由本轮最终 JAR 复验结果覆盖；`server-matrix-20261217-*` 等首轮矩阵证据保留作历史记录（最终验收以 `server-matrix-20261218-003615-*` 为准）。
 
 ## 整改前历史基线（`baseline-pre-remediation/`，不作为最终结果）
