@@ -22,7 +22,7 @@ f44d260a66ac1688a504050e84cbc61963e25a9629a370368fc648fe7847d8f6
 
 该文件就是第 4 节 Paper 26.4 与 Folia 26.3 实机日志使用的同一二进制。最终 JDK 17/21 重新 `clean verify` 产出的 jar 与交付 jar 的全部 3306 个 zip 条目内容逐一 SHA-256 相同，仅 zip 时间戳不同（重建文件 SHA-256 为 `9a53181a648f8019fd912752bb1405e099e711305cfcc131d954107eda194169`），因此交付目录保留实机测试过的 `f44d…` 二进制。
 
-2.3.1 的 GitHub Actions CI 记录：CI_PENDING。2.2.0 历史 CI 记录：运行 `49841574815`（提交 `dc69ead`，<https://github.com/3368488233/XrWarp/actions/runs/49841574815>）中 `Verify (JDK 17)` 与 `Verify (JDK 21)` 均 success。
+2.3.1 的 GitHub Actions CI 记录：运行 `49975366191`（提交 `3598744`，<https://github.com/3368488233/XrWarp/actions/runs/49975366191>）中 `Verify (JDK 17)`（42s）与 `Verify (JDK 21)`（1m0s）均 success；该提交包含全部 2.3.x 源码、测试、文档与实机日志，后续仅更新本记录的 CI 编号，不改变构建内容。2.2.0 历史 CI 记录：运行 `49841574815`（提交 `dc69ead`，<https://github.com/3368488233/XrWarp/actions/runs/49841574815>）中 `Verify (JDK 17)` 与 `Verify (JDK 21)` 均 success。
 
 ## 2. JaCoCo 覆盖率门槛与实测
 
