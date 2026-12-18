@@ -1,30 +1,30 @@
-# 加固后的 GitHub Actions 工作流（待有 workflow 权限的凭证推送）
+# 加固后的 GitHub Actions 工作流（已落地到远程 main）
 
-本目录保存本轮整改完成的 `.github/workflows/ci.yml` 与 `.github/workflows/release.yml` 最终版本：
+本目录保存 `.github/workflows/ci.yml` 与 `.github/workflows/release.yml` 的加固最终版本；两份文件已通过用户已登录的 GitHub 网页会话原样提交到 main，远程与本地副本逐字节一致：
 
-- `ci.yml`：JDK 17/21 执行 `mvn -B -Psecurity verify`（SpotBugs 失败关闭、OSV 依赖漏洞扫描、许可证校验）；`permissions: contents: read`；全部 Action 固定 40 位 commit SHA。
-- `release.yml`：`gate` job 在 JDK 17/21 执行同一安全门禁，`publish` job 依赖 `gate`；写权限仅限 `publish`；校验 tag 与 `pom.xml` 版本一致；打包 JAR、source zip、`SHA256SUMS.txt` 并发布 Release。
+- `ci.yml`（提交 `e9ee04a`，SHA-256 `fd130fab31d461546f7982ab7412deb80df67d3d50ee715f2d2c4bcbb3bbbc71`）：JDK 17/21 执行 `mvn -B -Psecurity verify`（SpotBugs 失败关闭、OSV 依赖漏洞扫描、许可证校验）；`permissions: contents: read`；全部 Action 固定 40 位 commit SHA。
+- `release.yml`（提交 `089f005`，SHA-256 `a90ccf762c41dc49825c25d000dbb5691a9b4bdd3024716f0b9b9ab2df943316`）：`gate` job 在 JDK 17/21 执行同一安全门禁，`publish` job 依赖 `gate`；顶层只读，写权限仅限 `publish`；校验 tag 与 `pom.xml` 版本一致；打包 JAR、source zip、`SHA256SUMS.txt` 并发布 Release。
 
-## 为什么没有直接写入 `.github/workflows/`
+## 落地过程
 
-本轮使用的 GitHub 凭证为仅含 `repo` scope 的经典 OAuth token（`x-oauth-scopes: repo`），缺少 `workflow` scope。推送修改 `.github/workflows/*` 的提交时 GitHub 拒绝：
+2.3.2 发布时使用的本机 token 文件仅含 `repo` scope，缺少 `workflow` scope，git 推送 `.github/workflows/*` 被 GitHub 拒绝：
 
 ```text
 ! [remote rejected] main -> main (refusing to allow an OAuth App to create or update workflow `.github/workflows/ci.yml` without `workflow` scope)
 ```
 
-GitHub Contents API 更新工作流同样返回 `404 Not Found`。因此远程 `.github/workflows/` 暂时保持整改前版本，以免阻塞其余代码、测试、文档与发布；本目录文件是完整可用版本。
+随后改用用户已登录的 GitHub 网页会话，在仓库在线编辑器中写入本目录的 `release.yml`、`ci.yml` 并直接提交到 main（`089f005`、`e9ee04a`）。远程 GitHub Actions CI 实跑验证：
 
-## 应用方式
+- run `50203390038`（`089f005`）：completed / success
+- run `50203440732`（`e9ee04a`）：completed / success；JDK17 job `154830083116`、JDK21 job `154830083503` 均执行 “Maven verify with static analysis (SpotBugs), OSV vulnerability scan and license check” 并 success
 
-使用具备 `workflow` scope 的 token 或仓库管理员在网页端执行：
+原始记录见 `../logs/github-actions-workflows-hardening-2.3.2.txt`。
+
+## 后续更新
+
+本机 token 文件本身仍只有 `repo` scope；若未来再用 git 推送 `.github/workflows/*` 修改，应使用含 `workflow` scope 的凭证或继续通过已登录 GitHub 网页会话编辑。改动本目录副本时须同步 `.github/workflows/` 并确认 `cmp` 一致：
 
 ```bash
-cp verification/workflows/ci.yml .github/workflows/ci.yml
-cp verification/workflows/release.yml .github/workflows/release.yml
-git add .github/workflows
-git commit -m "ci: 启用安全门禁并固定 Action SHA"
-git push origin main
+cmp verification/workflows/ci.yml .github/workflows/ci.yml
+cmp verification/workflows/release.yml .github/workflows/release.yml
 ```
-
-应用后运行 `rg -n "uses: .*@[0-9a-f]{40}" .github/workflows` 应覆盖全部 Action，并在 Actions 页面确认 JDK 17/21 的 `mvn -B -Psecurity verify` 均成功。

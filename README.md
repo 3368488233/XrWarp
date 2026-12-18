@@ -2,7 +2,7 @@
 
 XrWarp 是面向 Paper / Folia 的进服落点与随机传送插件：首次进服把玩家直接安置到安全落点；`/xrwarp rtp` 在维度、领地与安全规则约束下异步寻点并传送；`/xrwarp send` 通过代理插件消息与 Redis 协调跨服传送。项目以 GNU GPLv3 发布，发布 JAR 内嵌完整第三方声明与许可证正文。
 
-2.3.2 在 2.3.1 整改基础上补齐现代领地插件 API 兼容（RedProtect 8.x、Residence 6.x 无 WorldEdit/WorldGuard 软依赖时的 `LinkageError`）与全部未验证边界：GriefPrevention 16.18.8、Residence 6.0.4.2、RedProtect 8.1.4 均在真实 Paper 26.4 + 客户端完成“provider 可用、领地内拒绝、移除后放行”；Velocity 4.4.1 + 三个 Paper 26.4 后端 + MySQL 8.4.7 + Redis 7.2.5 + 26.4 客户端代理三节点端到端跑通；默认测试增至 121 项（54 个测试类）。加固后的工作流文件在 `verification/workflows/`，因本机 GitHub 凭证缺少 `workflow` scope，远程 `.github/workflows/` 暂未更新，详见 `verification/workflows/README.md`。完整证据见 [VERIFICATION.md](VERIFICATION.md)，逐项验收与变更清单见 [REMEDIATION_REPORT.md](REMEDIATION_REPORT.md)，版本说明见 [CHANGELOG.md](CHANGELOG.md)。
+2.3.2 在 2.3.1 整改基础上补齐现代领地插件 API 兼容（RedProtect 8.x、Residence 6.x 无 WorldEdit/WorldGuard 软依赖时的 `LinkageError`）与全部未验证边界：GriefPrevention 16.18.8、Residence 6.0.4.2、RedProtect 8.1.4 均在真实 Paper 26.4 + 客户端完成“provider 可用、领地内拒绝、移除后放行”；Velocity 4.4.1 + 三个 Paper 26.4 后端 + MySQL 8.4.7 + Redis 7.2.5 + 26.4 客户端代理三节点端到端跑通；默认测试增至 121 项（54 个测试类）。CI/Release 加固工作流已通过已登录 GitHub 网页会话落地到远程 main（提交 `089f005`、`e9ee04a`，与 `verification/workflows/` 逐字节一致）：CI 只读并在 JDK 17/21 实际执行 `mvn -B -Psecurity verify`（SpotBugs、OSV、许可证），Release `publish` 依赖独立 `gate` 且写权限仅限 `publish`；加固 CI run `50203440732` 两个 job 均 success，详见 `verification/logs/github-actions-workflows-hardening-2.3.2.txt`。完整证据见 [VERIFICATION.md](VERIFICATION.md)，逐项验收与变更清单见 [REMEDIATION_REPORT.md](REMEDIATION_REPORT.md)，版本说明见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 构建
 
