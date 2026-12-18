@@ -1,0 +1,45 @@
+[INFO] Scanning for projects...
+[INFO] 
+[INFO] -------------------------< com.xrwarp:XrWarp >--------------------------
+[INFO] Building XrWarp 2.3.2
+[INFO]   from pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- clean:3.2.0:clean (default-clean) @ XrWarp ---
+[INFO] Deleting /home/user/Doubao/chats/38453971317871106/XrWarp/target
+[INFO] 
+[INFO] --- jacoco:0.8.12:prepare-agent (prepare-agent) @ XrWarp ---
+[INFO] argLine set to -javaagent:/home/user/.m2/repository/org/jacoco/org.jacoco.agent/0.8.12/org.jacoco.agent-0.8.12-runtime.jar=destfile=/home/user/Doubao/chats/38453971317871106/XrWarp/target/jacoco.exec
+[INFO] 
+[INFO] --- resources:3.4.0:resources (default-resources) @ XrWarp ---
+[INFO] Copying 12 resources from src/main/resources to target/classes
+[INFO] 
+[INFO] --- compiler:3.13.0:compile (default-compile) @ XrWarp ---
+[INFO] Recompiling the module because of changed source code.
+[INFO] Compiling 89 source files with javac [forked debug release 17] to target/classes
+[INFO] 
+[INFO] --- resources:3.4.0:testResources (default-testResources) @ XrWarp ---
+[INFO] Not copying test resources
+[INFO] 
+[INFO] --- compiler:3.13.0:testCompile (default-testCompile) @ XrWarp ---
+[INFO] Not compiling test sources
+[INFO] 
+[INFO] --- surefire:3.2.5:test (default-test) @ XrWarp ---
+[INFO] Tests are skipped.
+[INFO] 
+[INFO] --- jar:3.4.1:jar (default-jar) @ XrWarp ---
+[INFO] Building jar: /home/user/Doubao/chats/38453971317871106/XrWarp/target/XrWarp-2.3.2.jar
+[INFO] 
+[INFO] --- shade:3.6.0:shade (default) @ XrWarp ---
+[INFO] Including com.zaxxer:HikariCP:jar:5.1.0 in the shaded jar.
+[INFO] Including com.h2database:h2:jar:2.3.232 in the shaded jar.
+[INFO] Including com.mysql:mysql-connector-j:jar:8.4.0 in the shaded jar.
+[INFO] Including org.mariadb.jdbc:mariadb-java-client:jar:3.5.11 in the shaded jar.
+[INFO] Replacing original artifact with shaded artifact.
+[INFO] Replacing /home/user/Doubao/chats/38453971317871106/XrWarp/target/XrWarp-2.3.2.jar with /home/user/Doubao/chats/38453971317871106/XrWarp/target/XrWarp-2.3.2-shaded.jar
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD SUCCESS
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  11.946 s
+[INFO] Finished at: 2026-12-18T08:53:53+08:00
+[INFO] ------------------------------------------------------------------------

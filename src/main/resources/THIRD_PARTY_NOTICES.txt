@@ -1,4 +1,4 @@
-XrWarp 2.3.1 — 第三方软件声明 / Third-Party Notices
+XrWarp 2.3.2 — 第三方软件声明 / Third-Party Notices
 =====================================================
 
 XrWarp 本身按 GNU General Public License v3.0（见根 LICENSE 与 licenses/GPL-3.0.txt）发布。

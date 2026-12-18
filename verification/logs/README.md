@@ -1,5 +1,15 @@
 # 实机日志归档说明
 
+> **2.3.2 最终验收入口（2026-12-18）**：2.3.2 最终 JDK21 JAR SHA-256 `6271ee3044345cd81292f2c038f5e36350e30aeb669ce81a7f07e6307cbf8f03`（5,586,629 字节），JDK17 JAR SHA-256 `7d318b4fdcac64cb9d844b9796a4ce45556bde923f34c5a88d89fddfb6280263`（5,590,933 字节）。以下日志为 2.3.2 最终有效证据；下方“2.3.1 历史验证”保留已发布 2.3.1 的原始归档。
+>
+> - 构建与门禁：`verify-2.3.2-jdk17.log`（121 tests、JAR `7d318b4f…0263`）、`verify-2.3.2-jdk21.log`（121 tests、JAR `6271ee30…f03`）、`verify-2.3.2-offline-jdk17.log`、`verify-2.3.2-security-jdk17.log`（121 tests、SpotBugs 0、OSV 0 漏洞）、`package-2.3.2-jdk21.log`、`reproducibility-2.3.2.log`（双独立源码/仓库 JAR 字节一致）、`dependency-tree-2.3.2.log`（无 SNAPSHOT）。
+> - 服务端矩阵（2.3.2 最终 JAR）：`server-matrix-20261218-090110-summary.log` 与 `-Paper-26.4--*`、`-Folia-26.3--*`、`server-matrix-2.3.2-run.log`，全部 PASS。
+> - 代理 26.4（2.3.2 最终 JAR）：`proxy-e2e-264-2.3.2-{a,b,c}-server.log`、`...-velocity.log`、`...-client.log`、`...-client-chat.log`、`...-db-query.txt`、`...-summary.log`、`...-run.log`；Velocity 4.4.1 + 3 个 Paper 26.4 后端 + MySQL 8.4.7 + Redis 7.2.5 + 26.4 客户端，`xrwarp_transfers` 终态 `SUCCESS`，`player_uuid=1d95c852-ac25-3d34-aad3-6c6a9114b39f`，三后端错误关键词 0。
+> - 领地插件（2.3.2 最终 JAR，Paper 26.4 + 真实客户端）：`griefprevention-final-2.3.2-{server,client-chat,summary}.log`（16.18.8，`领地=6` 拒绝，放弃后成功）、`residence-final-2.3.2-*`（6.0.4.2，无 WorldEdit/WorldGuard，`LinkageError` 修复，`领地=2` 拒绝，删除后成功）、`redprotect-final-2.3.2-*`（8.1.4，`领地=2` 拒绝，删除后成功）；三组 server.log 查询异常/ERROR/SEVERE 均 0。
+> - 2.3.2 Release 资产与下载校验记录见 `REMEDIATION_REPORT.md` 第 8 节与 `VERIFICATION.md` 第 0 节（发布后补记）；加固工作流副本在 `verification/workflows/`，因凭证缺少 `workflow` scope 仍为外部阻塞。
+>
+> 以下为 2.3.1 历史验证归档说明。
+
 采集日期：2026-12-17 22:56 至 2026-12-18 01:14（UTC+8）。被测版本：XrWarp 2.3.1，最终代码提交 `7b016d0`（真机修复 `30e3357` + 发布门禁 SIGPIPE 修复 `7b016d0`）。本目录顶层文件为**最终整改代码/最终 JAR** 的结果：JDK 17 可复现构建 SHA-256 `2ec36d9231e96911e0ca214ccd5622f64c30d8e38b1d3874c7988248e1cd116f`（5,589,733 字节）；JDK 21 构建/Release 资产 SHA-256 `6f0729ea8136efa49065585f23e170432c4a0bf5ac3738a24245cff9823abb5d`（5,585,432 字节）。`baseline-pre-remediation/` 是整改前旧日志，不得作为最终验收输出；`observed-flake-20261217-2339-folia-*` 是首轮 Folia 实时 RTP 搜索预算耗尽失败现场（重跑通过，如实保留）。
 
 ## 构建与静态门禁（最终代码）

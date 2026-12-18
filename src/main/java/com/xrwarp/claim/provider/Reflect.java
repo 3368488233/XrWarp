@@ -35,10 +35,25 @@ final class Reflect {
     private static final Map<FieldKey, Optional<Field>> FIELD_CACHE = new ConcurrentHashMap<>();
 
     private static Optional<Method> lookupMethod(Class<?> cls, String name, int arity) {
-        for (Method m : cls.getMethods()) {
-            if (m.getName().equalsIgnoreCase(name) && (arity < 0 || m.getParameterCount() == arity)) {
-                return Optional.of(m);
+        // 无参方法优先精确查找：getMethod 只解析目标方法签名，
+        // 不会像 getMethods 那样因同类的其它方法引用缺失的软依赖（如 WorldEdit）而触发 LinkageError。
+        if (arity == 0) {
+            try {
+                return Optional.of(cls.getMethod(name));
+            } catch (NoSuchMethodException ignored) {
+                // 继续按忽略大小写扫描，兼容历史行为。
+            } catch (LinkageError ignored) {
+                return Optional.empty();
             }
+        }
+        try {
+            for (Method m : cls.getMethods()) {
+                if (m.getName().equalsIgnoreCase(name) && (arity < 0 || m.getParameterCount() == arity)) {
+                    return Optional.of(m);
+                }
+            }
+        } catch (LinkageError ignored) {
+            // 目标插件的软依赖类不在线：视为该方法不可用，由 provider 按 API 不兼容失败关闭。
         }
         return Optional.empty();
     }
@@ -68,6 +83,19 @@ final class Reflect {
         if (m == null) return null;
         try {
             return m.invoke(target);
+        } catch (InvocationTargetException e) {
+            throw new ReflectException("反射调用失败：" + m.getName(), e.getCause());
+        } catch (Throwable t) {
+            throw new ReflectException("反射调用失败：" + m.getName(), t);
+        }
+    }
+
+    static Object invokeStatic(Class<?> cls, String... names) {
+        if (cls == null) return null;
+        Method m = findMethod(cls, names);
+        if (m == null) return null;
+        try {
+            return m.invoke(null);
         } catch (InvocationTargetException e) {
             throw new ReflectException("反射调用失败：" + m.getName(), e.getCause());
         } catch (Throwable t) {
@@ -148,10 +176,15 @@ final class Reflect {
     private static List<Method> methods(Class<?> cls, String name, int arity) {
         return METHOD_LIST_CACHE.computeIfAbsent(new MethodKey(cls, name, arity), k -> {
             List<Method> out = new ArrayList<>();
-            for (Method m : cls.getMethods()) {
-                if (m.getName().equalsIgnoreCase(name) && (arity < 0 || m.getParameterCount() == arity)) {
-                    out.add(m);
+            try {
+                for (Method m : cls.getMethods()) {
+                    if (m.getName().equalsIgnoreCase(name) && (arity < 0 || m.getParameterCount() == arity)) {
+                        out.add(m);
+                    }
                 }
+            } catch (LinkageError ignored) {
+                // 软依赖缺失时无法枚举该类全部方法：返回空列表，由调用方走 API 不兼容失败关闭。
+                return List.of();
             }
             return List.copyOf(out);
         });

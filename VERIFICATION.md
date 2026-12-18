@@ -1,6 +1,51 @@
-# XrWarp 2.3.1 验证记录
+# XrWarp 2.3.2 验证记录
 
-本文件只记录有可复现命令与日志证据的结论，并明确区分**最终整改代码复跑**、**整改前基线历史证据**与**未验证边界**。被测版本：XrWarp 2.3.1（`pom.xml` / `plugin.yml` 均为 2.3.1）。最终代码/门禁提交：`7b016d0`（含 `30e3357` 真机复验修复与发布许可证校验 SIGPIPE 修复）；首个整改提交 `6e72d6c`；tag `v2.3.1` 指向 `7b016d0`。最终 GitHub Actions/Release 记录、Release 资产哈希与下载校验见第 5 节、`verification/logs/github-actions-release-20261218.txt` 与 `REMEDIATION_REPORT.md` 第 8 节（main 后续文档补记，不写入 tag 内 source zip，避免自引用哈希）。所有日志位于 `verification/logs/`。
+本文件只记录有可复现命令与日志证据的结论，并明确区分**最终代码复跑**、**历史发布证据**与**未验证边界**。当前被测版本：XrWarp 2.3.2（`pom.xml` / `plugin.yml` 均为 2.3.2）。2.3.1 已发布基线为提交 `7b016d0`、tag `v2.3.1`、Release id `486741870`；2.3.1 的完整历史验证见第 1–6 节，2.3.2 最终验收见第 0 节。2.3.2 Release 的 commit/tag/资产哈希与下载校验在发布后补记于第 0.5 节、`REMEDIATION_REPORT.md` 第 8 节与 `verification/logs/github-actions-release-2.3.2.txt`（main 文档补记不写入 tag 内 source zip，避免自引用哈希）。所有日志位于 `verification/logs/`。
+
+> 版本说明：本文件顶部新增“第 0 节 2.3.2 最终验收”，这是 2.3.2 的最终有效证据。第 1–6 节保留为 2.3.1 已发布版本的完整历史验证记录（含其 115 tests 与 2.3.1 Release 信息）；凡与 2.3.2 冲突处，以第 0 节与 2.3.2 构建/真机日志为准。
+
+## 0. 2.3.2 最终验收（2026-12-18）
+
+被测版本：`pom.xml` / `plugin.yml` / `THIRD_PARTY_NOTICES.txt` 均为 `2.3.2`。基线为已发布 `v2.3.1`（提交 `7b016d0`）；2.3.2 增量集中在现代领地插件兼容与补齐未验证边界。最终 JDK21 JAR：**5,586,629 字节**，SHA-256 `6271ee3044345cd81292f2c038f5e36350e30aeb669ce81a7f07e6307cbf8f03`；JDK17 JAR：**5,590,933 字节**，SHA-256 `7d318b4fdcac64cb9d844b9796a4ce45556bde923f34c5a88d89fddfb6280263`。
+
+### 0.1 代码修复与自动化测试
+
+- `RedProtectProvider`：兼容 RedProtect 8.1.4 主类 `br.net.fabiozumbi12.RedProtect.Bukkit.RedProtect`、`getAPI().getRegion(Location)` 与 manager `getTopRegion/getLowRegion`，保留旧 `getRegion` 路径。
+- `ResidenceProvider`：支持 `getResidenceManager`/`getResidenceManagerAPI`、静态 `com.bekvon.bukkit.residence.api.ResidenceApi.getResidenceManager()` 与私有字段 `rmanager` 兜底。
+- `Reflect` / `AbstractProvider`：无参方法优先精确 `getMethod(name)`，捕获 `LinkageError`；`methods()` 捕获 `LinkageError` 返回空；新增 `invokeStatic`；可选类不存在时静默。修复 Residence 6.0.4.2 在未安装 WorldEdit/WorldGuard 时主类签名引用 `com/sk89q/worldedit/bukkit/WorldEditPlugin` 导致 `LinkageError`、provider 不可用的问题。
+- 新增 `ClaimProviderModernApiTest` 6 项测试（RedProtect 现代/旧 manager/空/签名不兼容，Residence 现代/字段兜底/空/不兼容）；默认测试从 115 增至 **121 项 / 54 个测试类**。
+
+### 0.2 构建、安全与可复现（最终 2.3.2）
+
+| 项目 | 结果 | 证据 |
+|---|---|---|
+| JDK 17 clean verify | **BUILD SUCCESS**；121 tests / 0 failures / 0 errors / 0 skipped；JaCoCo 10 组与许可证通过；JAR SHA-256 `7d318b4f…0263`（5,590,933 字节） | `verify-2.3.2-jdk17.log` |
+| JDK 21 clean verify | **BUILD SUCCESS**；121 tests / 0 skipped；JAR SHA-256 `6271ee30…f03`（5,586,629 字节） | `verify-2.3.2-jdk21.log` |
+| JDK 21 仅打包 | **BUILD SUCCESS**；`target/XrWarp-2.3.2.jar` 5,586,629 字节、`plugin.yml version: 2.3.2` | `package-2.3.2-jdk21.log` |
+| JDK 17 security profile | **BUILD SUCCESS**；121 tests；SpotBugs `BugInstance size is 0`；OSV 4 个运行时依赖 0 漏洞；许可证通过 | `verify-2.3.2-security-jdk17.log` |
+| JDK 17 离线构建 | **BUILD SUCCESS**；121 tests；JAR SHA-256 `7d318b4f…0263` | `verify-2.3.2-offline-jdk17.log` |
+| 可复现与依赖哈希 | 两个独立源码目录 + 两个独立本地仓库离线 `mvn -o -B -Dmaven.test.skip=true clean package` 均成功；两次 JAR 均为 `7d318b4f…0263`，`cmp` IDENTICAL；4 个运行时依赖哈希两侧一致 | `reproducibility-2.3.2.log` |
+| 依赖树 | 无 SNAPSHOT 条目 | `dependency-tree-2.3.2.log` |
+| 许可证脚本（最终 JDK21 JAR） | `LICENSE 校验通过：target/XrWarp-2.3.2.jar` | 本地执行记录/构建日志 |
+
+### 0.3 真实服务端、代理与领地插件（最终 2.3.2 JAR）
+
+- **Paper 26.4 + Folia 26.3 矩阵**（`server-matrix-20261218-090110-*`、`server-matrix-2.3.2-run.log`）：真实客户端首登、RTP、未授权 OP send 拒绝、授权后 send、admin status/reload、重进、正常关服全部 PASS；Paper H2 36864 字节、Folia H2 24576 字节。两服均使用最终 JAR；`ERROR` 关键词 0。
+- **真实代理 26.4 端到端**（`proxy-e2e-264-2.3.2-*`）：Velocity 4.4.1（Java 25）+ 3 个 Paper 26.4 后端 a/b/c + MySQL 8.4.7 + Redis 7.2.5 + 真实 Minecraft 26.4 客户端（玩家 `PROXYF232`）。a 控制台 `xrwarp send PROXYF232 c` 后 b 离开、c 加入；MySQL `xrwarp_transfers`：`request_id=1cd1114d-8206-4826-af54-55a1252f2f4b`、`player_uuid=1d95c852-ac25-3d34-aad3-6c6a9114b39f`、`transfer_state=SUCCESS`、`detail=目标服已接受传送`；三后端错误关键词 0。
+- **GriefPrevention 16.18.8**（`griefprevention-final-2.3.2-*`）：Paper 26.4 + 真实客户端 `GP232Test`；启动 `可用领地 provider=1`，`griefprevention 可用=true 连续异常=0`；领前 RTP 成功 `(39,79)`；`/claim 100` 后在 `max-distance=30` 下 RTP 提示“未找到安全落点”，统计 `开始=2，成功=1，无落点=1 ... 领地=6`；`/abandonallclaims confirm` 后 RTP 成功 `(2,-6)`，`开始=3，成功=2，无落点=1`，`领地=6` 不再增加；server.log 异常 0。
+- **Residence 6.0.4.2（无 WorldEdit/WorldGuard）**（`residence-final-2.3.2-*`）：Paper 26.4 + CMILib 1.6.1.5 + 真实客户端 `RES232Test`；启动 `可用领地 provider=1`；领前 RTP `(34,-76)`；选区 201×141×201 创建 `ResBig` 后 RTP 因 `领地=2` 拒绝；`/res remove ResBig` + `/res confirm` 后 RTP 成功 `(24,-73)`，`开始=4，成功=2，无落点=2`，`地形=59，领地=2`，异常 0；`residence 可用=true 连续异常=0`。
+- **RedProtect 8.1.4**（`redprotect-final-2.3.2-*`）：Paper 26.4 + 真实客户端 `RP232Test`；启动 `可用领地 provider=1`，`redprotect 可用=true 连续异常=0`；领前 RTP 成功 `(81,-18)`；`/rp pos1`（-150,-60,-150）、`/rp pos2`（150,72,150）与 `/rp claim RPRegionBig` 后 RTP 拒绝（`开始=2，成功=1，无落点=1，领地=2`）；`/rp delete RPRegionBig` + `/rp yes` 后 RTP 成功 `(18,23)`（`开始=3，成功=2，无落点=1`），server.log 异常 0。
+- **2.3.1 历史领地/存储/代理证据继续保留**：Lands 9.3.0、Towny 0.103.2.0、WorldGuard 7.0.22（`*-final-2.3.1-*`）、MariaDB 10.11.20、MySQL 8.4.7（`mariadb-final-2.3.1-*`、`mysql-final-2.3.1-*`）、Velocity 4.3.1 + Folia 26.3（`proxy-e2e-2.3.1-*`）为 2.3.1 已发布证据；六种领地插件最终均有真实端到端记录。
+
+### 0.4 剩余外部阻塞与未验证边界（如实保留）
+
+- **GitHub workflow scope 外部阻塞（唯一发布流程阻塞）**：本机经典 OAuth token 仅含 `repo` scope，无 `workflow` scope，无法推送 `.github/workflows/*`；远程仍为旧版 Actions（`actions/*@v4`、仅 `mvn -B verify`）。加固版本地副本在 `verification/workflows/{ci.yml,release.yml,README.md}`，需具备 `workflow` 权限的维护者应用。该阻塞不影响代码与实机验收，但在应用前不得宣称 100 分。
+- 2.3.1 已有边界保留并如实记录：Folia 全新世界首次实时 RTP 搜索预算抖动（`observed-flake-20261217-2339-folia-*`，重跑与 2.3.2 矩阵均通过）；部分旧领地测试环境的上游/第三方插件日志错误（见 3.5）；真实网络分区/跨机 Redis TLS/ACL 需生产运维保障。Velocity 4.3.1 仅支持 26.3 的旧边界已由 Velocity 4.4.1 + Paper 26.4 端到端补齐，不再列为未验证项。
+
+
+### 0.5 2.3.2 发布记录
+
+- 发布完成后在本节补记 commit、annotated tag 对象、GitHub Actions CI/Release run id、Release id、三资产大小与 SHA-256、下载后 `sha256sum -c` 结果与 JAR/source zip 内容核对；原始记录归档 `verification/logs/github-actions-release-2.3.2.txt`。
 
 ## 1. 环境指纹
 

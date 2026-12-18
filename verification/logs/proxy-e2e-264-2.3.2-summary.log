@@ -1,0 +1,11 @@
+PONG
+SERVER a: [09:04:47 INFO]: Done (24.165s)! For help, type "help"
+SERVER b: [09:04:47 INFO]: Done (24.239s)! For help, type "help"
+SERVER c: [09:04:47 INFO]: Done (24.388s)! For help, type "help"
+PROXY: [09:04:50 INFO]: Listening on /127.0.0.1:25580
+PROXY: [09:04:50 INFO]: Done (0.82s)!
+JOIN_B_OK: [09:05:08 INFO]: System chat: PROXYF232 joined the game
+CROSS_OK: [09:05:14 INFO]: System chat: PROXYF232 joined the game
+LEFT_B: [09:05:13 INFO]: System chat: PROXYF232 left the game
+DB_AUDIT_OK: SUCCESS
+DONE

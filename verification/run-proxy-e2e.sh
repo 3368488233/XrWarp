@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 # 真实代理三节点端到端验收（本机预置环境脚本，可按环境变量覆盖路径）：
-#   - 3 个真实 Folia 26.3 后端 a/b/c + MySQL 8.4.7 共享库 + Redis 7.2.5 + Velocity 4.3.1 + Minecraft 26.3 真实客户端
+#   默认：3 个真实 Folia 26.3 后端 a/b/c + MySQL 8.4.7 + Redis 7.2.5 + Velocity 4.3.1 + Minecraft 26.3 真实客户端
+#   亦可通过环境变量切换为 Paper 26.4 后端 + Velocity 4.4.1 + Minecraft 26.4 真实客户端：
+#     XRW_PROXY_BACKEND_SRC=/home/user/xrwarp-matrix-src/Paper-26.4
+#     XRW_PROXY_SERVER_JAR=paper.jar
+#     XRW_PROXY_VELOCITY_JAR=/home/user/tools/velocity441/velocity-4.4.1-1.jar
+#     XRW_PROXY_CLIENT_LAUNCHER=/home/user/.minecraft-real/launch_r23_paper.sh
+#     XRW_PROXY_CLIENT_LOG=client_r23_paper.log
 #   - 玩家首登 b，随后 a 控制台执行 xrwarp send <玩家> c
 #   - 断言：b 离开、c 加入、A 只收到一次成功、MySQL 审计最终为 SUCCESS 且保留玩家 UUID
 #   - 断言：三后端日志无 ERROR/SEVERE/ThreadAccess/Redis 连接断开
@@ -10,11 +16,15 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SRC="${XRW_PROXY_BACKEND_SRC:-/home/user/xrwarp-matrix-src/Folia-26.3}"
+SERVER_JAR="${XRW_PROXY_SERVER_JAR:-folia.jar}"
+VELOCITY_JAR="${XRW_PROXY_VELOCITY_JAR:-/home/user/tools/teststack/velocity/velocity.jar}"
+CLIENT_LAUNCHER="${XRW_PROXY_CLIENT_LAUNCHER:-/home/user/.minecraft-real/launch_r23_folia.sh}"
+CLIENT_LOG="${XRW_PROXY_CLIENT_LOG:-client_r23_folia.log}"
 BASE="${XRW_PROXY_BASE:-/tmp/xr-proxy-e2e-new}"
 REDIS="${XRW_REDIS_SERVER:-/home/user/redis-7.2.5/src/redis-server}"
 REDIS_CLI="${XRW_REDIS_CLI:-/home/user/redis-7.2.5/src/redis-cli}"
 JAVA25="${XRW_JAVA25:-/home/user/tools/jdk-25.0.5+8/bin/java}"
-PLAYER=PROXYF84B
+PLAYER="${XRW_PROXY_PLAYER:-PROXYF84B}"
 SECRET_APP=0123456789abcdef0123456789abcdef
 PROXY_SECRET="$(tr -d '\n\r' < /home/user/tools/teststack/velocity/forwarding.secret)"
 rm -rf "$BASE" && mkdir -p "$BASE"
@@ -33,7 +43,7 @@ make_server() {
   cp -a "$SRC/." "$work/"
   rm -rf "$work/plugins" "$work/logs" "$work/world/playerdata" "$work/world/players" "$work/world/advancements" "$work/world/stats" "$work/usercache.json" 2>/dev/null || true
   mkdir -p "$work/plugins/XrWarp"
-  cp "$ROOT/target/XrWarp-2.3.1.jar" "$work/plugins/XrWarp.jar"
+  cp "$ROOT/target/XrWarp-2.3.2.jar" "$work/plugins/XrWarp.jar"
   python3 - "$work/server.properties" "$port" <<'PY'
 import re, sys
 path, port = sys.argv[1:]
@@ -102,15 +112,15 @@ make_server c 47643
 exec 3<>"$BASE/a/console.in"
 exec 4<>"$BASE/b/console.in"
 exec 5<>"$BASE/c/console.in"
-( cd "$BASE/a" && exec "$JAVA25" -Xms256M -Xmx768M -jar folia.jar --nogui < "$BASE/a/console.in" > "$BASE/a/server.log" 2>&1 ) &
+( cd "$BASE/a" && exec "$JAVA25" -Xms256M -Xmx768M -jar "$SERVER_JAR" --nogui < "$BASE/a/console.in" > "$BASE/a/server.log" 2>&1 ) &
 PA=$!
-( cd "$BASE/b" && exec "$JAVA25" -Xms256M -Xmx768M -jar folia.jar --nogui < "$BASE/b/console.in" > "$BASE/b/server.log" 2>&1 ) &
+( cd "$BASE/b" && exec "$JAVA25" -Xms256M -Xmx768M -jar "$SERVER_JAR" --nogui < "$BASE/b/console.in" > "$BASE/b/server.log" 2>&1 ) &
 PB=$!
-( cd "$BASE/c" && exec "$JAVA25" -Xms256M -Xmx768M -jar folia.jar --nogui < "$BASE/c/console.in" > "$BASE/c/server.log" 2>&1 ) &
+( cd "$BASE/c" && exec "$JAVA25" -Xms256M -Xmx768M -jar "$SERVER_JAR" --nogui < "$BASE/c/console.in" > "$BASE/c/server.log" 2>&1 ) &
 PC=$!
 
 # 代理
-mkdir -p "$BASE/proxy" && cp /home/user/tools/teststack/velocity/velocity.jar "$BASE/proxy/velocity.jar" && printf '%s\n' "$PROXY_SECRET" > "$BASE/proxy/forwarding.secret"
+mkdir -p "$BASE/proxy" && cp "$VELOCITY_JAR" "$BASE/proxy/velocity.jar" && printf '%s\n' "$PROXY_SECRET" > "$BASE/proxy/forwarding.secret"
 cp /home/user/tools/teststack/velocity/velocity.toml "$BASE/proxy/velocity.toml"
 python3 - "$BASE/proxy/velocity.toml" <<'PY'
 import re, sys
@@ -145,7 +155,15 @@ echo "PROXY: $(grep -E 'Done \(|Listening on' "$BASE/proxy/velocity.log" | tail 
 grep -qi 'ERROR' "$BASE/proxy/velocity.log" && tail -20 "$BASE/proxy/velocity.log" || true
 
 # 客户端连接代理
-sed -E -e "s/127\.0\.0\.1:[0-9]+/127.0.0.1:25580/g" -e "s#/home/user/\.minecraft-real/client_r23_folia\.log#${BASE}/client.log#g" -e 's#^([^ ]*/bin/java )#exec \1#' /home/user/.minecraft-real/launch_r23_folia.sh > "$BASE/launch-client.sh"
+python3 - "$CLIENT_LAUNCHER" "$CLIENT_LOG" "$BASE/launch-client.sh" "$BASE/client.log" <<'PY2'
+import re, sys
+src, logname, dst, logpath = sys.argv[1:]
+text = open(src, encoding='utf-8').read()
+text = re.sub(r'127\.0\.0\.1:\d+', '127.0.0.1:25580', text)
+text = text.replace('/home/user/.minecraft-real/' + logname, logpath)
+text = re.sub(r'^([^\n]*/bin/java )', r'exec \1', text, count=1, flags=re.M)
+open(dst, 'w', encoding='utf-8').write(text)
+PY2
 chmod +x "$BASE/launch-client.sh"
 DISPLAY=:99 bash "$BASE/launch-client.sh" "$PLAYER" >/dev/null 2>&1 &
 CL=$!

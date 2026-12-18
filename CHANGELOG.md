@@ -1,5 +1,31 @@
 # 版本变更记录
 
+## 2.3.2 — 2026-12-18 补齐未验证边界与最终验证
+
+### 兼容性修复
+
+- **RedProtect 8.x 适配**：`RedProtectProvider` 兼容现代主类 `br.net.fabiozumbi12.RedProtect.Bukkit.RedProtect` 与 `getAPI().getRegion(Location)`，同时保留旧 manager `getRegion` 与 `getTopRegion/getLowRegion` 回退；真实 RedProtect 8.1.4 领地内拒绝、删除区域后放行验证通过。
+- **Residence 6.x 适配**：`ResidenceProvider` 增加 `getResidenceManager`/`getResidenceManagerAPI` 解析、静态入口 `com.bekvon.bukkit.residence.api.ResidenceApi.getResidenceManager()` 与私有字段 `rmanager` 兜底；`Reflect` 对无参方法优先精确 `getMethod(name)`，并捕获 `LinkageError`，修复未安装 WorldEdit/WorldGuard 软依赖时 Residence 6.0.4.2 主类反射触发 `LinkageError` 导致 provider 不可用的问题；`AbstractProvider.loadClass` 静默处理可选类不存在。
+- **GriefPrevention 16.x 验证**：补齐真实 GriefPrevention 16.18.8 端到端验证（创建领地后 RTP 拒绝、放弃领地后恢复）。
+- 新增 `ClaimProviderModernApiTest` 6 项测试，覆盖 RedProtect 现代/旧 manager、Residence 现代/字段兜底及空值/不兼容签名；默认测试总数 115 → 121（54 个测试类）。
+
+### 真实环境复验（最终 2.3.2 JAR）
+
+- **服务端矩阵**：Paper 26.4-53 与 Folia 26.3-8 + 真实客户端，首登/RTP/权限拒绝与授权 send/status/reload/重进/关服全部 PASS，server.log 错误关键词 0（`server-matrix-20261218-090110-*`）。
+- **代理 26.4 端到端**：Velocity 4.4.1（Java 25）+ 3 个 Paper 26.4 后端 a/b/c + MySQL 8.4.7 + Redis 7.2.5 + 真实 Minecraft 26.4 客户端，`xrwarp send` 跨服成功，MySQL `xrwarp_transfers` 终态 `SUCCESS` 且保留玩家 UUID `1d95c852-ac25-3d34-aad3-6c6a9114b39f`，三后端错误关键词 0（`proxy-e2e-264-2.3.2-*`）。
+- **领地插件全量补齐**：GriefPrevention 16.18.8、Residence 6.0.4.2（无 WorldEdit/WorldGuard）、RedProtect 8.1.4 均在 Paper 26.4 + 真实客户端上验证 provider 可用、领地内 RTP 拒绝、删除领地后恢复（`{griefprevention,residence,redprotect}-final-2.3.2-*`）。此前 2.3.1 已验证的 Lands 9.3.0 / Towny 0.103.2.0 / WorldGuard 7.0.22 保持不变，六种领地插件均有真实服端到端证据。
+
+### 构建、可复现与文档
+
+- JDK 17 与 JDK 21 `mvn -B clean verify` 均 121 tests / 0 failures / 0 errors / 0 skipped；JDK 17 `-Psecurity clean verify` SpotBugs 0、OSV 4 个运行时依赖 0 漏洞、许可证通过；JDK 17 离线构建通过。
+- 最终 JAR：JDK 17 `7d318b4fdcac64cb9d844b9796a4ce45556bde923f34c5a88d89fddfb6280263`（5,590,933 字节）；JDK 21 `6271ee3044345cd81292f2c038f5e36350e30aeb669ce81a7f07e6307cbf8f03`（5,586,629 字节）。独立双源码/双本地仓库离线构建 JDK 17 JAR 字节一致（`reproducibility-2.3.2.log`）。
+- 更新 README / VERIFICATION / REMEDIATION_REPORT / 日志归档说明与中文教程至 2.3.2，新增 `verify-2.3.2-*`、`package-2.3.2-jdk21.log`、`dependency-tree-2.3.2.log`、`proxy-e2e-264-2.3.2-*`、`{griefprevention,residence,redprotect}-final-2.3.2-*`、`server-matrix-20261218-090110-*`。
+
+### 发布与剩余外部阻塞
+
+- 发布 `v2.3.2` Release 的资产、哈希与下载校验记录见 `REMEDIATION_REPORT.md` 与 `VERIFICATION.md`；2.3.1 历史见下。
+- **唯一外部阻塞**：本机 GitHub 凭证仅含 `repo` scope，缺少 `workflow` scope，无法推送加固后的 `.github/workflows/*`；加固副本位于 `verification/workflows/`，需具备 `workflow` 权限的维护者应用。该阻塞不属于代码或验证缺口，但在应用前不得宣称 100 分。
+
 ## 2.3.1 — 2026-12-17 整改（2026-12-18 真机复验补强）
 
 ### 修复

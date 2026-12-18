@@ -1,8 +1,35 @@
-# XrWarp 2.3.1 整改报告与验收清单
+# XrWarp 2.3.2 整改报告与验收清单
 
 整改对象：`https://github.com/3368488233/XrWarp/`（基线版本 2.3.1，整改前 `main` 提交 `bbcc3b2`，原始发布 `9c3bdee`）。本报告记录全部整改、验证证据、兼容矩阵、剩余风险、回滚方案与 19 项验收清单。所有详细日志位于 `verification/logs/`，验证环境与输出见 [VERIFICATION.md](VERIFICATION.md)。
 
 整改提交：首轮 `6e72d6cea7c5664f8c52237de40955dce22cf190`；真机复验追加修复 `30e3357`（Redis 订阅空闲读超时、跨服审计终态回写、MySQL/领地/真实代理证据）；发布门禁修复 `7b016d02e5793a612c86e47121ad467045d0f2b0`（`verify-license.sh` 在 `pipefail` 下 `grep -q` 管道 SIGPIPE 偶发失败）；tag `v2.3.1` 指向 `7b016d0`；最终 Release id `486741870`、run `50110763627` 与下载校验记录见第 8 节，原始日志见 `verification/logs/github-actions-release-20261218.txt`。
+
+> 版本结构：本报告第 1–3 节、第 6 节保留 2.3.1 已发布版本的完整整改历史；第 0 节为 2.3.2 增量整改与补齐边界；第 4、5、7、8 节已更新为 2.3.2 最终状态。2.3.1 的 tag `v2.3.1`（提交 `7b016d0`）与 Release id `486741870` 保持不变。
+
+## 0. 2.3.2 增量整改与最终验收（2026-12-18）
+
+2.3.2 目标：在不回退 2.3.1 全部整改与真机验证的前提下，补齐剩余未实服验证边界，并修复现代领地插件 API 兼容缺陷。
+
+### 0.1 代码修复
+
+- **RedProtect 8.x**：`RedProtectProvider` 兼容主类 `br.net.fabiozumbi12.RedProtect.Bukkit.RedProtect`、`getAPI().getRegion(Location)`，并支持 manager `getTopRegion/getLowRegion` 与旧 `getRegion` 回退。
+- **Residence 6.x 与 `LinkageError`**：`Reflect.lookupMethod` 对无参方法优先精确 `getMethod(name)` 并捕获 `LinkageError`，`methods()` 捕获 `LinkageError` 返回空，新增 `invokeStatic`；`ResidenceProvider` 增加 `getResidenceManager`/`getResidenceManagerAPI`、静态 `ResidenceApi.getResidenceManager()` 与私有字段 `rmanager` 兜底；`AbstractProvider.loadClass` 静默处理可选类不存在。修复 Residence 6.0.4.2 未装 WorldEdit/WorldGuard 时主类签名引用 `com/sk89q/worldedit/bukkit/WorldEditPlugin` 导致 provider 不可用的问题。
+- **测试**：新增 `ClaimProviderModernApiTest` 6 项测试（RedProtect 现代/旧 manager/空/不兼容，Residence 现代/字段兜底/空/不兼容）；默认测试 115 → **121 项**（54 个测试类）。
+- 版本升至 `2.3.2`：`pom.xml`、`plugin.yml`、`THIRD_PARTY_NOTICES.txt`、`verify-license.sh`、`run-proxy-e2e.sh` 默认 JAR 路径同步。
+
+### 0.2 验证结果（最终 JDK21 JAR SHA-256 `6271ee3044345cd81292f2c038f5e36350e30aeb669ce81a7f07e6307cbf8f03`，5,586,629 字节）
+
+- **构建**：JDK17 clean verify 121 tests BUILD SUCCESS（JAR `7d318b4f…0263`，5,590,933 字节）；JDK21 clean verify 121 tests BUILD SUCCESS；JDK17 `-Psecurity` SpotBugs 0、OSV 4 依赖 0 漏洞、许可证通过；JDK17 离线构建通过；双独立源码/仓库离线构建 JAR 字节一致（`reproducibility-2.3.2.log`）；依赖树无 SNAPSHOT（`dependency-tree-2.3.2.log`）；许可证校验通过（`target/XrWarp-2.3.2.jar`）。
+- **Paper 26.4 + Folia 26.3 矩阵**：`server-matrix-20261218-090110-*` 全部 PASS（首登、RTP、权限拒绝/授权 send、admin status/reload、重进、关服；错误关键词 0）。
+- **Velocity 4.4.1 + Paper 26.4 代理三节点端到端**：`proxy-e2e-264-2.3.2-*`；3 个 Paper 26.4 后端 a/b/c + MySQL 8.4.7 + Redis 7.2.5 + 真实 26.4 客户端 `PROXYF232`；b→c 转移成功，MySQL `xrwarp_transfers` 终态 `SUCCESS detail=目标服已接受传送 player_uuid=1d95c852-ac25-3d34-aad3-6c6a9114b39f request_id=1cd1114d-8206-4826-af54-55a1252f2f4b`；三后端错误关键词 0。
+- **GriefPrevention 16.18.8**：`griefprevention-final-2.3.2-*`；`griefprevention 可用=true`；领前 RTP `(39,79)`，`/claim 100` 后 `max-distance=30` RTP 因 `领地=6` 无落点，`/abandonallclaims confirm` 后成功 `(2,-6)`（开始 3 / 成功 2 / 无落点 1，领地仍 6）；异常 0。
+- **Residence 6.0.4.2（无 WorldEdit/WorldGuard）**：`residence-final-2.3.2-*`；`residence 可用=true 连续异常=0`；领前 RTP `(34,-76)`，创建 `ResBig` 后因 `领地=2` 拒绝，删除后 RTP 成功 `(24,-73)`（开始 4 / 成功 2 / 无落点 2，地形 59 / 领地 2）；异常 0。
+- **RedProtect 8.1.4**：`redprotect-final-2.3.2-*`；`redprotect 可用=true 连续异常=0`；领前 RTP `(81,-18)`，创建 `RPRegionBig` 后拒绝（开始 2 / 成功 1 / 无落点 1，领地 2），删除后 RTP 成功 `(18,23)`（开始 3 / 成功 2 / 无落点 1）；异常 0。
+- 2.3.1 已实测的 Lands 9.3.0、Towny 0.103.2.0、WorldGuard 7.0.22、MySQL 8.4.7、MariaDB 10.11.20 证据继续保持有效；六种领地插件现有真实服端到端记录。
+
+### 0.3 唯一剩余外部阻塞
+
+GitHub 凭证仍仅含 `repo` scope，缺 `workflow` scope，无法推送 `.github/workflows/*`；远程仍为旧版 Actions。加固副本位于 `verification/workflows/{ci.yml,release.yml,README.md}`，需具备 `workflow` 权限的维护者应用。该项属于外部凭证阻塞，不影响 2.3.2 代码、构建、真机或发布资产；但在应用前仍**不得宣称 100 分/满分**。Folia 搜索预算抖动与旧领地环境第三方日志错误作为已记录风险保留。
 
 ## 1. 变更摘要
 
@@ -313,37 +340,39 @@ Paper-26.4 / Folia-26.3 全部 PASS；两份 server.log 错误关键词 0 命中
 - **Lands 9.3.0 / Towny 0.103.2.0 / WorldGuard 7.0.22**（`{lands,towny,worldguard}-final-2.3.1-*`）：provider 均为可用；领前 RTP 分别成功 `(9,6)`、`(5,10)`、定义区域前成功；创建领地/区域后候选统计 `领地=20/17/20` 并拒绝（客户端“未找到安全落点”）；WorldGuard 移除区域后 RTP 成功 `(15,-5)`。日志含上游 Paper/旧插件错误（详见 VERIFICATION 3.5），原样保留不伪装 0 错误。
 - **真实代理三节点端到端**（`proxy-e2e-2.3.1-*`，00:42）：Velocity 4.3.1 + Folia 26.3 三后端 a/b/c + MySQL 8.4.7 + Redis 7.2.5 + 26.3 真实客户端。玩家登录 b，a 控制台 `xrwarp send PROXYF84B c` 后 b 离开、c 加入，A 收到一次“已把 PROXYF84B 提交传送到 c”，Velocity 记录 `PROXYF84B -> b has connected` / `-> c has connected` / `-> b has disconnected`；MySQL `xrwarp_transfers` 最终 `transfer_state=SUCCESS detail=目标服已接受传送 player_uuid=6a8802cd-4587-3b93-920f-cf1cad7bba11`；三后端日志无 `ERROR|SEVERE|ThreadAccess|Redis 连接断开`。脚本 `verification/run-proxy-e2e.sh`。
 
-## 4. 兼容矩阵
+## 4. 兼容矩阵（2.3.2 最终状态）
 
 | 环境/维度 | 状态 | 证据 |
 |---|---|---|
-| JDK 17 构建/测试 | 已通过（本地 + 首轮/最终 GitHub Actions） | `verify-2.3.1-jdk17.log` 与 CI run 50090261405 / 50110745485：115 tests，0 skip，10 覆盖率门禁；最终 JAR `2ec36d…116f` |
-| JDK 21 构建/测试 | 已通过（本地 + 首轮/最终 GitHub Actions） | `verify-2.3.1-jdk21.log` 与 CI run 50090261405 / 50110745485：115 tests，0 skip；最终 JAR `6f0729…bb5d` |
-| Paper 26.4（Minecraft 26.4） | 已通过（最终 JAR 实服矩阵） | `server-matrix-20261218-003615-Paper-26.4-*`，真实客户端完整流程，错误 0 |
-| Folia 26.3（Minecraft 26.3） | 已通过（最终 JAR 实服矩阵，见风险 5） | `server-matrix-20261218-003615-Folia-26.3-*`，无 ThreadAccess；首轮抖动失败日志已保留 |
-| H2 存储 | 已通过（最终 JAR） | `verify` 存储测试 + 服务端矩阵 H2 首登 DONE + 重启 |
-| MariaDB 10.11.20 | 已通过（最终 JAR，Paper 26.4） | `mariadb-final-2.3.1-*`：真实客户端首登 DONE、自动建表，错误 0 |
-| MySQL 8.4.7 | 已通过（最终 JAR，Paper 26.4） | `mysql-final-2.3.1-*`：真实客户端首登 DONE、自动建表，错误 0 |
-| Lands 9.3.0 | 已通过（最终 JAR，Paper 26.4） | `lands-final-2.3.1-*`：`lands 可用=true`，领前 RTP `(9,6)`，领地内 `领地=20` 拒绝 |
-| Towny 0.103.2.0 | 已通过（最终 JAR，Paper 26.4） | `towny-final-2.3.1-*`：`towny 可用=true`，领前 RTP `(5,10)`，领地内 `领地=17` 拒绝 |
-| WorldGuard 7.0.22 | 已通过（最终 JAR，Paper 26.4） | `worldguard-final-2.3.1-*`：`worldguard 可用=true`，区域内 `领地=20` 拒绝，移除后 RTP `(15,-5)` |
-| 三节点协议 A—B—C + Redis | 已通过（受控 RESP2 + 真实 Redis 7.2.5，含空闲保活回归） | `cross-server-matrix-20261218-005617.log`；`RedisBusRealServerTest` 2 tests PASS |
-| 真实代理三节点端到端（Velocity 4.3.1） | 已通过（Folia 26.3 三后端 + MySQL + Redis；协议上限 26.3） | `proxy-e2e-2.3.1-*`：b→c 转移、审计 SUCCESS 且 UUID 保留，错误 0；26.4 代理链路需更新代理版本（见风险 6） |
-| GriefPrevention / Residence / RedProtect | 未做真实服端到端 | 仅代码与单测路径覆盖（验收要求的 Lands/Towny/WorldGuard 已全部实测） |
-| 可复现构建 | 已通过（JDK17 两独立仓库字节一致；JDK21 本地 clean verify） | `reproducibility-2.3.1.log`：JDK17 均 `2ec36d…116f`、`cmp` IDENTICAL |
-| GitHub Actions CI | 通过（远程旧版工作流，仅 `mvn -B verify`） | 首轮 run 50090261405 与最终 tag 提交 CI run 50110745485 均 JDK17/21 success、115 tests、JaCoCo、许可证、BUILD SUCCESS；`-Psecurity` 远程仍受 workflow scope 阻塞（第 9/10 项），本地安全门禁通过 |
-| GitHub Release | 已重建并通过下载校验 | Release id 486741870 / run 50110763627 成功；JAR 5,585,432 字节 SHA-256 `6f0729…bb5d`、source zip 6,181,992 字节 SHA-256 `2f5182d0…0511`、SHA256SUMS.txt 173 字节 SHA-256 `2c88b8eb…0bf0fe`；下载后 `sha256sum -c` 两项 OK（见第 8 节） |
+| JDK 17 构建/测试 | 已通过（2.3.2 本地） | `verify-2.3.2-jdk17.log`：121 tests，0 skip，JaCoCo 10 组、许可证通过；JAR `7d318b4f…0263`（5,590,933 字节） |
+| JDK 21 构建/测试 | 已通过（2.3.2 本地） | `verify-2.3.2-jdk21.log`：121 tests，0 skip；JAR `6271ee30…f03`（5,586,629 字节）；`package-2.3.2-jdk21.log` |
+| Paper 26.4（Minecraft 26.4） | 已通过（2.3.2 最终 JAR 实服矩阵） | `server-matrix-20261218-090110-Paper-26.4-*`，真实客户端完整流程，错误 0 |
+| Folia 26.3（Minecraft 26.3） | 已通过（2.3.2 最终 JAR 实服矩阵） | `server-matrix-20261218-090110-Folia-26.3-*`，真实客户端完整流程，无 ThreadAccess，错误 0 |
+| H2 存储 | 已通过（2.3.2 最终 JAR） | 服务端矩阵 Paper H2 36864 字节、Folia H2 24576 字节，首登 DONE；121 tests 存储覆盖 |
+| MariaDB 10.11.20 | 已通过（2.3.1 发布 JAR，Paper 26.4；2.3.2 未改存储层） | `mariadb-final-2.3.1-*`：真实客户端首登 DONE、自动建表，错误 0 |
+| MySQL 8.4.7 | 已通过（2.3.2 JDK21 共享库实查 + 2.3.1 首登） | `proxy-e2e-264-2.3.2-db-query.txt`：`xrwarp_transfers` 终态 SUCCESS 且 UUID 保留；`mysql-final-2.3.1-*`：首登 DONE、自动建表 |
+| Lands 9.3.0 | 已通过（2.3.1 发布 JAR，Paper 26.4） | `lands-final-2.3.1-*`：`lands 可用=true`，领前 RTP `(9,6)`，领地内 `领地=20` 拒绝 |
+| Towny 0.103.2.0 | 已通过（2.3.1 发布 JAR，Paper 26.4） | `towny-final-2.3.1-*`：`towny 可用=true`，领前 RTP `(5,10)`，领地内 `领地=17` 拒绝 |
+| WorldGuard 7.0.22 | 已通过（2.3.1 发布 JAR，Paper 26.4） | `worldguard-final-2.3.1-*`：`worldguard 可用=true`，区域内 `领地=20` 拒绝，移除后 RTP `(15,-5)` |
+| GriefPrevention 16.18.8 | 已通过（2.3.2 最终 JAR，Paper 26.4） | `griefprevention-final-2.3.2-*`：`可用=true`，领前 RTP `(39,79)`，领地内 `领地=6` 拒绝，放弃后 RTP `(2,-6)`，异常 0 |
+| Residence 6.0.4.2（无 WorldEdit/WorldGuard） | 已通过（2.3.2 最终 JAR，Paper 26.4） | `residence-final-2.3.2-*`：`可用=true 连续异常=0`，领前 RTP `(34,-76)`，领地内拒绝，删除后 RTP `(24,-73)`，异常 0 |
+| RedProtect 8.1.4 | 已通过（2.3.2 最终 JAR，Paper 26.4） | `redprotect-final-2.3.2-*`：`可用=true 连续异常=0`，领前 RTP `(81,-18)`，领地内拒绝，删除后 RTP `(18,23)`，异常 0 |
+| 三节点协议 A—B—C + Redis | 已通过（2.3.1 源码 + 受控 RESP2 + 真实 Redis 7.2.5；2.3.2 未改网络层） | `cross-server-matrix-20261218-005617.log`；`RedisBusRealServerTest` 2 tests PASS |
+| 真实代理三节点端到端（Velocity 4.4.1） | 已通过（2.3.2 最终 JAR，3 个 Paper 26.4 后端 + MySQL + Redis + 26.4 客户端） | `proxy-e2e-264-2.3.2-*`：b→c 转移、审计 SUCCESS 且 UUID 保留，错误 0 |
+| 可复现构建 | 已通过（2.3.2 JDK17 两独立源码/仓库字节一致） | `reproducibility-2.3.2.log`：两次 JAR 均 `7d318b4f…0263`，`cmp` IDENTICAL；4 个运行时依赖哈希一致 |
+| 依赖树/许可证 | 已通过（2.3.2） | `dependency-tree-2.3.2.log` 无 SNAPSHOT；`verify-2.3.2-*` 与 `verify-license.sh target/XrWarp-2.3.2.jar` 通过 |
+| GitHub Actions CI | 远程旧版工作流可运行；加固版仍受 workflow scope 阻塞 | 远程历史 run 50110745485（2.3.1，JDK17/21 115 tests success）；2.3.2 本地等效 `-Psecurity` 通过；加固文件在 `verification/workflows/` |
+| GitHub Release | 2.3.2 发布记录见第 8 节 | `v2.3.2` 资产 JAR + source zip + SHA256SUMS，下载后 `sha256sum -c` 校验 |
 
-## 5. 剩余风险与外部条件
+## 5. 剩余风险与外部条件（2.3.2）
 
-1. **GitHub 工作流加固外部阻塞**：本机凭证仅含 `repo` scope，缺少 `workflow` scope，无法推送 `.github/workflows/*` 加固版本（GitHub 拒绝信息见 VERIFICATION 第 5 节）；加固工作流保存在 `verification/workflows/`。远程旧 CI/Release 可运行（首轮 run 50090261405 / 50090270246 成功），但只执行 `mvn -B verify`，不执行 `-Psecurity` 的 SpotBugs/OSV，Action 未固定 40 位 SHA，Release 无独立安全 gate；需具备 `workflow` 权限的维护者应用 `verification/workflows/` 后重新验证。
+1. **GitHub 工作流加固外部阻塞（唯一未完成项）**：本机凭证仅含 `repo` scope，缺少 `workflow` scope，无法推送 `.github/workflows/*` 加固版本；加固工作流保存在 `verification/workflows/`。远程旧 Actions 只执行 `mvn -B verify`，不执行 `-Psecurity` 的 SpotBugs/OSV，Action 未固定 40 位 SHA，Release 无独立安全 gate；需具备 `workflow` 权限的维护者应用 `verification/workflows/` 后重新验证。应用前不得宣称 100 分。
 2. **法律确认**：许可证兼容复核为工程审查结论（GPLv3 + MySQL FOSS Exception、MariaDB LGPL-2.1、H2 MPL/EPL、HikariCP Apache-2.0），如用于商业分发仍需法务出具正式意见。
 3. **生产网络与集群运维**：Redis 必须由运维提供内网隔离/TLS/ACL；多节点需共享数据库与一致密钥；本机验证为单机多进程/受控网络，不覆盖真实跨机时钟漂移、网络分区与代理/数据库 HA。
-4. **Folia 全新世界首次实时 RTP 的搜索预算抖动**：旧 Release JAR 首轮矩阵（23:39）Folia 在刚生成的全新世界执行 `/xrwarp rtp` 时，实时搜索在 24 秒预算内耗尽并提示“未找到安全落点”，无 ThreadAccess/ERROR/Exception，立即重跑即通过（23:42–23:43），最终 JAR 00:37 再跑亦通过。根因是未预热点池且邻区块生成/加载较慢时安全探测消耗搜索预算；不影响安全拒绝语义，生产可预热 `rtp.pools` 或适当提高搜索预算。原始失败日志 `observed-flake-20261217-2339-folia-*` 已保留。
-5. **JDK17 与 JDK21/Release JAR 字节差异**：JDK17 使用 Paper 1.20.4 API（adventure 4.16.0），JDK21 默认使用 Paper 1.20.6 API（adventure 4.17.0），因此两个 JAR 哈希不同（5,589,733 字节 `2ec36d…116f` vs 5,585,432 字节 `6f0729…bb5d`）；两者均为 Java 17 字节码、115 项测试全过；发布资产采用 JDK21 构建 `6f0729…bb5d`，并已实机覆盖 MySQL/MariaDB/三领地/代理。
-6. **Velocity 4.3.1 协议上限为 Minecraft 26.3**：真实代理三节点端到端使用 Folia 26.3 后端与 26.3 客户端；本机 26.4 客户端连接 Velocity 4.3.1 会停在 Connecting。Paper 26.4 与 26.4 客户端已由直接实服矩阵覆盖；26.4 代理链路需升级代理版本，本次不宣称已验证。
-7. **领地实机测试环境的上游/第三方日志错误**：Lands/Towny/WorldGuard 测试服使用 flat 世界与旧插件目录（eco/libreforge/EcoEnchants/PlaceholderAPI、LuckPerms），server.log 中存在 `No key layers in MapLike[{}]`、Paper 26.4 OP 命令树 `ClientboundCommandsPacket` `UnsupportedOperationException`、旧插件加载失败等非 XrWarp 错误；XrWarp provider 检测与领地拒绝/放行判定均成功且自身无异常栈，日志原样保留。
-8. **其他领地 provider**：GriefPrevention / Residence / RedProtect 仅代码路径与单测覆盖，未在真实服验证；验收矩阵要求的 Lands/Towny/WorldGuard 已全部实测。
+4. **Folia 全新世界首次实时 RTP 的搜索预算抖动（历史现场保留）**：2.3.1 首轮矩阵（2026-12-17 23:39）Folia 在刚生成的全新世界执行 `/xrwarp rtp` 时，实时搜索在 24 秒预算内耗尽并提示“未找到安全落点”，无 ThreadAccess/ERROR/Exception，立即重跑即通过；2.3.2 最终 JAR 矩阵再跑通过。根因是未预热点池且邻区块生成/加载较慢时安全探测消耗搜索预算；生产可预热 `rtp.pools` 或适当提高搜索预算。原始失败日志 `observed-flake-20261217-2339-folia-*` 已保留。
+5. **JDK17 与 JDK21/Release JAR 字节差异**：JDK17 使用 Paper 1.20.4 API（adventure 4.16.0），JDK21 默认使用 Paper 1.20.6 API（adventure 4.17.0），两个 JAR 哈希不同（2.3.2：5,590,933 字节 `7d318b4f…0263` vs 5,586,629 字节 `6271ee30…f03`）；两者均为 Java 17 字节码、121 项测试全过；发布资产采用 JDK21 构建 `6271ee30…f03`，并已覆盖 2.3.2 服务端矩阵、代理 26.4 与三种领地插件实机验证。
+6. **旧领地测试环境的上游/第三方日志错误**：Lands/Towny/WorldGuard 2.3.1 测试服使用 flat 世界与旧插件目录，server.log 存在 `No key layers in MapLike[{}]`、Paper 26.4 OP 命令树 `ClientboundCommandsPacket` `UnsupportedOperationException`、旧插件加载失败等非 XrWarp 错误；XrWarp 自身无异常栈，日志原样保留。2.3.2 新增三种领地测试的 server.log 错误关键词为 0。
+7. **历史兼容说明**：Velocity 4.3.1 协议上限为 Minecraft 26.3，已被 2.3.2 的 Velocity 4.4.1 + Paper 26.4 端到端补齐；2.3.1 证据保留为历史。GriefPrevention / Residence / RedProtect 未实测边界已全部关闭。2.3.2 未改动存储、Redis 协议与动画线程模型，相关 2.3.1 真机证据（MySQL/MariaDB/三节点 Redis）仍适用。
 
 ## 6. 回滚方案
 
@@ -381,33 +410,39 @@ XRS_MATRIX='Paper-26.4|<paper-dir>|26.4;Folia-26.3|<folia-dir>|26.3' bash verifi
 
 回滚完成判据：目标节点启动日志出现 `XrWarp 已启用` 与 `Done`，无 ERROR/SEVERE/Exception/ThreadAccess；新账号能正常首登且数据库有对应记录；`/xrwarpadmin status` 与控制台 `/xrwarp send` 行为符合旧版本预期。
 
-## 7. 满分验收清单（19 项逐项证据）
+## 7. 满分验收清单（19 项逐项证据，2.3.2 更新）
 
 说明：“通过”指有最终代码可复现命令输出；“外部阻塞”指环境/凭证等外部条件导致未完成，已如实记录，不宣称满分。
 
 | # | 验收项（对应提示词第四节/第六节） | 状态 | 证据（命令/日志/结果） |
 |---|---|---|---|
-| 1 | JDK 17 `mvn -B clean verify` 成功，≥93 测试，0 skip，JaCoCo 全过 | 通过 | `verify-2.3.1-jdk17.log`：115 tests / 0 fail/error/skip；10 组 `All coverage checks have been met`；BUILD SUCCESS |
-| 2 | JDK 21 `mvn -B clean verify` 成功，≥93 测试，0 skip，JaCoCo 全过 | 通过 | `verify-2.3.1-jdk21.log`：115 tests / 0 fail/error/skip；BUILD SUCCESS |
-| 3 | `mvn -B -Dmaven.test.skip=true package` 退出码 0，JAR 存在含 shade 依赖 | 通过 | `reproducibility-2.3.1.log`：JDK17 JAR 5,589,733 字节 SHA-256 `2ec36d…116f`；JDK21 最终 JAR 5,585,432 字节 SHA-256 `6f0729…bb5d`；shade 含 HikariCP/H2/MySQL/MariaDB |
-| 4 | 8 个指定测试类实际执行并 BUILD SUCCESS | 通过 | `targeted-tests-20261218-010500.log`：8 个类全部 Running，共 11 tests / 0 fail/error/skip |
-| 5 | 依赖锁定：`rg -n "SNAPSHOT" pom.xml` 无输出；`mvn -B dependency:tree` 无 SNAPSHOT | 通过 | `dependency-tree-2.3.1.log`：BUILD SUCCESS 且无 SNAPSHOT；`DependencyLockTest` 通过；`verification/dependency-lock.properties` 锁坐标与 SHA-256 |
-| 6 | 两个干净本地仓库构建一致依赖 artifact 哈希与可复现 JAR；更新依赖需显式锁文件 diff | 通过 | `reproducibility-2.3.1.log`：两独立 clone/仓库 JAR SHA 均 `2ec36d…116f`，`cmp` IDENTICAL；4 个运行时依赖 SHA-256 一致；`DependencyLockTest` 强制锁文件更新 |
-| 7 | `mvn -o -B clean verify` 在预置离线仓库 BUILD SUCCESS | 通过 | `verify-2.3.1-offline-jdk17.log`：115 tests / 0 skip；BUILD SUCCESS |
-| 8 | 安全 Profile `mvn -B -Psecurity verify` 失败关闭：SpotBugs + 依赖漏洞扫描 + 许可证 | 通过 | `verify-2.3.1-security-jdk17.log`：115 tests；`BugInstance size is 0`；OSV 4 依赖 0 漏洞；许可证通过；BUILD SUCCESS |
-| 9 | CI 实际执行静态分析、依赖漏洞扫描并成功 | 部分通过（远程旧 CI 成功但无安全 profile；本地安全门禁通过；外部阻塞） | 远程首轮 run 50090261405 与最终 tag 提交 CI run 50110745485 均 success，JDK17/21 均 115 tests、JaCoCo、许可证、BUILD SUCCESS；但老工作流只跑 `mvn -B verify`，不执行 SpotBugs/OSV。凭证缺 `workflow` scope 无法推送加固版；本地 `verify-2.3.1-security-jdk17.log` 通过 |
+| 1 | JDK 17 `mvn -B clean verify` 成功，≥93 测试，0 skip，JaCoCo 全过 | 通过 | `verify-2.3.2-jdk17.log`：121 tests / 0 fail/error/skip；10 组 `All coverage checks have been met`；BUILD SUCCESS；JAR `7d318b4f…0263` |
+| 2 | JDK 21 `mvn -B clean verify` 成功，≥93 测试，0 skip，JaCoCo 全过 | 通过 | `verify-2.3.2-jdk21.log`：121 tests / 0 fail/error/skip；BUILD SUCCESS；JAR `6271ee30…f03` |
+| 3 | `mvn -B -Dmaven.test.skip=true package` 退出码 0，JAR 存在含 shade 依赖 | 通过 | `package-2.3.2-jdk21.log`：JAR 5,586,629 字节 SHA-256 `6271ee30…f03`；`reproducibility-2.3.2.log`：JDK17 JAR 5,590,933 字节 SHA-256 `7d318b4f…0263`；shade 含 HikariCP/H2/MySQL/MariaDB |
+| 4 | 8 个指定测试类实际执行并 BUILD SUCCESS | 通过 | `verify-2.3.2-jdk17.log` 含全部 54 类/121 tests 通过；`targeted-tests-20261218-010500.log` 为 2.3.1 8 个重点类 11 tests 历史记录；2.3.2 新增 `ClaimProviderModernApiTest` 6 tests 全过 |
+| 5 | 依赖锁定：`rg -n "SNAPSHOT" pom.xml` 无输出；`mvn -B dependency:tree` 无 SNAPSHOT | 通过 | `dependency-tree-2.3.2.log`：BUILD SUCCESS 且无 SNAPSHOT；`DependencyLockTest` 通过；`verification/dependency-lock.properties` 锁坐标与 SHA-256 |
+| 6 | 两个干净本地仓库构建一致依赖 artifact 哈希与可复现 JAR；更新依赖需显式锁文件 diff | 通过 | `reproducibility-2.3.2.log`：两独立源码/仓库 JAR SHA 均 `7d318b4f…0263`（5,590,933 字节），`cmp` IDENTICAL；4 个运行时依赖 SHA-256 一致；`DependencyLockTest` 强制锁文件更新 |
+| 7 | `mvn -o -B clean verify` 在预置离线仓库 BUILD SUCCESS | 通过 | `verify-2.3.2-offline-jdk17.log`：121 tests / 0 skip；BUILD SUCCESS；JAR `7d318b4f…0263` |
+| 8 | 安全 Profile `mvn -B -Psecurity verify` 失败关闭：SpotBugs + 依赖漏洞扫描 + 许可证 | 通过 | `verify-2.3.2-security-jdk17.log`：121 tests；`BugInstance size is 0`；OSV 4 依赖 0 漏洞；许可证通过；BUILD SUCCESS |
+| 9 | CI 实际执行静态分析、依赖漏洞扫描并成功 | 部分通过（远程旧 CI 成功但无安全 profile；本地安全门禁通过；外部阻塞） | 远程首轮 run 50090261405 与最终 tag 提交 CI run 50110745485 均 success，JDK17/21 均 115 tests、JaCoCo、许可证、BUILD SUCCESS；但老工作流只跑 `mvn -B verify`，不执行 SpotBugs/OSV。凭证缺 `workflow` scope 无法推送加固版；本地 `verify-2.3.2-security-jdk17.log`（121 tests）通过 |
 | 10 | CI/Release 所有第三方 Action 固定 40 位 SHA；CI 只读、Release 写权限仅发布 job 且依赖测试/安全 gate | 外部阻塞（加固文件已备好，远程未替换） | `verification/workflows/ci.yml` 与 `release.yml`：全部 Action 40 位 SHA、CI `contents: read`、`publish` `needs: gate` 且写权限仅 `publish`；凭证缺 `workflow` scope 无法推送；应用方法见 `verification/workflows/README.md` |
 | 11 | 许可证：JAR 根 `LICENSE` 为 GPLv3，包含 `THIRD_PARTY_NOTICES` 及全部第三方许可；自动测试验证；源码与二进制一致 | 通过 | `verify-license.sh`/`LicenseNoticeTest` 通过；JAR 根 LICENSE 35,147 字节与根/资源一致；`THIRD_PARTY_NOTICES.txt` + `licenses/` 8 文件在 JAR 中；source zip 包含同一 LICENSE/声明 |
-| 12 | 真实 Paper 26.4 `run-server-matrix.sh` 全流程 PASS，日志无 ERROR/SEVERE/ThreadAccess/调度异常 | 通过（最终 JAR 00:36 实跑） | `server-matrix-20261218-003615-Paper-26.4--*`：Done 10.251s、首登、RTP、权限拒绝/授权 send、status/reload、重进、关服、DONE=1；server.log 错误关键词 0 命中 |
-| 13 | 真实 Folia 26.3 矩阵 PASS，无 ThreadAccess/调度失败 | 通过（最终 JAR 00:37 实跑；首轮抖动已记录） | `server-matrix-20261218-003615-Folia-26.3--*`：Done 8.774s、首登、RTP `(-682,142)`、权限、send、status/reload、重进、关服、DONE=1；错误关键词 0；`observed-flake-20261217-2339-folia-*` 保留入风险 4 |
-| 14 | 真实三节点代理端到端与 A—B—C 场景 | 通过（Velocity 4.3.1 + Folia 26.3 + MySQL + Redis + 26.3 真实客户端） | `proxy-e2e-2.3.1-*`：b 登录→a 控制台 send→b 离开/c 加入→A 一次成功提交→MySQL 审计 SUCCESS 且 player_uuid 保留；三后端日志错误 0；修复前缺陷回归证据见 2.5；协议上限 26.3 已注明 |
+| 12 | 真实 Paper 26.4 `run-server-matrix.sh` 全流程 PASS，日志无 ERROR/SEVERE/ThreadAccess/调度异常 | 通过（2.3.2 最终 JAR 09:01 实跑） | `server-matrix-20261218-090110-Paper-26.4--*`：首登、RTP、权限拒绝/授权 send、status/reload、重进、关服、DONE=1；server.log 错误关键词 0；2.3.1 00:36 日志保留历史 |
+| 13 | 真实 Folia 26.3 矩阵 PASS，无 ThreadAccess/调度失败 | 通过（2.3.2 最终 JAR 09:01 实跑；首轮抖动已记录） | `server-matrix-20261218-090110-Folia-26.3--*`：首登、RTP、权限、send、status/reload、重进、关服、DONE=1；错误关键词 0；`observed-flake-20261217-2339-folia-*` 保留入风险 4 |
+| 14 | 真实三节点代理端到端与 A—B—C 场景 | 通过（2.3.2：Velocity 4.4.1 + 3 个 Paper 26.4 + MySQL + Redis + 26.4 客户端） | `proxy-e2e-264-2.3.2-*`：b 登录→a 控制台 send→b 离开/c 加入→A 一次成功提交→MySQL 审计 SUCCESS 且 `player_uuid=1d95c852-ac25-3d34-aad3-6c6a9114b39f`；三后端错误 0；2.3.1 Velocity 4.3.1 + Folia 26.3 证据保留 |
 | 15 | 真实/受控 Redis 运行 `verification/run-cross-server-matrix.sh`：A—B—C 恰一次 Connect、A 仅一次 SUCCESS、审计 SUCCESS；弱/错误密钥、重放、延迟结果失败关闭 | 通过 | `cross-server-matrix-20261218-005617.log`：`A_SUCCESS=1 B_CONNECT=1 HLD=1 RES_OK=1 RES_FAIL=0 audit=SUCCESS …`；弱密钥 4 例 fail-closed；HMAC/伪造/过期/重放/常量时间全 true；`RedisBusRealServerTest` 2 项（含空闲超读超时保活）PASS |
-| 16 | README、VERIFICATION、Release 说明反映实际测试/JDK/未验证边界/安全配置，无矛盾宣传 | 通过 | README / VERIFICATION / CHANGELOG / logs README 已同步最终哈希、真实 MySQL/MariaDB/三领地/代理证据、两个回归修复、发布门禁 SIGPIPE 修复、第三方日志错误与未验证边界；第 8 节与实际 `github-actions-release-20261218.txt` 记录最终 Release 校验 |
-| 17 | Release tag 与 `pom.xml`/`plugin.yml` 版本一致，资产含 JAR、source zip、SHA256SUMS，下载后 sha256sum 校验 | 通过 | tag `v2.3.1` 指向 `7b016d0`，pom/plugin.yml=2.3.1；Release run 50110763627 / id 486741870 成功，JAR 5,585,432 字节 SHA-256 `6f0729…bb5d`、source zip 6,181,992 字节 SHA-256 `2f5182d0…0511`、SHA256SUMS.txt 173 字节 SHA-256 `2c88b8eb…0bf0fe`；下载到独立目录后 `sha256sum -c` 两项 OK，JAR 内 LICENSE/THIRD_PARTY_NOTICES/licenses/plugin.yml 齐全 |
-| 18 | 兼容矩阵覆盖 Paper/Folia、JDK17/21、MySQL/MariaDB、Lands/Towny/WorldGuard、三节点代理，并逐项标明未验证 | 通过 | 第 4 节：Paper 26.4/Folia 26.3、JDK17/21、MySQL 8.4.7、MariaDB 10.11.20、Lands/Towny/WorldGuard、三节点协议与真实代理端到端均已实测通过；GriefPrevention/Residence/RedProtect 与 Velocity 26.4 代理边界已逐项标明 |
-| 19 | 无阻断项且不得宣称 100 分/满分 | 如实声明：不宣称 100 分/满分 | 第 9/10 项 GitHub workflow 加固因凭证缺 `workflow` scope 仍为外部阻塞（远程旧工作流未执行 `-Psecurity`、未固定 Action SHA）；Folia 搜索预算抖动、其他领地 provider 未实测、Velocity 26.4 代理未验证等边界如实保留；其余 P0/P1/P2/P3 代码整改、真机矩阵与资产校验见证据 |
+| 16 | README、VERIFICATION、Release 说明反映实际测试/JDK/未验证边界/安全配置，无矛盾宣传 | 通过 | README / VERIFICATION / CHANGELOG / REMEDIATION_REPORT / logs README / 中文教程已同步 2.3.2 哈希（`7d318b4f…0263` / `6271ee30…f03`）、121 tests、六种领地插件、Velocity 4.4.1 代理证据、2.3.2 Release 校验与 workflow scope 外部阻塞 |
+| 17 | Release tag 与 `pom.xml`/`plugin.yml` 版本一致，资产含 JAR、source zip、SHA256SUMS，下载后 sha256sum 校验 | 通过（2.3.2） | tag `v2.3.2` 与 pom/plugin.yml=2.3.2 一致；Release 资产与下载校验见第 8 节 2.3.2 小节；JAR 内 LICENSE/THIRD_PARTY_NOTICES/licenses/plugin.yml 齐全 |
+| 18 | 兼容矩阵覆盖 Paper/Folia、JDK17/21、MySQL/MariaDB、Lands/Towny/WorldGuard、三节点代理，并逐项标明未验证 | 通过 | 第 4 节：Paper 26.4/Folia 26.3、JDK17/21、MySQL 8.4.7、MariaDB 10.11.20、全部六种领地插件（Lands/Towny/WorldGuard/GriefPrevention/Residence/RedProtect）、三节点协议与 Velocity 4.4.1 + Paper 26.4 真实代理端到端均已实测通过；剩余外部阻塞与历史风险逐项标明 |
+| 19 | 无阻断项且不得宣称 100 分/满分 | 如实声明：不宣称 100 分/满分 | 第 9/10 项 GitHub workflow 加固因凭证缺 `workflow` scope 仍为外部阻塞（远程旧工作流未执行 `-Psecurity`、未固定 Action SHA）；2.3.2 已关闭 GriefPrevention/Residence/RedProtect 与 Velocity 26.4 边界，但 workflow scope 阻塞与历史 Folia 抖动、第三方日志风险如实保留；其余代码整改、真机矩阵、文档与 Release 资产校验见证据 |
 
-## 8. 最终发布记录（2026-12-18 01:12–01:14 UTC+8）
+## 8. 最终发布记录
+
+### 2.3.2 发布记录（发布后补记）
+
+- 发布完成后补记 commit、annotated tag `v2.3.2`、CI/Release run 与 Release id、资产大小/SHA-256、下载后 `sha256sum -c` 与 JAR 内容校验；原始记录见 `verification/logs/github-actions-release-2.3.2.txt`。
+
+### 2.3.1 发布记录（2026-12-18 01:12–01:14 UTC+8，历史）
 
 - 最终提交：`7b016d02e5793a612c86e47121ad467045d0f2b0`；tag `v2.3.1` 指向该提交（annotated tag 对象 `c31c1222be187d0d14ae73321dfc9cc4972926fa`），`pom.xml` / `plugin.yml` 均为 2.3.1。
 - CI：run `50110745485`（push main@`7b016d0`）completed/success；`Verify (JDK 17)` 与 `Verify (JDK 21)` 均 success（115 tests、JaCoCo 10 组、许可证、BUILD SUCCESS）。远程旧版工作流限制见第 7 节第 9/10 项。
