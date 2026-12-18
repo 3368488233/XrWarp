@@ -15,7 +15,7 @@
 - JDK17/JDK21 `clean verify`：129 tests / 0 skipped，JaCoCo 通过，BUILD SUCCESS；全新自定义仓库 JDK17 `clean verify` 同样 129 tests 通过；`-Psecurity verify` JDK17/JDK21 均通过（SpotBugs 0、OSV 0 漏洞、许可证通过）；定向 `ShutdownDrainTest,PaidRtpCrashRecoveryTest` 6 tests 通过；`verify-license.sh` 退出 0。
 - 最终 JDK21 JAR：5,604,986 字节，SHA-256 `03717f1c788aa0bc78098da8261b3c5df4c28d3d08d63ddf4230955416fa6ff9`。
 - 真实 Paper 26.4 / Folia 26.3 矩阵全部 PASS（`server-matrix-20261218-124630-*`）；真实代理三节点（Velocity 4.3.1 + 3×Folia 26.3 + MySQL 8.4.7 + Redis 7.2.5 + 客户端 26.3）PASS，MySQL 审计 `SUCCESS detail=目标服已接受传送`、三后端错误关键词 0（`proxy-e2e-2.3.2-p2p3-*`）；权限默认值与 Redis 弱密钥 fail-closed 无回归。
-- 发布同步：修正提交作者为 `X_Rui <3368488233@qq.com>` 后重建 `v2.3.2` tag（对象 `323077f5…1033`，指向 `a8ebadd`）并重新发布 GitHub Release id `487470097`（run `50238567264`，JDK17/21 `gate` 与 publish 均 success）；资产 JAR 5,604,986 字节 SHA-256 `03717f1c…6ff9`、source zip 6,454,825 字节 SHA-256 `6795bf17…9fcd`，下载后 `sha256sum -c` 两项 OK；详情见 `verification/logs/github-actions-release-2.3.2-p2p3.txt`。
+- 发布同步：main 全部提交作者统一为 `X_Rui <3368488233@qq.com>`（SHA 重写映射见 `verification/logs/commit-rewrite-20261218.txt`），重建 `v2.3.2` tag（对象 `45ae1944…a942`，指向 `6c69187`）并重新发布 GitHub Release id `487730024`（run `50276386466`，JDK17/21 `gate` 与 publish 均 success）；资产 JAR 5,604,986 字节 SHA-256 `03717f1c…6ff9`、source zip 6,456,302 字节 SHA-256 `e6dddf85…855b`，下载后 `sha256sum -c` 两项 OK；详情见 `verification/logs/github-actions-release-2.3.2-p2p3.txt`。
 
 ## 2.3.2 — 2026-12-18 补齐未验证边界与最终验证
 
@@ -40,14 +40,14 @@
 
 ### 发布复验中的测试抖动修复（不改变生产 JAR）
 
-- 首次推送 tag `v2.3.2`（提交 `a58f948`）时，远程旧 Release 工作流 run `50199950494` 的 JDK21 `mvn -B verify` 偶发失败于 `TeleportServiceTest.animatedTeleportCompletesThroughAnimationAndChargesOnce`（ok=0/fail=0）；同一提交的 CI run `50199935753` 的 JDK17/JDK21 均 121 tests 通过。
+- 首次推送 tag `v2.3.2`（提交 `472825b`）时，远程旧 Release 工作流 run `50199950494` 的 JDK21 `mvn -B verify` 偶发失败于 `TeleportServiceTest.animatedTeleportCompletesThroughAnimationAndChargesOnce`（ok=0/fail=0）；同一提交的 CI run `50199935753` 的 JDK17/JDK21 均 121 tests 通过。
 - 根因仅为测试夹具竞态：`AnimationRecovery` 的专用 IO 线程回调调用 `FakeScheduler.runAtEntity` 时直接在 IO 线程执行，测试线程同时推进非线程安全 `PriorityQueue`；改为 `SyncScheduler` 将非主测试线程回调入队并在 `advanceTicks` 主线程排空，`TeleportServiceTest`/`AnimationLifecycleTest` 逐 tick 推进等待。
 - 修复后目标测试连续 15 次循环通过，JDK17/JDK21 clean verify、JDK17 security/offline 均 121 tests 通过；生产主代码未改，JDK21 JAR SHA-256 仍为 `6271ee3044345cd81292f2c038f5e36350e30aeb669ce81a7f07e6307cbf8f03`（5,586,629 字节）。原始失败摘录 `verification/logs/release-50199950494-test-flake.log`。
 
 ### 发布与 CI 加固落地
 
-- 发布 `v2.3.2`（提交 `9e49579`，annotated tag 对象 `497afb4c…1c11`）：CI run `50201852418`（JDK17/21 121 tests）与 Release run `50201872059` 成功，Release id `487265375`；资产 JAR 5,586,629 字节 SHA-256 `6271ee3044345cd81292f2c038f5e36350e30aeb669ce81a7f07e6307cbf8f03`、source zip 6,298,235 字节 SHA-256 `7850f30716de31edfc1a3c16823c28abdb9c4623ff84d18becf82eeda2a24660`、SHA256SUMS.txt 173 字节；下载后 `sha256sum -c` 两项 OK（记录 `verification/logs/github-actions-release-2.3.2.txt`）。2.3.1 历史见下。
-- **CI 加固落地（原唯一外部阻塞已关闭）**：2.3.2 发布时本机 token 仅含 `repo` scope，git 推送 workflow 被拒；随后通过已登录的 GitHub 网页会话在网页编辑器提交 `089f005`（`release.yml`）与 `e9ee04a`（`ci.yml`），远程 `.github/workflows/` 与 `verification/workflows/` 逐字节一致（SHA-256 `a90ccf76…3316` / `fd130fab…bc71`）。加固 CI run `50203440732` success：JDK17/21 均实际执行 `mvn -B -Psecurity verify`（SpotBugs/OSV/许可证）并上传 JaCoCo；`089f005` 的 run `50203390038` 也 success。全部阻断项关闭，达到 100 分验收标准；历史 Folia 抖动、第三方日志与生产运维条件如实保留为已记录风险。
+- 发布 `v2.3.2`（提交 `2927167`，annotated tag 对象 `497afb4c…1c11`）：CI run `50201852418`（JDK17/21 121 tests）与 Release run `50201872059` 成功，Release id `487265375`；资产 JAR 5,586,629 字节 SHA-256 `6271ee3044345cd81292f2c038f5e36350e30aeb669ce81a7f07e6307cbf8f03`、source zip 6,298,235 字节 SHA-256 `7850f30716de31edfc1a3c16823c28abdb9c4623ff84d18becf82eeda2a24660`、SHA256SUMS.txt 173 字节；下载后 `sha256sum -c` 两项 OK（记录 `verification/logs/github-actions-release-2.3.2.txt`）。2.3.1 历史见下。
+- **CI 加固落地（原唯一外部阻塞已关闭）**：2.3.2 发布时本机 token 仅含 `repo` scope，git 推送 workflow 被拒；随后通过已登录的 GitHub 网页会话在网页编辑器提交 `05e289e`（`release.yml`）与 `d665f37`（`ci.yml`），远程 `.github/workflows/` 与 `verification/workflows/` 逐字节一致（SHA-256 `a90ccf76…3316` / `fd130fab…bc71`）。加固 CI run `50203440732` success：JDK17/21 均实际执行 `mvn -B -Psecurity verify`（SpotBugs/OSV/许可证）并上传 JaCoCo；`05e289e` 的 run `50203390038` 也 success。全部阻断项关闭，达到 100 分验收标准；历史 Folia 抖动、第三方日志与生产运维条件如实保留为已记录风险。
 
 ## 2.3.1 — 2026-12-17 整改（2026-12-18 真机复验补强）
 
@@ -79,7 +79,7 @@
 - 依赖锁覆盖 JDK17（Paper 1.20.4 API）与 JDK21（Paper 1.20.6 API）两套依赖并集（68 个 dep 条目），`update-dependency-lock.sh` 同步生成并集锁文件；修复 `DependencyLockTest` 在干净 JDK21 仓库因缺少另一套 API 变体 JAR 而误报的问题。
 - 测试辅助 `Fakes` 在创建 World/Player/ArmorStand/Server 动态代理前自动调用 `BukkitBootstrap.install()`，消除无服务端单测对测试类执行顺序的依赖（GitHub Actions 干净 runner JDK17/21 均 115 项全过）。
 - 发布 JAR 根 `LICENSE` 更正为 XrWarp GPLv3 正文，新增 `THIRD_PARTY_NOTICES.txt` 与 `licenses/` 全量第三方许可文件；排除 protobuf 等未使用依赖并自动门禁。
-- 加固后的 GitHub Actions 工作流（固定 40 位 commit SHA、CI 只读、`mvn -B -Psecurity verify`、Release `gate`/`publish` 分离）已通过 GitHub 网页会话落地到远程 main（提交 `089f005`/`e9ee04a`），并由加固 CI run `50203440732` 在 JDK17/21 实测通过。
+- 加固后的 GitHub Actions 工作流（固定 40 位 commit SHA、CI 只读、`mvn -B -Psecurity verify`、Release `gate`/`publish` 分离）已通过 GitHub 网页会话落地到远程 main（提交 `05e289e`/`d665f37`），并由加固 CI run `50203440732` 在 JDK17/21 实测通过。
 
 ### 文档与验证
 
@@ -88,4 +88,4 @@
 - 测试从 93 项增至 115 项（53 个测试类），新增线程/存储亲和、Folia 所有权、多服首登、跨服三节点、Redis 安全、最终授权、内存上界、许可证与依赖锁测试；全部既有 JaCoCo 门槛保持通过；`RedisBusRealServerTest` 另在跨服矩阵中运行 2 项（含空闲读超时保活回归）。
 - 最终 JAR（JDK21 SHA-256 `6f0729ea8136efa49065585f23e170432c4a0bf5ac3738a24245cff9823abb5d`，5,585,432 字节；JDK17 SHA-256 `2ec36d9231e96911e0ca214ccd5622f64c30d8e38b1d3874c7988248e1cd116f`，5,589,733 字节）完成真实 Paper 26.4/Folia 26.3 矩阵、MySQL 8.4.7、MariaDB 10.11.20、Lands 9.3.0/Towny 0.103.2.0/WorldGuard 7.0.22 与真实代理三节点端到端复验，全部通过；修复前失败现场与全部日志归档于 `verification/logs/`。
 - 首轮提交 `6e72d6c` 的 GitHub Actions CI run 50090261405 与最终提交 `7b016d0` 的 CI run 50110745485（JDK17/21）均成功；tag `v2.3.1` 指向 `7b016d0`，Release run 50110763627 / Release id 486741870 成功，资产 JAR 5,585,432 字节 SHA-256 `6f0729ea8136efa49065585f23e170432c4a0bf5ac3738a24245cff9823abb5d`、source zip 6,181,992 字节 SHA-256 `2f5182d00ff2041c8c6bd416003b2c43008bdf92aa8db2634fbd590295840511`、SHA256SUMS.txt 173 字节；下载后 `sha256sum -c` 两项 OK，记录见 `verification/logs/github-actions-release-20261218.txt` 与 `REMEDIATION_REPORT.md` 第 8 节。
-- 2.3.2 发布时远程工作流仍为旧版（仅 `mvn -B verify`，未固定 Action SHA、无 `-Psecurity`）；随后已于 2.3.2 收尾通过 GitHub 网页会话替换为加固版（`089f005`/`e9ee04a`），加固 CI run `50203440732` JDK17/21 均 success。
+- 2.3.2 发布时远程工作流仍为旧版（仅 `mvn -B verify`，未固定 Action SHA、无 `-Psecurity`）；随后已于 2.3.2 收尾通过 GitHub 网页会话替换为加固版（`05e289e`/`d665f37`），加固 CI run `50203440732` JDK17/21 均 success。

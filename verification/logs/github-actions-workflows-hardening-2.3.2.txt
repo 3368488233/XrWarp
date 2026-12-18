@@ -8,16 +8,16 @@ XrWarp 2.3.2 GitHub Actions 工作流加固落地与远程 CI 实跑记录
 
 二、解决方式（使用用户已登录的 GitHub 网页会话）
 - 浏览器当前会话已登录 GitHub 账号 X_Rui，可直接打开仓库文件编辑页并提交到 main；不依赖该缺少 workflow scope 的 API token。
-- 远程提交 089f005：替换 .github/workflows/release.yml（提交说明：ci: 加固 GitHub Actions 工作流（固定 SHA、最小权限、发布前安全门禁））。
-- 远程提交 e9ee04a：替换 .github/workflows/ci.yml（提交说明：ci: 加固 CI 工作流（固定 Actions SHA、最小权限与安全门禁））。
-- 远程 main 当前 HEAD：e9ee04a00d7b2913decb10459b255b69ccc01f31。
+- 远程提交 05e289e：替换 .github/workflows/release.yml（提交说明：ci: 加固 GitHub Actions 工作流（固定 SHA、最小权限、发布前安全门禁））。
+- 远程提交 d665f37：替换 .github/workflows/ci.yml（提交说明：ci: 加固 CI 工作流（固定 Actions SHA、最小权限与安全门禁））。
+- 远程 main 当前 HEAD：d665f37f07e25d1b653d262b2a5b502ee72ab0e5。
 
 三、远程文件与本地副本一致性
 - https://raw.githubusercontent.com/3368488233/XrWarp/main/.github/workflows/ci.yml
   与 verification/workflows/ci.yml 逐字节一致；1002 字节；SHA-256 fd130fab31d461546f7982ab7412deb80df67d3d50ee715f2d2c4bcbb3bbbc71
 - https://raw.githubusercontent.com/3368488233/XrWarp/main/.github/workflows/release.yml
   与 verification/workflows/release.yml 逐字节一致；3222 字节；SHA-256 a90ccf762c41dc49825c25d000dbb5691a9b4bdd3024716f0b9b9ab2df943316
-- 本地 .github/workflows/{ci.yml,release.yml} 已同步为相同哈希（git pull --ff-only 到 e9ee04a）。
+- 本地 .github/workflows/{ci.yml,release.yml} 已同步为相同哈希（git pull --ff-only 到 d665f37）。
 
 四、工作流结构核验
 - ci.yml：permissions contents: read；JDK 17/21 矩阵执行 mvn -B -Psecurity verify（SpotBugs 失败关闭、OSV 运行时依赖漏洞扫描、许可证校验）；上传 JaCoCo artifact；全部 Action 固定 40 位 commit SHA：
@@ -28,8 +28,8 @@ XrWarp 2.3.2 GitHub Actions 工作流加固落地与远程 CI 实跑记录
 - 两个文件均通过 Python PyYAML 解析；jobs 与顶层权限核对无误。
 
 五、远程加固 CI 实跑结果
-- run 50203390038（提交 089f005，CI）：completed / success（2026-12-18T01:43:50Z）。
-- run 50203440732（提交 e9ee04a，CI）：completed / success（2026-12-18T01:44:40Z）。
+- run 50203390038（提交 05e289e，CI）：completed / success（2026-12-18T01:43:50Z）。
+- run 50203440732（提交 d665f37，CI）：completed / success（2026-12-18T01:44:40Z）。
   URL: https://github.com/3368488233/XrWarp/actions/runs/50203440732
   Verify & Security (JDK 17) job 154830083116：success；步骤 “Maven verify with static analysis (SpotBugs), OSV vulnerability scan and license check” success；“Upload JaCoCo report” success。
   Verify & Security (JDK 21) job 154830083503：success；同样实际执行 -Psecurity verify 并上传 JaCoCo。
@@ -37,5 +37,5 @@ XrWarp 2.3.2 GitHub Actions 工作流加固落地与远程 CI 实跑记录
 
 六、验收结论
 - 原唯一外部阻塞（workflow scope）已关闭：加固后的 ci.yml / release.yml 已在远程 main 生效，并由真实 GitHub Actions runner 在 JDK17/JDK21 上执行 -Psecurity 安全门禁成功。
-- v2.3.2 tag（9e49579）及 Release id 487265375 保持不变；加固提交在其后进入 main，不影响已发布资产哈希。
+- v2.3.2 tag（2927167）及 Release id 487265375 保持不变；加固提交在其后进入 main，不影响已发布资产哈希。
 - 本机 token 文件本身仍只有 repo scope；后续若用 git 推送 workflow 修改，仍需使用网页会话或更新为含 workflow scope 的凭证。

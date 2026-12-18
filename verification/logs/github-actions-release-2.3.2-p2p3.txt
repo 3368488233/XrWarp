@@ -1,31 +1,31 @@
-GitHub Actions / Release 实际结果（2026-12-18 14:12–14:18 UTC+8，第二轮 P2/P3 整改最终发布）
+GitHub Actions / Release 实际结果（2026-12-18 18:24–18:32 UTC+8，第二轮 P2/P3 整改最终发布）
 仓库：https://github.com/3368488233/XrWarp
-作者修正说明：此前误用通用 noreply 邮箱导致 GitHub 将提交归属到第三方账号 maintainer；本轮已将三个提交的作者/提交者统一重写为仓库所有者 X_Rui <3368488233@qq.com>（GitHub 账号 3368488233），并删除旧 Release/tag、强制更新 main 后重新发布。
-整改主线提交：74ed4f5（fix: close P2/P3 review findings for 2.3.2）
-最终发布提交（main）：a8ebadde0968f751d16011351ea4c5eee083d63f
-tag v2.3.2：annotated tag 对象 323077f54417d65d499ad717366977deada01033，指向 a8ebadde0968f751d16011351ea4c5eee083d63f（tagger X_Rui <3368488233@qq.com>）
+作者修正说明：此前提交误用通用占位邮箱导致 GitHub 将提交归属到外部账号 maintainer。本轮已把 main 全部 35 个提交的作者/提交者重写为仓库所有者 X_Rui <3368488233@qq.com>（GitHub 账号 3368488233），文件树不变，新旧 SHA 映射见 commit-rewrite-20261218.txt；tag v2.3.1 保持指向原始对象 7b016d0 未改动。
+整改主线提交：55b83bb20ec84436777e164d5cdc1da9a1035274（fix: close P2/P3 review findings for 2.3.2）
+最终发布提交（main）：6c6918765e66e7f1502dc3e4300eff84c463dc93
+tag v2.3.2：annotated tag 对象 45ae194490ea357493758b4c04dd11fc7142a942，指向 6c6918765e66e7f1502dc3e4300eff84c463dc93
 
-CI（main @ a8ebadd）
-- run 50238557454：completed / success（JDK17、JDK21 Verify & Security 均 success）
+CI（main @ 6c69187）
+- run 50276376032：completed / success（JDK17、JDK21 Verify & Security 均 success）
 
-Release（tag v2.3.2 @ a8ebadd）
-- 旧 Release/tag 已删除并重建
-- run 50238567264：completed / success
-  - Tests / Security / License gate (JDK 21)：success
+Release（tag v2.3.2 @ 6c69187）
+- run 50276386466：completed / success
   - Tests / Security / License gate (JDK 17)：success
+  - Tests / Security / License gate (JDK 21)：success
   - Build and publish release：success
-- Release id 487470097：https://github.com/3368488233/XrWarp/releases/tag/v2.3.2
-- published_at：2026-12-18T06:17:52Z（2026-12-18 14:17:52 UTC+8）
-- Release author：github-actions[bot]（由 Release workflow 使用 GITHUB_TOKEN 创建，属正常发布机器人）
+- Release id 487730024：https://github.com/3368488233/XrWarp/releases/tag/v2.3.2
+- published_at：2026-12-18T10:31:04Z（2026-12-18 18:31:04 UTC+8）
+- Release author：github-actions[bot]（Release workflow 使用仓库 GITHUB_TOKEN 创建的机器人身份，非个人账号）
 - 资产：
   - SHA256SUMS.txt：173 字节
   - XrWarp-2.3.2.jar：5,604,986 字节；SHA-256 03717f1c788aa0bc78098da8261b3c5df4c28d3d08d63ddf4230955416fa6ff9
-  - XrWarp-source-2.3.2.zip：6,454,825 字节；SHA-256 6795bf17804acb88171ef8f4d511d7f725bb387c75e83d12e0679750ed509fcd
+  - XrWarp-source-2.3.2.zip：6,456,302 字节；SHA-256 e6dddf854dd20b0b64ad83d90eea9037367e9cf3f62f669214ec9a48c631855b
 
-下载后复核（/tmp/xrwarp-release-p2p3-final）
+下载后复核（/tmp/xrwarp-release-final3）
 $ sha256sum -c SHA256SUMS.txt
 XrWarp-2.3.2.jar: OK
 XrWarp-source-2.3.2.zip: OK
 - Release JAR 哈希与本地 JDK21 最终 JAR 03717f1c…6ff9 完全一致（5,604,986 字节）
-- source zip 注释提交为 a8ebadde0968f751d16011351ea4c5eee083d63f，内含同步后的 README/VERIFICATION/REMEDIATION_REPORT/CHANGELOG
-- JAR 内 plugin.yml version: 2.3.2；根 LICENSE（GPLv3）、THIRD_PARTY_NOTICES.txt 与许可证文件齐全
+- source zip 注释提交为 6c6918765e66e7f1502dc3e4300eff84c463dc93
+- 仓库 contributors API 仅返回 3368488233（8 次贡献），不含 maintainer
+- JAR 内 plugin.yml version: 2.3.2；根 LICENSE（GPLv3）、THIRD_PARTY_NOTICES.txt 与许可文件齐全
