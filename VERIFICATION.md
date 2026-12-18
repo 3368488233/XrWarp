@@ -4,6 +4,35 @@
 
 > 版本说明：本文件顶部新增“第 0 节 2.3.2 最终验收”，这是 2.3.2 的最终有效证据。第 1–6 节保留为 2.3.1 已发布版本的完整历史验证记录（含其 115 tests 与 2.3.1 Release 信息）；凡与 2.3.2 冲突处，以第 0 节与 2.3.2 构建/真机日志为准。
 
+## 0.0 第二轮 92.0 → 100 分 P2/P3 收尾验证（2026-12-18 12:38–12:58 +08:00）
+
+评审基线 `c943b44`（2.3.2）92.0/100、0 阻断项；本轮关闭 P2-01 关服排空、P2-02 依赖锁真实本地仓库、P2-03 收费 RTP 持久化崩溃恢复、P3-01 同步兼容入口守卫。实现与逐项验收详见 `REMEDIATION_REPORT.md` 第 0.0 节；下列全部为本轮真实命令输出，日志位于 `verification/logs/`。
+
+### 0.0.1 自动化验收
+
+| 命令 | 结果 | 证据 |
+|---|---|---|
+| JDK17 `mvn -B clean verify` | **BUILD SUCCESS**；129 tests / 0 failures / 0 errors / 0 skipped；JaCoCo 全门槛通过；许可证通过；51.768s | `verify-2.3.2-p2p3-jdk17.log` |
+| JDK21 `mvn -B clean verify` | **BUILD SUCCESS**；129 tests / 0 skipped；52.249s；JAR 5,604,986 字节 SHA-256 `03717f1c788aa0bc78098da8261b3c5df4c28d3d08d63ddf4230955416fa6ff9` | `verify-2.3.2-p2p3-jdk21.log` |
+| JDK17 `mvn -B -Dmaven.repo.local=/tmp/xrwarp-m2-fresh-1p4Wp4 clean verify`（全新空仓库） | **BUILD SUCCESS**；129 tests / 0 failures / 0 skipped；不依赖 `~/.m2` | `verify-2.3.2-p2p3-customrepo-jdk17.log` |
+| `mvn -B -Psecurity verify`（JDK21；JDK17 副本复跑） | **BUILD SUCCESS**；129 tests；SpotBugs `BugInstance size is 0`；OSV 4 运行时依赖 0 漏洞；许可证通过 | `verify-2.3.2-p2p3-security-jdk21.log`、`verify-2.3.2-p2p3-security-jdk17.log` |
+| `mvn -B -Dtest=ShutdownDrainTest,PaidRtpCrashRecoveryTest test` | **BUILD SUCCESS**；6 tests / 0 failures / 0 errors / 0 skipped | `targeted-tests-20261218-p2p3.log` |
+| `bash verification/verify-license.sh target/XrWarp-2.3.2.jar` | 退出码 0；`LICENSE 校验通过`；JAR 根 LICENSE GPLv3、NOTICES 与许可文件齐全 | `license-check-2.3.2-p2p3.log` |
+
+基线失败回归证据：`baseline-p2p3-DependencyLockTest-fail.log`（原测试隔离 `user.home` 下 checked=0 失败）、`baseline-p2p3-ApiGuardTest-fail.log`（`reloadAll()` 未弃用/非异步、`begin` 未弃用，2 failures）、`baseline-p2p3-ShutdownDrain-and-PaidRtp-compile-fail.log`（基线缺少持久化日志与关服完成屏障新 API，编译失败）。
+
+### 0.0.2 真实服务端、代理与兼容矩阵
+
+| 项目 | 真实结果 | 证据 |
+|---|---|---|
+| Paper 26.4-53 + 真实客户端 26.4 | **PASS**：首登、RTP、权限拒绝/显式授权 send、admin status/reload、重进、正常关服；首登 DONE=1；H2 36864 字节；错误关键词 0；关服排空五项完成 | `server-matrix-20261218-124630-Paper-26.4--*` |
+| Folia 26.3-8 + 真实客户端 26.3 | **PASS**：上述全流程通过；首登 DONE=1；H2 36864 字节；无 ThreadAccess/错误；关服排空五项完成 | `server-matrix-20261218-124630-Folia-26.3--*` |
+| 代理三节点（默认脚本） | **PASS**：Velocity 4.3.1 + 3×Folia 26.3 后端 a/b/c + MySQL 8.4.7 + Redis 7.2.5 + 真实客户端 26.3；`xrwarp send PROXYF84B c` 后 b 离开、c 加入；MySQL `xrwarp_transfers` 终态 `SUCCESS`、`detail=目标服已接受传送`、`player_uuid=6a8802cd-4587-3b93-920f-cf1cad7bba11`；三后端 `ERROR|SEVERE|ThreadAccess|Redis 连接断开` 0 命中 | `proxy-e2e-2.3.2-p2p3-summary.log`、`-a/b/c-server.log`、`-db-query.txt` |
+| 权限默认值/Redis 弱密钥 | `xrwarp.rtp=true`、`xrwarp.crossserver=false`、`xrwarp.admin=false`；`weak_secret_cases=4 weak_secret_fail_closed=true` | `permission-defaults-2.3.2-p2p3.log` |
+| GitHub Actions 工作流 | 本轮未改 `.github/workflows/*`；加固副本与远程一致，Action 固定 40 位 SHA、CI contents: read、Release publish 依赖 gate（gate 跑 `mvn -B -Psecurity verify`） | `.github/workflows/ci.yml`、`release.yml`、历史 `github-actions-workflows-hardening-2.3.2.txt` |
+
+保留风险：收费恢复基于余额/位置启发式，并发外部经济变动会保留记录告警重试；Vault provider 需支持离线存款；Folia 首次搜索预算抖动与旧领地第三方日志错误为既有边界；本轮未移动 `v2.3.2` tag 或更新已发布 Release 资产。回滚见 `REMEDIATION_REPORT.md` 第 0.0.4 节。
+
 ## 0. 2.3.2 最终验收（2026-12-18）
 
 被测版本：`pom.xml` / `plugin.yml` / `THIRD_PARTY_NOTICES.txt` 均为 `2.3.2`。基线为已发布 `v2.3.1`（提交 `7b016d0`）；2.3.2 增量集中在现代领地插件兼容与补齐未验证边界。最终 JDK21 JAR：**5,586,629 字节**，SHA-256 `6271ee3044345cd81292f2c038f5e36350e30aeb669ce81a7f07e6307cbf8f03`；JDK17 JAR：**5,590,933 字节**，SHA-256 `7d318b4fdcac64cb9d844b9796a4ce45556bde923f34c5a88d89fddfb6280263`。

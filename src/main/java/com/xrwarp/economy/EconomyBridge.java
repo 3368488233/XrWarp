@@ -67,18 +67,35 @@ public final class EconomyBridge {
 
     public double balance(Player player) {
         if (economy == null) return Double.MAX_VALUE;
+        Double queried = queryBalance(player);
+        return queried != null ? queried : 0;
+    }
+
+    /**
+     * 查询余额，经济服务未启用、玩家为空或实现抛异常时返回 null，
+     * 供崩溃恢复区分“余额读不到”和“余额确实为 0”，避免把未知状态误判为已退款。
+     */
+    public Double queryBalance(OfflinePlayer player) {
+        if (economy == null || player == null) return null;
         try {
             Object res = getBalanceMethod.invoke(economy, player);
-            return res instanceof Number n ? n.doubleValue() : 0;
+            if (!(res instanceof Number n)) return null;
+            double value = n.doubleValue();
+            return Double.isFinite(value) ? value : null;
         } catch (Throwable t) {
-            return 0;
+            return null;
         }
     }
 
     /** 退款；用于传送失败时把已扣的费用还回去。 */
     public boolean deposit(Player player, double amount) {
+        return deposit((OfflinePlayer) player, amount);
+    }
+
+    /** 离线玩家退款（崩溃恢复时玩家尚未上线也能按 UUID 退回）。 */
+    public boolean deposit(OfflinePlayer player, double amount) {
         if (amount <= 0) return true;
-        if (economy == null || depositMethod == null) return false;
+        if (economy == null || depositMethod == null || player == null) return false;
         try {
             Object res = depositMethod.invoke(economy, player, amount);
             return transactionSucceeded(res);

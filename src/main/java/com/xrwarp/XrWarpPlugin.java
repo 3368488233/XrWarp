@@ -15,6 +15,7 @@ import com.xrwarp.command.XrWarpCommand;
 import com.xrwarp.config.XrConfig;
 import com.xrwarp.economy.EconomyBridge;
 import com.xrwarp.module.FirstJoinService;
+import com.xrwarp.module.PaidRtpJournal;
 import com.xrwarp.module.RtpModule;
 import com.xrwarp.module.TeleportService;
 import com.xrwarp.network.CrossServerService;
@@ -36,9 +37,12 @@ import org.bukkit.plugin.java.JavaPlugin;
 import java.io.File;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
@@ -73,7 +77,10 @@ public final class XrWarpPlugin extends JavaPlugin {
     private TransferRepository transferRepository;
     private LegacyH2Migrator.Report legacyH2Report = new LegacyH2Migrator.Report(0, 0, 0, 0, 0, List.of(), List.of());
     private CrossServerService crossServer;
+    private PaidRtpJournal paidJournal;
     private ExecutorService ioExecutor;
+    private volatile CompletableFuture<Void> shutdownDrain;
+    private volatile Thread shutdownDrainHook;
     private final AtomicBoolean enabled = new AtomicBoolean(false);
     private final AtomicBoolean disabling = new AtomicBoolean(false);
 
@@ -81,11 +88,8 @@ public final class XrWarpPlugin extends JavaPlugin {
     public void onEnable() {
         saveDefaultConfig();
         enabled.set(true);
-        ioExecutor = Executors.newSingleThreadExecutor(runnable -> {
-            Thread thread = new Thread(runnable, "XrWarp-IO");
-            thread.setDaemon(true);
-            return thread;
-        });
+        ioExecutor = createIoExecutor();
+        registerShutdownDrainHook();
         config = new XrConfig(this);
         scheduler = SchedulerAdapter.create(this);
         // 2.1 旧 H2 可能正好位于配置的目标路径且使用 SA/public schema；
@@ -162,7 +166,10 @@ public final class XrWarpPlugin extends JavaPlugin {
         animationRecovery = new AnimationRecovery(this, scheduler);
         animation = new RtpAnimationService(this, config, scheduler, animationRecovery);
         integration = new TeleportAnimationService(this, config, animation, combat, scheduler);
-        teleport = new TeleportService(config, scheduler, economy, combat, animation);
+        paidJournal = new PaidRtpJournal(
+                getDataFolder().toPath().resolve("paid-rtp-journal.tsv"), getLogger());
+        teleport = new TeleportService(config, scheduler, economy, combat, animation,
+                paidJournal, getLogger());
         rtp = new RtpModule(config, claims, engine, scheduler, pools, teleport, safety);
         crossServer = new CrossServerService(this, scheduler, config, transferRepository, getLogger());
 
@@ -277,11 +284,18 @@ public final class XrWarpPlugin extends JavaPlugin {
         }
     }
 
-    /** 兼容旧调用方的同步重载；命令入口优先走 {@link #reloadAllAsync}。 */
+    /**
+     * 兼容旧调用方的重载入口：不再在调用线程同步读盘，转交给
+     * {@link #reloadAllAsync} 在 IO 线程读配置并回主线程应用。
+     *
+     * @deprecated 请直接使用 {@link #reloadAllAsync(Runnable, Consumer)}；本方法在服务器线程
+     * 只提交异步任务，不执行文件或网络 I/O。
+     */
+    @Deprecated
     public void reloadAll() {
-        config.reload();
-        applyRuntimeReload();
-        if (crossServer != null) crossServer.reload();
+        reloadAllAsync(
+                () -> getLogger().fine("兼容异步重载完成"),
+                error -> getLogger().warning("兼容异步重载失败：" + error));
     }
 
     private void applyReloadSnapshot(XrConfig.Snapshot snapshot) {
@@ -380,11 +394,54 @@ public final class XrWarpPlugin extends JavaPlugin {
         task.run();
     }
 
+    /** IO 线程保持非 daemon：关服排空任务执行完之前 JVM 不会因为主线程结束而退出。 */
+    static ExecutorService createIoExecutor() {
+        return Executors.newSingleThreadExecutor(runnable -> new Thread(runnable, "XrWarp-IO"));
+    }
+
+    private void registerShutdownDrainHook() {
+        Thread previous = shutdownDrainHook;
+        if (previous != null) removeShutdownHookQuietly(previous);
+        Thread hook = new Thread(() -> {
+            CompletableFuture<Void> future = shutdownDrain;
+            if (future == null) return;
+            try {
+                future.get(30, TimeUnit.SECONDS);
+            } catch (TimeoutException e) {
+                getLogger().warning("关服排空等待超过 30 秒，JVM 将继续退出");
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            } catch (Throwable t) {
+                getLogger().fine("关服排空钩子结束时插件已停用：" + rootMessage(t));
+            }
+        }, "XrWarp-Shutdown-Drain");
+        shutdownDrainHook = hook;
+        try {
+            Runtime.getRuntime().addShutdownHook(hook);
+        } catch (IllegalStateException alreadyShuttingDown) {
+            shutdownDrainHook = null;
+        }
+    }
+
+    private static void removeShutdownHookQuietly(Thread hook) {
+        try {
+            Runtime.getRuntime().removeShutdownHook(hook);
+        } catch (IllegalStateException ignored) {
+            // JVM 正在关闭，钩子会自行等待 drain future。
+        }
+    }
+
+    /** 返回最近一次关服排空的可观测完成 future；尚未停服或重复调用时安全返回已完成 future。 */
+    public CompletableFuture<Void> shutdownDrainFuture() {
+        CompletableFuture<Void> future = shutdownDrain;
+        return future == null ? CompletableFuture.completedFuture(null) : future;
+    }
+
     @Override
     public void onDisable() {
         if (!disabling.compareAndSet(false, true)) return;
         enabled.set(false);
-        // 先停业务提交口；文件/数据库收尾交给 IO 线程顺序执行，停止阶段不阻塞主线程数秒。
+        // 先停业务提交口；文件/数据库收尾交给专用 IO 线程顺序执行，停止阶段不阻塞主线程数秒。
         if (firstJoin != null) firstJoin.shutdown();
         if (teleport != null) teleport.shutdown();
         if (engine != null) engine.shutdown();
@@ -394,25 +451,50 @@ public final class XrWarpPlugin extends JavaPlugin {
         }
         if (crossServer != null) crossServer.shutdownNetworkAsync();
         if (animationRecovery != null) animationRecovery.shutdown();
+        CompletableFuture<Void> drain = new CompletableFuture<>();
+        shutdownDrain = drain;
         ExecutorService io = ioExecutor;
         if (io != null) {
             try {
                 io.execute(() -> {
                     try {
-                        if (animationRecovery != null) animationRecovery.flushBlocking();
-                        if (firstJoinStore != null) firstJoinStore.close();
-                        if (transferRepository != null) transferRepository.close();
-                        if (database != null) database.close();
-                    } catch (Throwable t) {
-                        getLogger().warning("关闭存储时出错：" + rootMessage(t));
+                        runDrainStep("动画恢复 flush", () -> {
+                            if (animationRecovery != null) animationRecovery.flushBlocking();
+                        });
+                        runDrainStep("FirstJoin 队列", () -> {
+                            if (firstJoinStore != null) firstJoinStore.close();
+                        });
+                        runDrainStep("审计", () -> {
+                            if (transferRepository != null) transferRepository.close();
+                        });
+                        runDrainStep("数据库", () -> {
+                            if (database != null) database.close();
+                        });
+                        runDrainStep("收费 RTP 日志", () -> {
+                            if (teleport != null) teleport.closePaidJournal();
+                        });
+                        getLogger().info("关服存储排空完成：动画恢复 flush、FirstJoin 队列、审计、数据库全部完成");
+                    } finally {
+                        drain.complete(null);
                     }
                 });
-            } catch (RejectedExecutionException ignored) {
-                // IO 线程已关闭：插件处于重复停用路径。
+            } catch (RejectedExecutionException rejected) {
+                drain.complete(null);
             }
             io.shutdown();
+        } else {
+            drain.complete(null);
         }
         if (scheduler != null) scheduler.shutdown();
+    }
+
+    private void runDrainStep(String label, Runnable task) {
+        try {
+            task.run();
+            getLogger().info("关服排空完成：" + label);
+        } catch (Throwable t) {
+            getLogger().warning("关服排空失败：" + label + "：" + rootMessage(t));
+        }
     }
 
     public XrConfig config() {

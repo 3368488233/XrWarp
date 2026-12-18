@@ -1,0 +1,25 @@
+== plugin.yml 权限默认值（2026-12-18 P2/P3 整改后）
+permissions:
+  xrwarp.rtp:
+    description: 允许使用随机传送
+    default: true
+  xrwarp.crossserver:
+    description: 允许使用 /xrwarp send 跨服传送（必须由权限插件显式授予）
+    default: false
+  xrwarp.admin:
+    description: 允许使用 XrWarp 管理命令（必须由权限插件显式授予）
+    default: false
+  xrwarp.rtp.animation.bypass:
+    description: 跳过随机传送动画，直接传送到落点
+    default: false
+
+== Redis 弱密钥 fail-closed 证据（verify-2.3.2-p2p3-jdk17.log）
+[INFO] Running com.xrwarp.network.RedisAuthHardeningTest
+XRW2-EVIDENCE redis-auth: strong_secret_connected=true hmac_sha256=true plaintext_absent=true forged_rejected=true wrong_key_rejected=true expired_rejected=true replay_rejected=true constant_time_compare=true
+XRW2-EVIDENCE redis-auth: weak_secret_cases=4 weak_secret_fail_closed=true local_proxy=true
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.063 s -- in com.xrwarp.network.RedisAuthHardeningTest
+
+== 权限测试（verify-2.3.2-p2p3-jdk17.log）
+256:[INFO] Running com.xrwarp.command.CommandPermissionTest
+257-[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.023 s -- in com.xrwarp.command.CommandPermissionTest
+258-[INFO] Running com.xrwarp.command.CommandTabTest

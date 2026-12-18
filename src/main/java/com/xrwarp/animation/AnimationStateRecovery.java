@@ -26,16 +26,6 @@ final class AnimationStateRecovery {
         this.logger = logger;
     }
 
-    /** 写入中断恢复记录（兼容同步调用）；无恢复存储时直接放行。 */
-    boolean begin(AnimationSession animation) {
-        if (recovery == null) return true;
-        if (!recovery.begin(animation.player, animation.originalGameMode, animation.anchor)) {
-            return false;
-        }
-        animation.recoveryBegun = true;
-        return true;
-    }
-
     /**
      * 异步落盘中断恢复记录：返回 true 表示已接受异步写任务，落盘结果通过 onDone 回调。
      * 只有 onDone(true) 后调用方才允许修改玩家状态并进入动画。

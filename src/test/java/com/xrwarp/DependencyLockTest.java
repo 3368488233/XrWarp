@@ -53,29 +53,67 @@ public final class DependencyLockTest {
                     "固定 Paper POM 哈希与锁文件不一致：" + version);
         }
 
-        // 所有 dep.* 坐标的 JAR 哈希必须与本地仓库实际文件一致，更新依赖必须显式改锁文件。
-        // 锁文件覆盖 JDK17（Paper 1.20.4）与 JDK21（Paper 1.20.6）两套 API 变体；
-        // 当前 JDK 只解析其中一套，另一套的 JAR 在干净仓库中可能尚未下载，允许仅该部分缺省，
-        // 但已存在的 JAR 必须逐个匹配哈希，且本套构建至少验证 50 个依赖。
+        // 使用 Maven 注入的实际本地仓库（-Dmaven.repo.local 时随 settings.localRepository 变化），
+        // 不再硬编码 user.home/.m2；测试不要求 ~/.m2 存在。
+        String injectedRepo = System.getProperty("xrwarp.localRepo");
+        if (injectedRepo == null || injectedRepo.isBlank()) {
+            injectedRepo = System.getProperty("maven.repo.local");
+        }
+        assertTrue(injectedRepo != null && !injectedRepo.isBlank(),
+                "缺少 Maven 本地仓库注入属性 xrwarp.localRepo/maven.repo.local");
+        Path mavenRepo = Path.of(injectedRepo);
+
+        // 按当前 JDK 对应的 Paper API 变体选择锁分组：锁文件由更新脚本按 Maven 实际
+        // dependency:list 写入 variant.<paperVersion>=...，只强制校验当前变体的依赖集合；
+        // 其它变体 JAR 若已在仓库中也必须匹配哈希。
+        String paperVersion = System.getProperty("xrwarp.paper.version");
+        if (paperVersion == null || paperVersion.isBlank()) {
+            paperVersion = Runtime.version().feature() < 21
+                    ? "1.20.4-R0.1-pinned176" : "1.20.6-R0.1-pinned127";
+        }
+        String variantKey = "variant." + paperVersion;
+        String variantValue = lock.get(variantKey);
+        assertTrue(variantValue != null && !variantValue.isBlank(),
+                "依赖锁缺少当前 JDK/Paper 变体分组：" + variantKey);
+        java.util.Set<String> activeCoords = new java.util.LinkedHashSet<>(
+                java.util.Arrays.asList(variantValue.split(",")));
+
         int checked = 0;
-        java.util.List<String> absent = new java.util.ArrayList<>();
+        java.util.List<String> absentActive = new java.util.ArrayList<>();
+        java.util.List<String> checkedOtherVariant = new java.util.ArrayList<>();
+        for (String coord : activeCoords) {
+            String lockKey = "dep." + coord + ":jar.sha256";
+            String expected = lock.get(lockKey);
+            assertTrue(expected != null, "变体分组依赖未写入锁文件：" + lockKey);
+            String[] parts = coord.split(":");
+            assertEquals(3, parts.length, "非法依赖锁坐标：" + coord);
+            Path jar = mavenRepo.resolve(parts[0].replace('.', '/'))
+                    .resolve(parts[1]).resolve(parts[2])
+                    .resolve(parts[1] + "-" + parts[2] + ".jar");
+            if (!Files.isRegularFile(jar)) {
+                absentActive.add(coord);
+                continue;
+            }
+            assertEquals(expected, sha256(jar), "依赖 JAR 哈希与锁文件不一致：" + coord);
+            checked++;
+        }
+        assertTrue(absentActive.isEmpty(),
+                "当前 JDK/Paper 变体依赖锁缺失（本地仓库=" + mavenRepo + "）：" + absentActive);
+        assertTrue(checked >= 50, "当前 JDK 依赖锁实际校验数量过少：" + checked);
         for (String name : lock.keySet()) {
             if (!name.startsWith("dep.") || !name.endsWith(":jar.sha256")) continue;
             String coord = name.substring("dep.".length(), name.length() - ":jar.sha256".length());
+            if (activeCoords.contains(coord)) continue;
             String[] parts = coord.split(":");
-            assertEquals(3, parts.length, "非法依赖锁坐标：" + coord);
-            Path jar = Path.of(System.getProperty("user.home"), ".m2", "repository",
-                    String.join("/", parts[0].split("\\.")), parts[1], parts[2],
-                    parts[1] + "-" + parts[2] + ".jar");
-            if (!Files.isRegularFile(jar)) {
-                absent.add(coord);
-                continue;
-            }
+            if (parts.length != 3) continue;
+            Path jar = mavenRepo.resolve(parts[0].replace('.', '/'))
+                    .resolve(parts[1]).resolve(parts[2])
+                    .resolve(parts[1] + "-" + parts[2] + ".jar");
+            if (!Files.isRegularFile(jar)) continue;
             assertEquals(lock.get(name), sha256(jar), "依赖 JAR 哈希与锁文件不一致：" + coord);
-            checked++;
+            checkedOtherVariant.add(coord);
         }
-        assertTrue(checked >= 50, "当前 JDK 依赖锁实际校验数量过少：" + checked + "，缺席：" + absent);
-        assertTrue(absent.size() <= 10, "非当前 JDK API 变体的缺席依赖过多：" + absent);
+        // 非当前变体已存在的 JAR 已逐个匹配哈希，不要求它们必须下载到本地仓库。
 
         // pom 中每个直接依赖（除固定 Paper 别名外）都必须有锁记录。
         var doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse("pom.xml");

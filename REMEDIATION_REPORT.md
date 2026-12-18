@@ -4,6 +4,46 @@
 
 整改提交：首轮 `6e72d6cea7c5664f8c52237de40955dce22cf190`；真机复验追加修复 `30e3357`（Redis 订阅空闲读超时、跨服审计终态回写、MySQL/领地/真实代理证据）；发布门禁修复 `7b016d02e5793a612c86e47121ad467045d0f2b0`（`verify-license.sh` 在 `pipefail` 下 `grep -q` 管道 SIGPIPE 偶发失败）；tag `v2.3.1` 指向 `7b016d0`；最终 Release id `486741870`、run `50110763627` 与下载校验记录见第 8 节，原始日志见 `verification/logs/github-actions-release-20261218.txt`。 2.3.2 发布后的 CI 加固通过用户已登录的 GitHub 网页会话落地到 main：`089f005`（`release.yml`）与 `e9ee04a`（`ci.yml`），加固 CI run `50203440732` 在 JDK17/21 实际执行 `mvn -B -Psecurity verify` 成功；原 `v2.3.2` tag 与 Release id `487265375` 保持不变。
 
+## 0.0 92.0 → 100 分 P2/P3 收尾整改（2026-12-18 第二轮）
+
+评审基线：`main` 2.3.2（本轮起点 `c943b44`，源码归档 SHA-256 `277917ec54ef2faca122a747f74febcf33fb06f63722bba3a685aabed2c616f1`）；评审结论 92.0/100、A、0 阻断项，要求关闭 P2-01～P2-03、P3-01 后才可宣称 100 分。本轮在保持公共 API（新增重载/兼容入口保留）、配置键、命令和别名、消息占位符、数据格式与权限默认值兼容的前提下完成以下最小改动。
+
+### 0.0.1 缺陷关闭与实现
+
+- **P2-01 关服 IO 排空**：`XrWarpPlugin` 的 `ioExecutor` 改为非 daemon 线程 `XrWarp-IO`；`onDisable` 提交顺序收尾任务（动画恢复 flush → FirstJoin 队列 close → 审计 close → 数据库 close → 收费 RTP 日志 close），公开可观测 `shutdownDrainFuture()` 并注册 `XrWarp-Shutdown-Drain` 关闭钩子最多等待 30 秒；`onDisable` 本身不在服务器线程阻塞。单步异常隔离不阻断后续步骤，`ShutdownDrainTest` 在 2 秒延迟任务下验证立即停服四项按序完成、延迟任务不丢弃、重开 H2/文件后 FirstJoin DONE、审计 SUCCESS 与动画恢复表完整。
+- **P2-02 依赖锁使用真实本地仓库**：`pom.xml` 的 surefire 注入 `xrwarp.localRepo=${settings.localRepository}` 与 `xrwarp.paper.version=${paper.version}`；`DependencyLockTest` 不再读取 `user.home/.m2`，按当前 JDK/Paper 变体分组校验 `variant.<paperVersion>` 与对应 JAR SHA-256。`update-dependency-lock.sh` 生成变体分组并重生成 `dependency-lock.properties`（68 个 dep，`1.20.4-R0.1-pinned176` 58 项、`1.20.6-R0.1-pinned127` 60 项）；默认仓库与全新 `-Dmaven.repo.local` 仓库均通过。
+- **P2-03 收费 RTP 持久化崩溃恢复**：新增 `PaidRtpJournal`（`plugins/XrWarp/paid-rtp-journal.tsv`，追加写入 + `force(true)`，状态机 `BEGIN → PAID → SUCCESS/REFUNDED/FAILED`，终态不可回退、同一 operationId 幂等）。`EconomyBridge` 增加 `queryBalance(OfflinePlayer)`（返回 null 表示不可查）与离线退款重载；`TeleportService` 收费路径按“查余额 → 写 BEGIN → 扣费 → 写 PAID → 启动动画/直传”执行，成功写 SUCCESS，失败退款成功写 REFUNDED，退款失败保留记录重试。启动恢复：BEGIN 按余额判断“未扣费标 FAILED / 已扣费补 PAID 后退款”；PAID 按玩家是否在目标点、余额是否已恢复或需退款处理；Vault 未启用/余额不可查保留记录并每 400 tick 重试，不把 Vault 未启用当已退款；cost=0 路径不写日志无回归。`PaidRtpCrashRecoveryTest` 5 项覆盖扣费后动画前、teleportAsync 回调前、落地未写 SUCCESS、退款前后、幂等与 cost=0。
+- **P3-01 同步兼容入口守卫**：`XrWarpPlugin.reloadAll()` 标记 `@Deprecated` 并改为仅提交 `reloadAllAsync`，服务器线程不读盘/不重连；`AnimationRecovery.begin()` 标记 `@Deprecated`，Javadoc 明确仅排队不代表落盘；删除内部未用的同步 `AnimationStateRecovery.begin(AnimationSession)`，动画主流程只调用 `beginAsync`。`ApiGuardTest` 2 项验证注解/源码守卫与阻塞 IO 下 `reloadAll()` ≤ 50ms 且配置稍后异步应用。
+- **测试与文档**：新增 3 个测试类 8 项测试（`ShutdownDrainTest` 1、`PaidRtpCrashRecoveryTest` 5、`ApiGuardTest` 2），默认测试 121 → **129 项 / 56 个测试类**；同步更新 README、VERIFICATION、CHANGELOG、日志归档说明。
+
+### 0.0.2 失败回归证据 → 修复后通过
+
+- 基线失败证据（`verification/logs/`）：`baseline-p2p3-DependencyLockTest-fail.log`（隔离 `user.home` 下原测试 `checked=0`，`Tests run: 1, Failures: 1`）；`baseline-p2p3-ApiGuardTest-fail.log`（基线 `reloadAll()` 未标 @Deprecated 且同步应用配置，`Tests run: 2, Failures: 2`）；`baseline-p2p3-ShutdownDrain-and-PaidRtp-compile-fail.log`（基线无 `createIoExecutor`/`shutdownDrainFuture`/`PaidRtpJournal`，新回归测试编译失败，证明缺相应持久化与完成屏障机制）。
+- 修复后：同一 `DependencyLockTest`、`ApiGuardTest` 随 129 项全量通过；`ShutdownDrainTest` + `PaidRtpCrashRecoveryTest` 定向运行 `Tests run: 6, Failures: 0, Errors: 0, Skipped: 0`。
+
+### 0.0.3 验收命令与真实结果
+
+| 验收项 | 实际命令 | 真实结果 | 证据日志 |
+|---|---|---|---|
+| JDK 17 全量 | `JAVA_HOME=/home/user/jdk/jdk-17.0.21+9 PATH=... mvn -B clean verify` | **BUILD SUCCESS**；129 tests / 0 failures / 0 errors / 0 skipped；JaCoCo 10 组门槛通过；许可证通过；51.768s | `verify-2.3.2-p2p3-jdk17.log` |
+| JDK 21 全量 | `JAVA_HOME=/home/user/tools/jdk-21.0.13+9 PATH=... mvn -B clean verify` | **BUILD SUCCESS**；129 tests / 0 skipped；JaCoCo 10 组通过；52.249s；JAR 5,604,986 字节 SHA-256 `03717f1c788aa0bc78098da8261b3c5df4c28d3d08d63ddf4230955416fa6ff9` | `verify-2.3.2-p2p3-jdk21.log` |
+| 自定义全新本地仓库 | `mvn -B -Dmaven.repo.local=/tmp/xrwarp-m2-fresh-1p4Wp4 clean verify`（JDK17） | **BUILD SUCCESS**；129 tests / 0 failures / 0 skipped；从空目录下载 562 次依赖，不依赖 `~/.m2`；4:35 min | `verify-2.3.2-p2p3-customrepo-jdk17.log` |
+| 安全门禁 | `mvn -B -Psecurity verify`（JDK21 主目录；另 JDK17 副本复跑） | **BUILD SUCCESS**；129 tests；SpotBugs `BugInstance size is 0`；OSV 4 个运行时依赖 0 漏洞；许可证通过 | `verify-2.3.2-p2p3-security-jdk21.log`、`verify-2.3.2-p2p3-security-jdk17.log` |
+| 定向回归 | `mvn -B -Dtest=ShutdownDrainTest,PaidRtpCrashRecoveryTest test` | **BUILD SUCCESS**；6 tests（ShutdownDrainTest 1 + PaidRtpCrashRecoveryTest 5）/ 0 failures / 0 errors / 0 skipped | `targeted-tests-20261218-p2p3.log` |
+| 许可证脚本 | `bash verification/verify-license.sh target/XrWarp-2.3.2.jar` | 退出码 0；`LICENSE 校验通过：target/XrWarp-2.3.2.jar`，根 LICENSE GPLv3、THIRD_PARTY_NOTICES 与全部许可文件齐全 | `license-check-2.3.2-p2p3.log` |
+| 服务端矩阵 | `XRS_MATRIX="Paper-26.4|/home/user/xrwarp-matrix-src/Paper-26.4|26.4;Folia-26.3|/home/user/xrwarp-matrix-src/Folia-26.3|26.3" bash verification/run-server-matrix.sh` | **全部 PASS**（Paper 26.4 + Folia 26.3：首登、RTP、权限拒绝/授权 send、status/reload、重进、正常关服；首登 DONE=1；H2=36864 字节；错误关键词 0；关服五项排空日志齐全） | `server-matrix-20261218-124630-*`、`server-matrix-2.3.2-p2p3-run.log` |
+| 代理三节点 | `bash verification/run-proxy-e2e.sh`（默认 Folia 26.3 + Velocity 4.3.1 + MySQL 8.4.7 + Redis 7.2.5 + 客户端 26.3） | **PASS**：b→c 转移成功；MySQL `xrwarp_transfers` 终态 `SUCCESS`、`detail=目标服已接受传送`、保留 `player_uuid=6a8802cd-4587-3b93-920f-cf1cad7bba11`；三后端 `ERROR|SEVERE|ThreadAccess|Redis 连接断开` 0 命中；关服排空五项齐全 | `proxy-e2e-2.3.2-p2p3-summary.log`、`-a/b/c-server.log`、`-db-query.txt` |
+| 权限默认与弱密钥 | `plugin.yml` 检查 + 129 项测试输出 | `xrwarp.rtp=true`、`xrwarp.crossserver=false`、`xrwarp.admin=false` 未回归；`RedisAuthHardeningTest` 输出 `weak_secret_cases=4 weak_secret_fail_closed=true` | `permission-defaults-2.3.2-p2p3.log`、`verify-2.3.2-p2p3-jdk17.log` |
+
+> 环境说明：本轮为验证全新 Maven 仓库，将本机代理 CA 导入本机 JDK17/JDK21 `cacerts`（环境配置，不写入仓库）；服务端矩阵使用脚本支持的 `XRS_MATRIX` 覆盖到干净真实服务器目录（默认目录 `server264/world` 已涨至 16G，超出 `/tmp` 9.8G 可用空间）；代理验收启动本机 MySQL 8.4.7 `3308`（`--innodb-use-native-aio=0`，环境 libaio 兼容）。这些均不影响仓库代码与产物。
+
+### 0.0.4 剩余风险与回滚
+
+- **收费恢复启发式边界**：崩溃恢复通过 `balanceBefore/balanceBefore-amount` 与玩家是否在目标点判断阶段；若同一账户在崩溃窗口被其他插件并发改动导致余额不符，记录会保留并重试（日志告警），不会盲目退款/重复扣费；运营可检查 `paid-rtp-journal.tsv` 人工核对。离线退款依赖 Vault provider 支持对 `OfflinePlayer` 存款；不支持时同样保留重试。
+- **既有边界保留**：Folia 全新世界首次 RTP 搜索预算抖动（`observed-flake-20261217-2339-folia-*`）；旧领地环境第三方日志错误；真实网络分区/跨机 Redis TLS/ACL 属生产运维条件。
+- **发布状态说明**：本轮只更新 `main` 分支，不移动既有 tag `v2.3.2`（仍指向 `9e49579`，GitHub Release id `487265375` 的旧资产哈希 `6271ee30…f03` 保持不变）；新提交的本地最终 JAR 为 `03717f1c…6ff9`（5,604,986 字节）。如需要发布资产同步，应由维护者按发布流程重新打 tag/发版。
+- **回滚方案**：`git revert <本轮提交>` 回到基线 `c943b44` 后执行 `JAVA_HOME=... mvn -B clean verify`；本轮无配置键/数据格式迁移，回滚不需要数据迁移；已有 `paid-rtp-journal.tsv` 为新增旁路文件，旧版会忽略，可按需留存审计。
+
 > 版本结构：本报告第 1–3 节、第 6 节保留 2.3.1 已发布版本的完整整改历史；第 0 节为 2.3.2 增量整改与补齐边界；第 4、5、7、8 节已更新为 2.3.2 最终状态。2.3.1 的 tag `v2.3.1`（提交 `7b016d0`）与 Release id `486741870` 保持不变。
 
 ## 0. 2.3.2 增量整改与最终验收（2026-12-18）

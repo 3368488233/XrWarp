@@ -41,17 +41,21 @@ for ver_dir in sorted(p for p in repo.iterdir() if p.is_dir()):
     lines.append(f"paper.{ver}.pom.sha256={hashlib.sha256(pom.read_bytes()).hexdigest()}")
 
 deps = {}
+variants = {}
 seen = set()
 for deps_file in sorted(pathlib.Path(os.environ["TMPDIR_DEPS"]).glob("deps-*.txt")):
+    pv = deps_file.stem[len("deps-"):]
+    variant_coords = set()
     for raw in deps_file.read_text(encoding="utf-8").splitlines():
         m = re.match(r"^\s+([\w.\-]+):([\w.\-]+):jar:([^:]+):(\w+)", raw)
         if not m:
             continue
         g, a, v, scope = m.groups()
         coord = f"{g}:{a}:{v}"
-        if coord in seen:
-            continue
         if g == "io.papermc.paper" and a == "paper-api":
+            continue
+        variant_coords.add(coord)
+        if coord in seen:
             continue
         seen.add(coord)
         rel = pathlib.Path(*g.split(".")) / a / v / f"{a}-{v}.jar"
@@ -59,6 +63,10 @@ for deps_file in sorted(pathlib.Path(os.environ["TMPDIR_DEPS"]).glob("deps-*.txt
         if not jar.is_file():
             raise SystemExit(f"依赖 JAR 不存在，先执行 mvn dependency:resolve：{jar}")
         deps[coord] = hashlib.sha256(jar.read_bytes()).hexdigest()
+    variants[pv] = sorted(variant_coords)
+
+for pv in sorted(variants):
+    lines.append(f"variant.{pv}=" + ",".join(variants[pv]))
 
 for coord in sorted(deps):
     lines.append(f"dep.{coord}:jar.sha256={deps[coord]}")

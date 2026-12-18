@@ -227,6 +227,12 @@
                 <version>3.2.5</version>
                 <configuration>
                     <argLine>@{argLine} -Dfile.encoding=UTF-8</argLine>
+                    <systemPropertyVariables>
+                        <!-- 注入 Maven 实际本地仓库与当前 JDK 使用的 Paper API 变体，
+                             依赖锁测试据此按对应分组校验，不得硬编码 ~/.m2。 -->
+                        <xrwarp.localRepo>${settings.localRepository}</xrwarp.localRepo>
+                        <xrwarp.paper.version>${paper.version}</xrwarp.paper.version>
+                    </systemPropertyVariables>
                     <excludes>
                         <exclude>${xrwarp.real.redis.exclude}</exclude>
                     </excludes>

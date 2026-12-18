@@ -1,5 +1,22 @@
 # 版本变更记录
 
+## 2.3.2 — 2026-12-18 第二轮 92.0 → 100 分 P2/P3 收尾整改
+
+### 修复
+
+- **P2-01 关服 IO 排空**：`ioExecutor` 改为非 daemon `XrWarp-IO`，`onDisable` 顺序提交动画恢复 flush → FirstJoin close → 审计 close → 数据库 close → 收费 RTP 日志 close，新增 `shutdownDrainFuture()` 与关闭钩子（最多等待 30 秒）；`ShutdownDrainTest` 在 2 秒延迟任务下验证立即停服不丢弃任务、按序完成且重开 H2/恢复表完整。
+- **P2-02 依赖锁本地仓库**：surefire 注入 `xrwarp.localRepo=${settings.localRepository}` 与 `xrwarp.paper.version`；`DependencyLockTest` 按 `variant.<paperVersion>` 分组校验真实本地仓库 JAR 哈希，不再硬编码 `user.home/.m2`；`update-dependency-lock.sh` 生成变体分组并更新 `dependency-lock.properties`（68 dep，58/60 变体）。默认与全新 `-Dmaven.repo.local` 仓库均通过。
+- **P2-03 收费 RTP 持久化恢复**：新增 `PaidRtpJournal` WAL（`BEGIN/PAID/SUCCESS/REFUNDED/FAILED`，`force(true)`，operationId 幂等）；`EconomyBridge` 新增余额查询与离线退款；`TeleportService` 扣费前写 BEGIN、成功写 PAID、成功/退款写终态，启动恢复未决记录，Vault 未启用/余额不可确认保留重试；`PaidRtpCrashRecoveryTest` 5 项覆盖各崩溃点与 cost=0 无回归。
+- **P3-01 同步兼容入口**：`XrWarpPlugin.reloadAll()`、`AnimationRecovery.begin()` 标记 `@Deprecated`（后者 Javadoc 明确仅排队），`reloadAll()` 只提交 `reloadAllAsync`；移除内部同步 `AnimationStateRecovery.begin(AnimationSession)`，动画主流程只用 `beginAsync`；`ApiGuardTest` 2 项验证。
+- 默认测试 121 → **129 项 / 56 个测试类**；基线失败回归日志 `baseline-p2p3-*` 已归档。
+
+### 验证
+
+- JDK17/JDK21 `clean verify`：129 tests / 0 skipped，JaCoCo 通过，BUILD SUCCESS；全新自定义仓库 JDK17 `clean verify` 同样 129 tests 通过；`-Psecurity verify` JDK17/JDK21 均通过（SpotBugs 0、OSV 0 漏洞、许可证通过）；定向 `ShutdownDrainTest,PaidRtpCrashRecoveryTest` 6 tests 通过；`verify-license.sh` 退出 0。
+- 最终 JDK21 JAR：5,604,986 字节，SHA-256 `03717f1c788aa0bc78098da8261b3c5df4c28d3d08d63ddf4230955416fa6ff9`。
+- 真实 Paper 26.4 / Folia 26.3 矩阵全部 PASS（`server-matrix-20261218-124630-*`）；真实代理三节点（Velocity 4.3.1 + 3×Folia 26.3 + MySQL 8.4.7 + Redis 7.2.5 + 客户端 26.3）PASS，MySQL 审计 `SUCCESS detail=目标服已接受传送`、三后端错误关键词 0（`proxy-e2e-2.3.2-p2p3-*`）；权限默认值与 Redis 弱密钥 fail-closed 无回归。
+- 说明：本轮只更新 main，不移动 `v2.3.2` tag/Release；详细证据见 `VERIFICATION.md` 第 0.0 节与 `REMEDIATION_REPORT.md` 第 0.0 节。
+
 ## 2.3.2 — 2026-12-18 补齐未验证边界与最终验证
 
 ### 兼容性修复

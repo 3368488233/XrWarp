@@ -1,0 +1,113 @@
+[INFO] Scanning for projects...
+[INFO] 
+[INFO] -------------------------< com.xrwarp:XrWarp >--------------------------
+[INFO] Building XrWarp 2.3.2
+[INFO]   from pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] Downloading from xrwarp-pinned: file:///tmp/xrwarp-jdk21-customcheck/third_party/maven-repo/io/papermc/paper/paper-api/1.20.6-R0.1-pinned127/paper-api-1.20.6-R0.1-pinned127.pom
+[INFO] Downloaded from xrwarp-pinned: file:///tmp/xrwarp-jdk21-customcheck/third_party/maven-repo/io/papermc/paper/paper-api/1.20.6-R0.1-pinned127/paper-api-1.20.6-R0.1-pinned127.pom (4.9 kB at 34 kB/s)
+[INFO] Downloading from xrwarp-pinned: file:///tmp/xrwarp-jdk21-customcheck/third_party/maven-repo/net/kyori/adventure-bom/4.17.0/adventure-bom-4.17.0.pom
+[INFO] Downloading from papermc: https://repo.papermc.io/repository/maven-public/net/kyori/adventure-bom/4.17.0/adventure-bom-4.17.0.pom
+[INFO] Downloaded from papermc: https://repo.papermc.io/repository/maven-public/net/kyori/adventure-bom/4.17.0/adventure-bom-4.17.0.pom (4.8 kB at 2.7 kB/s)
+[INFO] Downloading from xrwarp-pinned: file:///tmp/xrwarp-jdk21-customcheck/third_party/maven-repo/com/mojang/brigadier/1.2.9/brigadier-1.2.9.pom
+[INFO] Downloading from papermc: https://repo.papermc.io/repository/maven-public/com/mojang/brigadier/1.2.9/brigadier-1.2.9.pom
+[INFO] Downloaded from papermc: https://repo.papermc.io/repository/maven-public/com/mojang/brigadier/1.2.9/brigadier-1.2.9.pom (392 B at 903 B/s)
+[INFO] Downloading from xrwarp-pinned: file:///tmp/xrwarp-jdk21-customcheck/third_party/maven-repo/net/kyori/adventure-api/4.17.0/adventure-api-4.17.0.pom
+[INFO] Downloading from papermc: https://repo.papermc.io/repository/maven-public/net/kyori/adventure-api/4.17.0/adventure-api-4.17.0.pom
+[INFO] Downloaded from papermc: https://repo.papermc.io/repository/maven-public/net/kyori/adventure-api/4.17.0/adventure-api-4.17.0.pom (3.4 kB at 6.1 kB/s)
+[INFO] Downloading from xrwarp-pinned: file:///tmp/xrwarp-jdk21-customcheck/third_party/maven-repo/net/kyori/adventure-key/4.17.0/adventure-key-4.17.0.pom
+[INFO] Downloading from papermc: https://repo.papermc.io/repository/maven-public/net/kyori/adventure-key/4.17.0/adventure-key-4.17.0.pom
+[INFO] Downloaded from papermc: https://repo.papermc.io/repository/maven-public/net/kyori/adventure-key/4.17.0/adventure-key-4.17.0.pom (3.2 kB at 7.3 kB/s)
+[INFO] Downloading from xrwarp-pinned: file:///tmp/xrwarp-jdk21-customcheck/third_party/maven-repo/net/kyori/adventure-text-minimessage/4.17.0/adventure-text-minimessage-4.17.0.pom
+[INFO] Downloading from papermc: https://repo.papermc.io/repository/maven-public/net/kyori/adventure-text-minimessage/4.17.0/adventure-text-minimessage-4.17.0.pom
+[INFO] Downloaded from papermc: https://repo.papermc.io/repository/maven-public/net/kyori/adventure-text-minimessage/4.17.0/adventure-text-minimessage-4.17.0.pom (2.9 kB at 4.8 kB/s)
+[INFO] Downloading from xrwarp-pinned: file:///tmp/xrwarp-jdk21-customcheck/third_party/maven-repo/net/kyori/adventure-text-serializer-gson/4.17.0/adventure-text-serializer-gson-4.17.0.pom
+[INFO] Downloading from papermc: https://repo.papermc.io/repository/maven-public/net/kyori/adventure-text-serializer-gson/4.17.0/adventure-text-serializer-gson-4.17.0.pom
+[INFO] Downloaded from papermc: https://repo.papermc.io/repository/maven-public/net/kyori/adventure-text-serializer-gson/4.17.0/adventure-text-serializer-gson-4.17.0.pom (3.2 kB at 7.4 kB/s)
+[INFO] Downloading from xrwarp-pinned: file:///tmp/xrwarp-jdk21-customcheck/third_party/maven-repo/net/kyori/adventure-text-serializer-json/4.17.0/adventure-text-serializer-json-4.17.0.pom
+[INFO] Downloading from papermc: https://repo.papermc.io/repository/maven-public/net/kyori/adventure-text-serializer-json/4.17.0/adventure-text-serializer-json-4.17.0.pom
+[INFO] Downloaded from papermc: https://repo.papermc.io/repository/maven-public/net/kyori/adventure-text-serializer-json/4.17.0/adventure-text-serializer-json-4.17.0.pom (3.0 kB at 6.7 kB/s)
+[INFO] Downloading from xrwarp-pinned: file:///tmp/xrwarp-jdk21-customcheck/third_party/maven-repo/com/google/auto/service/auto-service-annotations/1.1.1/auto-service-annotations-1.1.1.pom
+[INFO] Downloading from papermc: https://repo.papermc.io/repository/maven-public/com/google/auto/service/auto-service-annotations/1.1.1/auto-service-annotations-1.1.1.pom
+[INFO] Downloaded from papermc: https://repo.papermc.io/repository/maven-public/com/google/auto/service/auto-service-annotations/1.1.1/auto-service-annotations-1.1.1.pom (2.3 kB at 4.1 kB/s)
+[INFO] Downloading from xrwarp-pinned: file:///tmp/xrwarp-jdk21-customcheck/third_party/maven-repo/com/google/auto/service/auto-service-aggregator/1.1.1/auto-service-aggregator-1.1.1.pom
+[INFO] Downloading from papermc: https://repo.papermc.io/repository/maven-public/com/google/auto/service/auto-service-aggregator/1.1.1/auto-service-aggregator-1.1.1.pom
+[INFO] Downloaded from papermc: https://repo.papermc.io/repository/maven-public/com/google/auto/service/auto-service-aggregator/1.1.1/auto-service-aggregator-1.1.1.pom (4.3 kB at 4.3 kB/s)
+[INFO] Downloading from xrwarp-pinned: file:///tmp/xrwarp-jdk21-customcheck/third_party/maven-repo/net/kyori/adventure-text-serializer-legacy/4.17.0/adventure-text-serializer-legacy-4.17.0.pom
+[INFO] Downloading from papermc: https://repo.papermc.io/repository/maven-public/net/kyori/adventure-text-serializer-legacy/4.17.0/adventure-text-serializer-legacy-4.17.0.pom
+[INFO] Downloaded from papermc: https://repo.papermc.io/repository/maven-public/net/kyori/adventure-text-serializer-legacy/4.17.0/adventure-text-serializer-legacy-4.17.0.pom (2.9 kB at 5.4 kB/s)
+[INFO] Downloading from xrwarp-pinned: file:///tmp/xrwarp-jdk21-customcheck/third_party/maven-repo/net/kyori/adventure-text-serializer-plain/4.17.0/adventure-text-serializer-plain-4.17.0.pom
+[INFO] Downloading from papermc: https://repo.papermc.io/repository/maven-public/net/kyori/adventure-text-serializer-plain/4.17.0/adventure-text-serializer-plain-4.17.0.pom
+[INFO] Downloaded from papermc: https://repo.papermc.io/repository/maven-public/net/kyori/adventure-text-serializer-plain/4.17.0/adventure-text-serializer-plain-4.17.0.pom (2.9 kB at 4.1 kB/s)
+[INFO] Downloading from xrwarp-pinned: file:///tmp/xrwarp-jdk21-customcheck/third_party/maven-repo/net/kyori/adventure-text-logger-slf4j/4.17.0/adventure-text-logger-slf4j-4.17.0.pom
+[INFO] Downloading from papermc: https://repo.papermc.io/repository/maven-public/net/kyori/adventure-text-logger-slf4j/4.17.0/adventure-text-logger-slf4j-4.17.0.pom
+[INFO] Downloaded from papermc: https://repo.papermc.io/repository/maven-public/net/kyori/adventure-text-logger-slf4j/4.17.0/adventure-text-logger-slf4j-4.17.0.pom (3.0 kB at 5.2 kB/s)
+[INFO] Downloading from xrwarp-pinned: file:///tmp/xrwarp-jdk21-customcheck/third_party/maven-repo/io/papermc/paper/paper-api/1.20.6-R0.1-pinned127/paper-api-1.20.6-R0.1-pinned127.jar
+[INFO] Downloaded from xrwarp-pinned: file:///tmp/xrwarp-jdk21-customcheck/third_party/maven-repo/io/papermc/paper/paper-api/1.20.6-R0.1-pinned127/paper-api-1.20.6-R0.1-pinned127.jar (2.2 MB at 147 MB/s)
+[INFO] Downloading from xrwarp-pinned: file:///tmp/xrwarp-jdk21-customcheck/third_party/maven-repo/com/mojang/brigadier/1.2.9/brigadier-1.2.9.jar
+[INFO] Downloading from xrwarp-pinned: file:///tmp/xrwarp-jdk21-customcheck/third_party/maven-repo/net/kyori/adventure-api/4.17.0/adventure-api-4.17.0.jar
+[INFO] Downloading from xrwarp-pinned: file:///tmp/xrwarp-jdk21-customcheck/third_party/maven-repo/net/kyori/adventure-key/4.17.0/adventure-key-4.17.0.jar
+[INFO] Downloading from xrwarp-pinned: file:///tmp/xrwarp-jdk21-customcheck/third_party/maven-repo/net/kyori/adventure-text-minimessage/4.17.0/adventure-text-minimessage-4.17.0.jar
+[INFO] Downloading from xrwarp-pinned: file:///tmp/xrwarp-jdk21-customcheck/third_party/maven-repo/net/kyori/adventure-text-serializer-gson/4.17.0/adventure-text-serializer-gson-4.17.0.jar
+[INFO] Downloading from xrwarp-pinned: file:///tmp/xrwarp-jdk21-customcheck/third_party/maven-repo/com/google/auto/service/auto-service-annotations/1.1.1/auto-service-annotations-1.1.1.jar
+[INFO] Downloading from xrwarp-pinned: file:///tmp/xrwarp-jdk21-customcheck/third_party/maven-repo/net/kyori/adventure-text-serializer-legacy/4.17.0/adventure-text-serializer-legacy-4.17.0.jar
+[INFO] Downloading from xrwarp-pinned: file:///tmp/xrwarp-jdk21-customcheck/third_party/maven-repo/net/kyori/adventure-text-serializer-plain/4.17.0/adventure-text-serializer-plain-4.17.0.jar
+[INFO] Downloading from xrwarp-pinned: file:///tmp/xrwarp-jdk21-customcheck/third_party/maven-repo/net/kyori/adventure-text-serializer-json/4.17.0/adventure-text-serializer-json-4.17.0.jar
+[INFO] Downloading from xrwarp-pinned: file:///tmp/xrwarp-jdk21-customcheck/third_party/maven-repo/net/kyori/adventure-text-logger-slf4j/4.17.0/adventure-text-logger-slf4j-4.17.0.jar
+[INFO] Downloading from papermc: https://repo.papermc.io/repository/maven-public/com/mojang/brigadier/1.2.9/brigadier-1.2.9.jar
+[INFO] Downloaded from papermc: https://repo.papermc.io/repository/maven-public/com/mojang/brigadier/1.2.9/brigadier-1.2.9.jar (80 kB at 15 kB/s)
+[INFO] Downloading from papermc: https://repo.papermc.io/repository/maven-public/net/kyori/adventure-key/4.17.0/adventure-key-4.17.0.jar
+[INFO] Downloading from papermc: https://repo.papermc.io/repository/maven-public/net/kyori/adventure-api/4.17.0/adventure-api-4.17.0.jar
+[INFO] Downloading from papermc: https://repo.papermc.io/repository/maven-public/net/kyori/adventure-text-serializer-gson/4.17.0/adventure-text-serializer-gson-4.17.0.jar
+[INFO] Downloading from papermc: https://repo.papermc.io/repository/maven-public/net/kyori/adventure-text-minimessage/4.17.0/adventure-text-minimessage-4.17.0.jar
+[INFO] Downloading from papermc: https://repo.papermc.io/repository/maven-public/net/kyori/adventure-text-serializer-json/4.17.0/adventure-text-serializer-json-4.17.0.jar
+[INFO] Downloaded from papermc: https://repo.papermc.io/repository/maven-public/net/kyori/adventure-key/4.17.0/adventure-key-4.17.0.jar (11 kB at 14 kB/s)
+[INFO] Downloading from papermc: https://repo.papermc.io/repository/maven-public/com/google/auto/service/auto-service-annotations/1.1.1/auto-service-annotations-1.1.1.jar
+[INFO] Downloaded from papermc: https://repo.papermc.io/repository/maven-public/net/kyori/adventure-text-serializer-json/4.17.0/adventure-text-serializer-json-4.17.0.jar (14 kB at 17 kB/s)
+[INFO] Downloading from papermc: https://repo.papermc.io/repository/maven-public/net/kyori/adventure-text-serializer-legacy/4.17.0/adventure-text-serializer-legacy-4.17.0.jar
+[INFO] Downloaded from papermc: https://repo.papermc.io/repository/maven-public/net/kyori/adventure-text-serializer-gson/4.17.0/adventure-text-serializer-gson-4.17.0.jar (55 kB at 54 kB/s)
+[INFO] Downloading from papermc: https://repo.papermc.io/repository/maven-public/net/kyori/adventure-text-serializer-plain/4.17.0/adventure-text-serializer-plain-4.17.0.jar
+[INFO] Downloaded from papermc: https://repo.papermc.io/repository/maven-public/net/kyori/adventure-text-minimessage/4.17.0/adventure-text-minimessage-4.17.0.jar (161 kB at 112 kB/s)
+[INFO] Downloading from papermc: https://repo.papermc.io/repository/maven-public/net/kyori/adventure-text-logger-slf4j/4.17.0/adventure-text-logger-slf4j-4.17.0.jar
+[INFO] Downloaded from papermc: https://repo.papermc.io/repository/maven-public/net/kyori/adventure-text-serializer-legacy/4.17.0/adventure-text-serializer-legacy-4.17.0.jar (29 kB at 19 kB/s)
+[INFO] Downloaded from papermc: https://repo.papermc.io/repository/maven-public/net/kyori/adventure-text-serializer-plain/4.17.0/adventure-text-serializer-plain-4.17.0.jar (13 kB at 8.4 kB/s)
+[INFO] Downloaded from papermc: https://repo.papermc.io/repository/maven-public/net/kyori/adventure-api/4.17.0/adventure-api-4.17.0.jar (397 kB at 211 kB/s)
+[INFO] Downloaded from papermc: https://repo.papermc.io/repository/maven-public/net/kyori/adventure-text-logger-slf4j/4.17.0/adventure-text-logger-slf4j-4.17.0.jar (20 kB at 10 kB/s)
+[INFO] Downloaded from papermc: https://repo.papermc.io/repository/maven-public/com/google/auto/service/auto-service-annotations/1.1.1/auto-service-annotations-1.1.1.jar (3.2 kB at 1.7 kB/s)
+[INFO] 
+[INFO] --- jacoco:0.8.12:prepare-agent (prepare-agent) @ XrWarp ---
+[INFO] argLine set to -javaagent:/tmp/xrwarp-m2-fresh-1p4Wp4/org/jacoco/org.jacoco.agent/0.8.12/org.jacoco.agent-0.8.12-runtime.jar=destfile=/tmp/xrwarp-jdk21-customcheck/target/jacoco.exec
+[INFO] 
+[INFO] --- resources:3.4.0:resources (default-resources) @ XrWarp ---
+[INFO] Copying 12 resources from src/main/resources to target/classes
+[INFO] 
+[INFO] --- compiler:3.13.0:compile (default-compile) @ XrWarp ---
+[INFO] Recompiling the module because of changed dependency.
+[INFO] Compiling 90 source files with javac [forked debug release 17] to target/classes
+[INFO] 
+[INFO] --- resources:3.4.0:testResources (default-testResources) @ XrWarp ---
+[INFO] skip non existing resourceDirectory /tmp/xrwarp-jdk21-customcheck/src/test/resources
+[INFO] 
+[INFO] --- compiler:3.13.0:testCompile (default-testCompile) @ XrWarp ---
+[INFO] Recompiling the module because of changed dependency.
+[INFO] Compiling 64 source files with javac [forked debug release 17] to target/test-classes
+[INFO] 
+[INFO] --- surefire:3.2.5:test (default-test) @ XrWarp ---
+[INFO] Using auto detected provider org.apache.maven.surefire.junitplatform.JUnitPlatformProvider
+[INFO] 
+[INFO] -------------------------------------------------------
+[INFO]  T E S T S
+[INFO] -------------------------------------------------------
+[INFO] Running com.xrwarp.DependencyLockTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.384 s -- in com.xrwarp.DependencyLockTest
+[INFO] 
+[INFO] Results:
+[INFO] 
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0
+[INFO] 
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD SUCCESS
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  25.459 s
+[INFO] Finished at: 2026-12-18T13:01:05+08:00
+[INFO] ------------------------------------------------------------------------

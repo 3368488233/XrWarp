@@ -64,19 +64,18 @@ public final class AnimationRecovery implements Listener {
     }
 
     /**
-     * 动画开始前登记。写盘失败返回 false，调用方应放弃动画改走直传：
-     * 宁可少一段动画，也不让玩家承担被卡在旁观者模式的风险。
+     * 兼容旧调用方的登记入口：仅更新内存并在专用 IO 线程排队落盘，绝不在调用线程写文件。
+     *
+     * <p>返回 true 只表示已接受排队，不代表已经持久化；依赖“落盘成功后才改玩家状态”的
+     * 新调用方必须使用 {@link #beginAsync(Player, GameMode, Location, Consumer)}。
+     * 该入口已弃用，内部主流程只使用 beginAsync。</p>
+     *
+     * @deprecated 仅排队不等待落盘，请改用 {@link #beginAsync}
      */
-    /**
-     * 兼容旧调用方的登记入口：只更新内存并在专用 IO 线程排队落盘，绝不在调用线程写文件。
-     * 返回 true 表示已接受排队；需要“落盘完成后才进入可中断状态”的调用方请使用
-     * {@link #beginAsync(Player, GameMode, Location, Consumer)}。
-     */
+    @Deprecated
     public boolean begin(Player player, GameMode originalMode, Location origin) {
         if (!available || player == null || origin == null || origin.getWorld() == null) return false;
-        CompletableFuture<Boolean> accepted = new CompletableFuture<>();
-        if (!beginAsync(player, originalMode, origin, accepted::complete)) return false;
-        return true;
+        return beginAsync(player, originalMode, origin, null);
     }
 
     /**
