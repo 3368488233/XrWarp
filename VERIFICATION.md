@@ -34,6 +34,7 @@
 | Paper 26.4-53 + 真实客户端 26.4 | **PASS**：首登、RTP、权限拒绝/显式授权 send、admin status/reload、重进、正常关服；首登 DONE=1；H2 28672 字节；错误关键词 0；关服排空五项完成 | `server-matrix-20261218-195429-Paper-26.4--*` |
 | Folia 26.3-8 + 真实客户端 26.3 | **PASS**：全流程通过；首登 DONE=1；H2 36864 字节；无 ThreadAccess/错误；关服排空五项完成 | `server-matrix-20261218-195429-Folia-26.3--*` |
 | 代理三节点 | **PASS**：Velocity 4.3.1 + 3×Folia 26.3 后端 a/b/c + MariaDB 10.11.20（MySQL 协议，`utf8mb4`）+ Redis 7.2.5 + 真实客户端 26.3；`xrwarp send PROXYF84B c` 后 b 离开、c 加入；`xrwarp_transfers` 终态 `SUCCESS`、`detail=目标服已接受传送`、`player_uuid=6a8802cd-4587-3b93-920f-cf1cad7bba11`；三后端 `ERROR|SEVERE|ThreadAccess|Redis 连接断开` 0 命中；关服排空 15 行（3×5） | `proxy-e2e-2.3.2-p1-01-summary.log`、`-run.log`、`-a/b/c-server.log`、`-db-query.txt` |
+| GitHub Release 重发 | **success**：tag 对象 `21007ebc…f96e` → 提交 `fdf67fe`；Release id `487838044`、run `50291644380`（JDK17/21 gate + publish）；资产 JAR 5,606,596 字节 SHA-256 `927c07df…c220`（与本地一致）、source zip 6,598,636 字节 SHA-256 `390fce60…5ea2`；下载 `sha256sum -c` 两项 OK | `github-actions-release-2.3.2-p1-01.txt` |
 
 环境说明：本机 MySQL 8.4.7 在 `--innodb-use-native-aio=0` 下初始化 InnoDB 卡死（环境 libaio 桩无版本信息），本轮代理验收改用同机 MariaDB 10.11.20（MySQL 协议，服务端 `utf8mb4`/`utf8mb4_unicode_ci`）；首次两次失败分别为旧数据目录 `Errcode: 116 "Stale file handle"` 与服务器默认 latin1 导致中文 `detail` 变 `?`，重建干净数据目录并显式 utf8mb4 后通过，失败现场保留为 `proxy-e2e-2.3.2-p1-01-envfail.log`、`-charsetfail.log`，不计入通过证据。服务端矩阵使用 `XRS_MATRIX` 覆盖到干净真实服务器目录（默认 `server264/world` 已约 16G，超出 `/tmp` 可用空间）。
 

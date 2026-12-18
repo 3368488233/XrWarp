@@ -1,0 +1,25 @@
+XrWarp 2.3.2 第三轮 P1-01 发布记录（2026-12-18 20:03–20:10 +08:00）
+
+代码提交: fdf67fe1157518d5f5bb83291a76c5b7f3f88834
+作者/提交者: X_Rui <3368488233@qq.com>
+tag: v2.3.2（annotated）对象 21007ebcd7d9170ae1ca42987b2046304c4bf96e → 提交 fdf67fe1157518d5f5bb83291a76c5b7f3f88834
+
+CI（push main）: run 50291374416 success
+  - Verify & Security (JDK 17) job 155122096901 success
+  - Verify & Security (JDK 21) job 155122097125 success
+
+Release workflow: run 50291644380（tag v2.3.2）
+  - Tests / Security / License gate (JDK 21) job 155123001568 success
+  - Tests / Security / License gate (JDK 17) job 155123002181 success
+  - Build and publish release job 155123587236 首次失败：gh release create 报 "a release with the same tag name already exists: v2.3.2"
+    （原因：本地旧 tag 对象未先删除，误推回 6c69187，触发的 run 50291626805 已先行创建旧 Release 487836398）
+  - 处置：删除旧 Release 487836398，rerun-failed-jobs；同一 run 重跑后 publish success（2026-12-18T12:08:38Z）
+
+最终 Release: id 487838044，tag v2.3.2，published 2026-12-18T12:08:38Z
+资产（下载后 sha256sum -c 校验）:
+  927c07df315f64e1681d82f4d0a008ee2f50c4faf582a2c824ec07876778c220  XrWarp-2.3.2.jar（5,606,596 字节，与本地最终 JAR 逐字节一致）
+  390fce6061d39dd4c0c1a18323a65236561b5158e07b239ced677c37b92b5ea2  XrWarp-source-2.3.2.zip（6,598,636 字节）
+  SHA256SUMS.txt（173 字节）sha256 5b58ff901d80963d674a2aab112586400b422d06f7e3213cc5437a1d74c413a8
+校验输出: XrWarp-2.3.2.jar: OK / XrWarp-source-2.3.2.zip: OK
+
+说明：历史 Release 487730024（对应上一轮提交 6c69187）已删除并由 487838044 取代；v2.3.1 tag（7b016d0）与 Release 486741870 未改动。

@@ -13,6 +13,7 @@
 - JDK17/JDK21 `clean verify`：133 tests / 0 skipped，JaCoCo 与许可证通过，BUILD SUCCESS；空仓库 JDK17 与自定义仓库 JDK21 `clean verify` 均 133 tests 通过；`-Psecurity verify` JDK17/JDK21 通过（SpotBugs 0、OSV 0 漏洞）；定向 `PaidRtpCrashRecoveryTest,PaidRtpWithdrawUnknownTest` 9 tests 通过；`verify-license.sh` 退出 0。
 - 最终 JAR：5,606,596 字节，SHA-256 `927c07df315f64e1681d82f4d0a008ee2f50c4faf582a2c824ec07876778c220`。
 - 真实 Paper 26.4 / Folia 26.3 矩阵全部 PASS（`server-matrix-20261218-195429-*`）；代理三节点 PASS（`proxy-e2e-2.3.2-p1-01-*`：Velocity 4.3.1 + 3×Folia 26.3 + MariaDB 10.11.20 + Redis 7.2.5 + 客户端 26.3，审计 `SUCCESS detail=目标服已接受传送`，三后端错误关键词 0）；权限默认值与 Redis 弱密钥 fail-closed 无回归。
+- 发布同步：`v2.3.2` tag（对象 `21007ebc…f96e`）迁到 `fdf67fe`，Release id `487838044`（run `50291644380`，JDK17/21 gate 与 publish success）；Release JAR 5,606,596 字节 SHA-256 `927c07df…c220` 与本地一致，source zip 6,598,636 字节 SHA-256 `390fce60…5ea2`，`sha256sum -c` 两项 OK；证据 `verification/logs/github-actions-release-2.3.2-p1-01.txt`。
 
 ## 2.3.2 — 2026-12-18 第二轮 92.0 → 100 分 P2/P3 收尾整改
 

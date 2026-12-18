@@ -38,6 +38,7 @@
 | 服务端矩阵 | `XRS_MATRIX="Paper-26.4|/home/user/xrwarp-matrix-src/Paper-26.4|26.4;Folia-26.3|/home/user/xrwarp-matrix-src/Folia-26.3|26.3" bash verification/run-server-matrix.sh` | **全部 PASS**：Paper 26.4 首登 DONE=1/H2 28672B，Folia 26.3 首登 DONE=1/H2 36864B；两端 RTP、权限拒绝/授权 send、status/reload、重进、正常关服；错误关键词 0；关服排空五项齐全 | `server-matrix-20261218-195429-*`、`server-matrix-p1-01-run.log` |
 | 代理三节点 | `bash verification/run-proxy-e2e.sh` | **PASS**：b→c 转移成功；`xrwarp_transfers` 终态 `SUCCESS`、`detail=目标服已接受传送`、`player_uuid=6a8802cd-4587-3b93-920f-cf1cad7bba11`；三后端错误关键词 0；关服排空 15 行 | `proxy-e2e-2.3.2-p1-01-summary.log`、`-run.log`、`-a/b/c-server.log`、`-db-query.txt` |
 | 权限默认与弱密钥 | `plugin.yml` 检查 + 133 项测试输出 | `xrwarp.rtp=true`、`xrwarp.crossserver=false`、`xrwarp.admin=false` 未回归；`weak_secret_cases=4 weak_secret_fail_closed=true` | `permission-defaults-2.3.2-p1-01.log` |
+| GitHub Release 重发 | 删除旧 Release 487836398/487730024 后重建 tag 并触发 `release.yml` | **success**：tag 对象 `21007ebc…f96e` → `fdf67fe`；Release id `487838044`、run `50291644380`；JAR 5,606,596 字节 SHA-256 `927c07df…c220` 与本地逐字节一致、source zip `390fce60…5ea2`，`sha256sum -c` 两项 OK | `github-actions-release-2.3.2-p1-01.txt` |
 
 > 环境说明：本机 MySQL 8.4.7 在 `--innodb-use-native-aio=0` 下 InnoDB 初始化卡死（环境 libaio 桩无版本信息），本轮代理验收改用同机 MariaDB 10.11.20（MySQL 协议，显式 `utf8mb4`/`utf8mb4_unicode_ci`）。前两次失败分别是旧数据目录 `Errcode: 116 "Stale file handle"` 与默认 latin1 导致中文 `detail` 变 `?`，已保留 `proxy-e2e-2.3.2-p1-01-envfail.log`、`-charsetfail.log`，修复环境后重跑通过，不计入通过证据。服务端矩阵用 `XRS_MATRIX` 指向干净真实服务器目录（默认 `server264/world` 已约 16G）。
 
@@ -59,7 +60,7 @@
 | 兼容矩阵（10） | Paper 26.4、Folia 26.3 真机 PASS；Velocity 4.3.1 三节点 PASS；公共 API/配置键/命令/消息/数据格式未变 |
 | 线程与生命周期（5） | 扣费/恢复沿用 scheduler 回实体/全局线程，未在 tick 线程做文件 IO；关服排空五项在矩阵与代理日志中齐全 |
 | 文档与证据（5） | 本报告、`VERIFICATION.md` 0.0.0、`CHANGELOG.md`、`README.md`、`verification/logs/README.md` 同步本轮命令与结果 |
-| 发布与可回滚（5） | 提交与 tag/Release 流程沿用既有 gate；回滚为单提交 revert，Journal 格式兼容 |
+| 发布与可回滚（5） | `v2.3.2` tag 迁到 `fdf67fe`，Release id `487838044` 经 JDK17/21 gate 后发布，资产哈希与本地一致；回滚为单提交 revert，Journal 格式兼容 |
 | 无回归（5） | 权限默认值、Redis fail-closed、cost=0 无日志、收费成功/退款路径由原 129 项 + 新 4 项共同覆盖，133/133 通过 |
 
 ## 0.0 92.0 → 100 分 P2/P3 收尾整改（2026-12-18 第二轮）
