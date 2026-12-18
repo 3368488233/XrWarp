@@ -31,7 +31,7 @@
 | 权限默认值/Redis 弱密钥 | `xrwarp.rtp=true`、`xrwarp.crossserver=false`、`xrwarp.admin=false`；`weak_secret_cases=4 weak_secret_fail_closed=true` | `permission-defaults-2.3.2-p2p3.log` |
 | GitHub Actions 工作流 | 本轮未改 `.github/workflows/*`；加固副本与远程一致，Action 固定 40 位 SHA、CI contents: read、Release publish 依赖 gate（gate 跑 `mvn -B -Psecurity verify`） | `.github/workflows/ci.yml`、`release.yml`、历史 `github-actions-workflows-hardening-2.3.2.txt` |
 
-保留风险：收费恢复基于余额/位置启发式，并发外部经济变动会保留记录告警重试；Vault provider 需支持离线存款；Folia 首次搜索预算抖动与旧领地第三方日志错误为既有边界；本轮未移动 `v2.3.2` tag 或更新已发布 Release 资产。回滚见 `REMEDIATION_REPORT.md` 第 0.0.4 节。
+保留风险：收费恢复基于余额/位置启发式，并发外部经济变动会保留记录告警重试；Vault provider 需支持离线存款；Folia 首次搜索预算抖动与旧领地第三方日志错误为既有边界。发布同步：本轮已删除并重建 `v2.3.2` tag 与 Release（Release workflow 在 `gate` 通过后重新发布 JAR/source zip/SHA256SUMS），详见 `verification/logs/github-actions-release-2.3.2-p2p3.txt`。回滚见 `REMEDIATION_REPORT.md` 第 0.0.4 节。
 
 ## 0. 2.3.2 最终验收（2026-12-18）
 
@@ -90,7 +90,7 @@
   - `SHA256SUMS.txt`：173 字节；SHA-256 `baad86e293bc0b5418768811280763fad170b833f6017ab57cf2e38b848c1c0c`。
 - 下载校验：`sha256sum -c SHA256SUMS.txt` 输出 `XrWarp-2.3.2.jar: OK` 与 `XrWarp-source-2.3.2.zip: OK`；JAR 根 LICENSE 哈希 `8ceb4b9e…b903`（35,147 字节，与仓库 LICENSE 一致），`plugin.yml version: 2.3.2`，`THIRD_PARTY_NOTICES.txt` 与 `licenses/` 8 文件齐全。
 - 首次 tag（`a58f948`）的 Release run `50199950494` 失败现场与测试夹具竞态修复见 0.2.1 与 `verification/logs/release-50199950494-test-flake.log`；最终 `9e49579` 重打 tag 后 CI/Release 均成功。完整原始记录见 `verification/logs/github-actions-release-2.3.2.txt`。
-- 2.3.2 发布后工作流加固落地：`089f005`（`release.yml`）与 `e9ee04a`（`ci.yml`）已推送 main，远程副本与 `verification/workflows/` 一致；加固 CI run `50203440732` JDK17/21 执行 `mvn -B -Psecurity verify` 均 success，`089f005` 的 run `50203390038` 亦 success。`v2.3.2` tag 与已发布资产保持不变。记录 `verification/logs/github-actions-workflows-hardening-2.3.2.txt`。
+- 2.3.2 发布后工作流加固落地：`089f005`（`release.yml`）与 `e9ee04a`（`ci.yml`）已推送 main，远程副本与 `verification/workflows/` 一致；加固 CI run `50203440732` JDK17/21 执行 `mvn -B -Psecurity verify` 均 success，`089f005` 的 run `50203390038` 亦 success（此条为当时历史状态；2026-12-18 第二轮 P2/P3 整改后 `v2.3.2` tag 与 Release 已同步重发整改提交）。记录 `verification/logs/github-actions-workflows-hardening-2.3.2.txt`。
 
 ## 1. 环境指纹
 

@@ -2,7 +2,7 @@
 
 整改对象：`https://github.com/3368488233/XrWarp/`（基线版本 2.3.1，整改前 `main` 提交 `bbcc3b2`，原始发布 `9c3bdee`）。本报告记录全部整改、验证证据、兼容矩阵、剩余风险、回滚方案与 19 项验收清单。所有详细日志位于 `verification/logs/`，验证环境与输出见 [VERIFICATION.md](VERIFICATION.md)。
 
-整改提交：首轮 `6e72d6cea7c5664f8c52237de40955dce22cf190`；真机复验追加修复 `30e3357`（Redis 订阅空闲读超时、跨服审计终态回写、MySQL/领地/真实代理证据）；发布门禁修复 `7b016d02e5793a612c86e47121ad467045d0f2b0`（`verify-license.sh` 在 `pipefail` 下 `grep -q` 管道 SIGPIPE 偶发失败）；tag `v2.3.1` 指向 `7b016d0`；最终 Release id `486741870`、run `50110763627` 与下载校验记录见第 8 节，原始日志见 `verification/logs/github-actions-release-20261218.txt`。 2.3.2 发布后的 CI 加固通过用户已登录的 GitHub 网页会话落地到 main：`089f005`（`release.yml`）与 `e9ee04a`（`ci.yml`），加固 CI run `50203440732` 在 JDK17/21 实际执行 `mvn -B -Psecurity verify` 成功；原 `v2.3.2` tag 与 Release id `487265375` 保持不变。
+整改提交：首轮 `6e72d6cea7c5664f8c52237de40955dce22cf190`；真机复验追加修复 `30e3357`（Redis 订阅空闲读超时、跨服审计终态回写、MySQL/领地/真实代理证据）；发布门禁修复 `7b016d02e5793a612c86e47121ad467045d0f2b0`（`verify-license.sh` 在 `pipefail` 下 `grep -q` 管道 SIGPIPE 偶发失败）；tag `v2.3.1` 指向 `7b016d0`；最终 Release id `486741870`、run `50110763627` 与下载校验记录见第 8 节，原始日志见 `verification/logs/github-actions-release-20261218.txt`。 2.3.2 发布后的 CI 加固通过用户已登录的 GitHub 网页会话落地到 main：`089f005`（`release.yml`）与 `e9ee04a`（`ci.yml`），加固 CI run `50203440732` 在 JDK17/21 实际执行 `mvn -B -Psecurity verify` 成功；首轮 `v2.3.2` tag 与 Release id `487265375` 为历史记录；2026-12-18 第二轮 P2/P3 整改后已按发布流程重建 tag 并重发 Release。
 
 ## 0.0 92.0 → 100 分 P2/P3 收尾整改（2026-12-18 第二轮）
 
@@ -41,7 +41,7 @@
 
 - **收费恢复启发式边界**：崩溃恢复通过 `balanceBefore/balanceBefore-amount` 与玩家是否在目标点判断阶段；若同一账户在崩溃窗口被其他插件并发改动导致余额不符，记录会保留并重试（日志告警），不会盲目退款/重复扣费；运营可检查 `paid-rtp-journal.tsv` 人工核对。离线退款依赖 Vault provider 支持对 `OfflinePlayer` 存款；不支持时同样保留重试。
 - **既有边界保留**：Folia 全新世界首次 RTP 搜索预算抖动（`observed-flake-20261217-2339-folia-*`）；旧领地环境第三方日志错误；真实网络分区/跨机 Redis TLS/ACL 属生产运维条件。
-- **发布状态说明**：本轮只更新 `main` 分支，不移动既有 tag `v2.3.2`（仍指向 `9e49579`，GitHub Release id `487265375` 的旧资产哈希 `6271ee30…f03` 保持不变）；新提交的本地最终 JAR 为 `03717f1c…6ff9`（5,604,986 字节）。如需要发布资产同步，应由维护者按发布流程重新打 tag/发版。
+- **发布状态说明**：本轮将既有 tag `v2.3.2` 与 GitHub Release 同步迁移到第二轮整改提交并重新发布（删除旧 Release/tag 后重建 annotated tag；Release workflow 先运行 JDK17/JDK21 `gate` 的 `mvn -B -Psecurity verify`，通过后再由 `publish` 构建并上传 JAR、source zip、SHA256SUMS.txt）；新资产 JAR 为 `03717f1c…6ff9`（5,604,986 字节），具体 run/Release id/下载校验见 `verification/logs/github-actions-release-2.3.2-p2p3.txt`。
 - **回滚方案**：`git revert <本轮提交>` 回到基线 `c943b44` 后执行 `JAVA_HOME=... mvn -B clean verify`；本轮无配置键/数据格式迁移，回滚不需要数据迁移；已有 `paid-rtp-journal.tsv` 为新增旁路文件，旧版会忽略，可按需留存审计。
 
 > 版本结构：本报告第 1–3 节、第 6 节保留 2.3.1 已发布版本的完整整改历史；第 0 节为 2.3.2 增量整改与补齐边界；第 4、5、7、8 节已更新为 2.3.2 最终状态。2.3.1 的 tag `v2.3.1`（提交 `7b016d0`）与 Release id `486741870` 保持不变。

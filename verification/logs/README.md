@@ -1,6 +1,6 @@
 # 实机日志归档说明
 
-> **2.3.2 第二轮 92.0 → 100 分 P2/P3 收尾验收（2026-12-18 12:38–12:58 +08:00）**：本轮证据以 `verify-2.3.2-p2p3-*`、`verify-2.3.2-p2p3-customrepo-jdk17.log`、`targeted-tests-20261218-p2p3.log`、`baseline-p2p3-*`、`server-matrix-20261218-124630-*`、`proxy-e2e-2.3.2-p2p3-*`、`license-check-2.3.2-p2p3.log`、`permission-defaults-2.3.2-p2p3.log` 为准；最终 JDK21 JAR 5,604,986 字节 SHA-256 `03717f1c788aa0bc78098da8261b3c5df4c28d3d08d63ddf4230955416fa6ff9`。详见 `VERIFICATION.md` 第 0.0 节与 `REMEDIATION_REPORT.md` 第 0.0 节。下方 2.3.2 首轮发布证据保留为历史记录（既有 tag `v2.3.2` / Release id `487265375` 未移动）。
+> **2.3.2 第二轮 92.0 → 100 分 P2/P3 收尾验收（2026-12-18 12:38–12:58 +08:00）**：本轮证据以 `verify-2.3.2-p2p3-*`、`verify-2.3.2-p2p3-customrepo-jdk17.log`、`targeted-tests-20261218-p2p3.log`、`baseline-p2p3-*`、`server-matrix-20261218-124630-*`、`proxy-e2e-2.3.2-p2p3-*`、`license-check-2.3.2-p2p3.log`、`permission-defaults-2.3.2-p2p3.log` 为准；最终 JDK21 JAR 5,604,986 字节 SHA-256 `03717f1c788aa0bc78098da8261b3c5df4c28d3d08d63ddf4230955416fa6ff9`。详见 `VERIFICATION.md` 第 0.0 节与 `REMEDIATION_REPORT.md` 第 0.0 节。下方 2.3.2 首轮发布证据（Release id `487265375`）保留为历史记录；第二轮 P2/P3 整改后已重建 `v2.3.2` tag 并重发 Release，新发布证据见 `github-actions-release-2.3.2-p2p3.txt`。
 
 > **2.3.2 最终验收入口（2026-12-18）**：2.3.2 最终 JDK21 JAR SHA-256 `6271ee3044345cd81292f2c038f5e36350e30aeb669ce81a7f07e6307cbf8f03`（5,586,629 字节），JDK17 JAR SHA-256 `7d318b4fdcac64cb9d844b9796a4ce45556bde923f34c5a88d89fddfb6280263`（5,590,933 字节）。以下日志为 2.3.2 最终有效证据；下方“2.3.1 历史验证”保留已发布 2.3.1 的原始归档。
 >

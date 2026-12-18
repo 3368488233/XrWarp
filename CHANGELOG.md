@@ -15,7 +15,7 @@
 - JDK17/JDK21 `clean verify`：129 tests / 0 skipped，JaCoCo 通过，BUILD SUCCESS；全新自定义仓库 JDK17 `clean verify` 同样 129 tests 通过；`-Psecurity verify` JDK17/JDK21 均通过（SpotBugs 0、OSV 0 漏洞、许可证通过）；定向 `ShutdownDrainTest,PaidRtpCrashRecoveryTest` 6 tests 通过；`verify-license.sh` 退出 0。
 - 最终 JDK21 JAR：5,604,986 字节，SHA-256 `03717f1c788aa0bc78098da8261b3c5df4c28d3d08d63ddf4230955416fa6ff9`。
 - 真实 Paper 26.4 / Folia 26.3 矩阵全部 PASS（`server-matrix-20261218-124630-*`）；真实代理三节点（Velocity 4.3.1 + 3×Folia 26.3 + MySQL 8.4.7 + Redis 7.2.5 + 客户端 26.3）PASS，MySQL 审计 `SUCCESS detail=目标服已接受传送`、三后端错误关键词 0（`proxy-e2e-2.3.2-p2p3-*`）；权限默认值与 Redis 弱密钥 fail-closed 无回归。
-- 说明：本轮只更新 main，不移动 `v2.3.2` tag/Release；详细证据见 `VERIFICATION.md` 第 0.0 节与 `REMEDIATION_REPORT.md` 第 0.0 节。
+- 发布同步：重建 `v2.3.2` tag 并重新发布 GitHub Release（`gate` JDK17/21 `mvn -B -Psecurity verify` 通过后上传新 JAR/source zip/SHA256SUMS）；详情见 `verification/logs/github-actions-release-2.3.2-p2p3.txt`。
 
 ## 2.3.2 — 2026-12-18 补齐未验证边界与最终验证
 
