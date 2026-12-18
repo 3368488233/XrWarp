@@ -29,9 +29,10 @@
 | Folia 26.3-8 + 真实客户端 26.3 | **PASS**：上述全流程通过；首登 DONE=1；H2 36864 字节；无 ThreadAccess/错误；关服排空五项完成 | `server-matrix-20261218-124630-Folia-26.3--*` |
 | 代理三节点（默认脚本） | **PASS**：Velocity 4.3.1 + 3×Folia 26.3 后端 a/b/c + MySQL 8.4.7 + Redis 7.2.5 + 真实客户端 26.3；`xrwarp send PROXYF84B c` 后 b 离开、c 加入；MySQL `xrwarp_transfers` 终态 `SUCCESS`、`detail=目标服已接受传送`、`player_uuid=6a8802cd-4587-3b93-920f-cf1cad7bba11`；三后端 `ERROR|SEVERE|ThreadAccess|Redis 连接断开` 0 命中 | `proxy-e2e-2.3.2-p2p3-summary.log`、`-a/b/c-server.log`、`-db-query.txt` |
 | 权限默认值/Redis 弱密钥 | `xrwarp.rtp=true`、`xrwarp.crossserver=false`、`xrwarp.admin=false`；`weak_secret_cases=4 weak_secret_fail_closed=true` | `permission-defaults-2.3.2-p2p3.log` |
-| GitHub Actions 工作流 | 本轮未改 `.github/workflows/*`；加固副本与远程一致，Action 固定 40 位 SHA、CI contents: read、Release publish 依赖 gate（gate 跑 `mvn -B -Psecurity verify`） | `.github/workflows/ci.yml`、`release.yml`、历史 `github-actions-workflows-hardening-2.3.2.txt` |
+| GitHub Actions 工作流 | 本轮未改 `.github/workflows/*`；加固副本与远程一致，Action 固定 40 位 SHA、CI contents: read、Release publish 依赖 gate（gate 跑 `mvn -B -Psecurity verify`）；CI 与 Release 的精确 run/提交/资产哈希见 `verification/logs/github-actions-release-2.3.2-p2p3.txt` 与 GitHub Actions 记录 | `.github/workflows/ci.yml`、`release.yml`、历史 `github-actions-workflows-hardening-2.3.2.txt` |
+| GitHub Release 重发 | 重建 `v2.3.2` tag 指向第二轮整改发布提交；Release workflow 的 JDK17/21 gate + publish 均 success；JAR 5,604,986 字节 SHA-256 `03717f1c…6ff9`（与本地一致），source zip 与 SHA256SUMS 下载后 `sha256sum -c` 两项 OK；精确 run/Release id/zip 哈希见发布日志 | `github-actions-release-2.3.2-p2p3.txt` |
 
-保留风险：收费恢复基于余额/位置启发式，并发外部经济变动会保留记录告警重试；Vault provider 需支持离线存款；Folia 首次搜索预算抖动与旧领地第三方日志错误为既有边界。发布同步：本轮已删除并重建 `v2.3.2` tag 与 Release（Release workflow 在 `gate` 通过后重新发布 JAR/source zip/SHA256SUMS），详见 `verification/logs/github-actions-release-2.3.2-p2p3.txt`。回滚见 `REMEDIATION_REPORT.md` 第 0.0.4 节。
+保留风险：收费恢复基于余额/位置启发式，并发外部经济变动会保留记录告警重试；Vault provider 需支持离线存款；Folia 首次搜索预算抖动与旧领地第三方日志错误为既有边界。发布同步：本轮已重建 `v2.3.2` tag 与 Release 并重新发布；Release workflow 的 JDK17/JDK21 gate 与 publish 均 success，资产 JAR 5,604,986 字节 SHA-256 `03717f1c…6ff9`（与本地一致）、source zip、SHA256SUMS.txt 下载后 `sha256sum -c` 两项 OK；精确 run/Release id/source zip 哈希见 `verification/logs/github-actions-release-2.3.2-p2p3.txt`。回滚见 `REMEDIATION_REPORT.md` 第 0.0.4 节。
 
 ## 0. 2.3.2 最终验收（2026-12-18）
 

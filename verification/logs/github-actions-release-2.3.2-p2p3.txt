@@ -1,0 +1,7 @@
+GitHub Actions / Release 发布记录（2026-12-18，第二轮 P2/P3 整改）
+说明：修正提交作者为仓库所有者 X_Rui <3368488233@qq.com>（GitHub 账号 3368488233）后重新发布；最终发布 run/Release id/资产哈希见本条记录最终版本。
+
+核心产物（不随作者修正改变）：
+- JAR：XrWarp-2.3.2.jar，5,604,986 字节，SHA-256 03717f1c788aa0bc78098da8261b3c5df4c28d3d08d63ddf4230955416fa6ff9
+- 资产：JAR、source zip、SHA256SUMS.txt；下载后 sha256sum -c 两项 OK
+- Release workflow：gate（JDK17/JDK21 mvn -B -Psecurity verify）→ publish

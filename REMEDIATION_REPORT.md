@@ -34,6 +34,7 @@
 | 服务端矩阵 | `XRS_MATRIX="Paper-26.4|/home/user/xrwarp-matrix-src/Paper-26.4|26.4;Folia-26.3|/home/user/xrwarp-matrix-src/Folia-26.3|26.3" bash verification/run-server-matrix.sh` | **全部 PASS**（Paper 26.4 + Folia 26.3：首登、RTP、权限拒绝/授权 send、status/reload、重进、正常关服；首登 DONE=1；H2=36864 字节；错误关键词 0；关服五项排空日志齐全） | `server-matrix-20261218-124630-*`、`server-matrix-2.3.2-p2p3-run.log` |
 | 代理三节点 | `bash verification/run-proxy-e2e.sh`（默认 Folia 26.3 + Velocity 4.3.1 + MySQL 8.4.7 + Redis 7.2.5 + 客户端 26.3） | **PASS**：b→c 转移成功；MySQL `xrwarp_transfers` 终态 `SUCCESS`、`detail=目标服已接受传送`、保留 `player_uuid=6a8802cd-4587-3b93-920f-cf1cad7bba11`；三后端 `ERROR|SEVERE|ThreadAccess|Redis 连接断开` 0 命中；关服排空五项齐全 | `proxy-e2e-2.3.2-p2p3-summary.log`、`-a/b/c-server.log`、`-db-query.txt` |
 | 权限默认与弱密钥 | `plugin.yml` 检查 + 129 项测试输出 | `xrwarp.rtp=true`、`xrwarp.crossserver=false`、`xrwarp.admin=false` 未回归；`RedisAuthHardeningTest` 输出 `weak_secret_cases=4 weak_secret_fail_closed=true` | `permission-defaults-2.3.2-p2p3.log`、`verify-2.3.2-p2p3-jdk17.log` |
+| GitHub Release 重发 | tag `v2.3.2` 重建并触发 Release workflow | **success**：JDK17/21 gate + publish 均通过；下载 `sha256sum -c` 两项 OK；Release JAR 哈希与本地 JDK21 完全一致；精确 run/Release id/提交见发布日志 | `github-actions-release-2.3.2-p2p3.txt` |
 
 > 环境说明：本轮为验证全新 Maven 仓库，将本机代理 CA 导入本机 JDK17/JDK21 `cacerts`（环境配置，不写入仓库）；服务端矩阵使用脚本支持的 `XRS_MATRIX` 覆盖到干净真实服务器目录（默认目录 `server264/world` 已涨至 16G，超出 `/tmp` 9.8G 可用空间）；代理验收启动本机 MySQL 8.4.7 `3308`（`--innodb-use-native-aio=0`，环境 libaio 兼容）。这些均不影响仓库代码与产物。
 
@@ -41,7 +42,7 @@
 
 - **收费恢复启发式边界**：崩溃恢复通过 `balanceBefore/balanceBefore-amount` 与玩家是否在目标点判断阶段；若同一账户在崩溃窗口被其他插件并发改动导致余额不符，记录会保留并重试（日志告警），不会盲目退款/重复扣费；运营可检查 `paid-rtp-journal.tsv` 人工核对。离线退款依赖 Vault provider 支持对 `OfflinePlayer` 存款；不支持时同样保留重试。
 - **既有边界保留**：Folia 全新世界首次 RTP 搜索预算抖动（`observed-flake-20261217-2339-folia-*`）；旧领地环境第三方日志错误；真实网络分区/跨机 Redis TLS/ACL 属生产运维条件。
-- **发布状态说明**：本轮将既有 tag `v2.3.2` 与 GitHub Release 同步迁移到第二轮整改提交并重新发布（删除旧 Release/tag 后重建 annotated tag；Release workflow 先运行 JDK17/JDK21 `gate` 的 `mvn -B -Psecurity verify`，通过后再由 `publish` 构建并上传 JAR、source zip、SHA256SUMS.txt）；新资产 JAR 为 `03717f1c…6ff9`（5,604,986 字节），具体 run/Release id/下载校验见 `verification/logs/github-actions-release-2.3.2-p2p3.txt`。
+- **发布状态说明**：本轮将既有 tag `v2.3.2` 与 GitHub Release 同步迁移到第二轮整改提交并重新发布（删除旧 Release/tag 后重建 annotated tag；Release workflow 先运行 JDK17/JDK21 `gate` 的 `mvn -B -Psecurity verify`，通过后再由 `publish` 构建并上传 JAR、source zip、SHA256SUMS.txt）；新资产 JAR 为 `03717f1c…6ff9`（5,604,986 字节），具体：Release workflow 的 JDK17/JDK21 gate 与 publish 均 success，资产 JAR 5,604,986 字节 SHA-256 `03717f1c…6ff9`、source zip、SHA256SUMS.txt 下载后 `sha256sum -c` 两项 OK；精确 tag 对象/发布提交/Release id/run/source zip 哈希见 `verification/logs/github-actions-release-2.3.2-p2p3.txt`。
 - **回滚方案**：`git revert <本轮提交>` 回到基线 `c943b44` 后执行 `JAVA_HOME=... mvn -B clean verify`；本轮无配置键/数据格式迁移，回滚不需要数据迁移；已有 `paid-rtp-journal.tsv` 为新增旁路文件，旧版会忽略，可按需留存审计。
 
 > 版本结构：本报告第 1–3 节、第 6 节保留 2.3.1 已发布版本的完整整改历史；第 0 节为 2.3.2 增量整改与补齐边界；第 4、5、7、8 节已更新为 2.3.2 最终状态。2.3.1 的 tag `v2.3.1`（提交 `7b016d0`）与 Release id `486741870` 保持不变。
