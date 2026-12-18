@@ -21,6 +21,12 @@
 - 最终 JAR：JDK 17 `7d318b4fdcac64cb9d844b9796a4ce45556bde923f34c5a88d89fddfb6280263`（5,590,933 字节）；JDK 21 `6271ee3044345cd81292f2c038f5e36350e30aeb669ce81a7f07e6307cbf8f03`（5,586,629 字节）。独立双源码/双本地仓库离线构建 JDK 17 JAR 字节一致（`reproducibility-2.3.2.log`）。
 - 更新 README / VERIFICATION / REMEDIATION_REPORT / 日志归档说明与中文教程至 2.3.2，新增 `verify-2.3.2-*`、`package-2.3.2-jdk21.log`、`dependency-tree-2.3.2.log`、`proxy-e2e-264-2.3.2-*`、`{griefprevention,residence,redprotect}-final-2.3.2-*`、`server-matrix-20261218-090110-*`。
 
+### 发布复验中的测试抖动修复（不改变生产 JAR）
+
+- 首次推送 tag `v2.3.2`（提交 `a58f948`）时，远程旧 Release 工作流 run `50199950494` 的 JDK21 `mvn -B verify` 偶发失败于 `TeleportServiceTest.animatedTeleportCompletesThroughAnimationAndChargesOnce`（ok=0/fail=0）；同一提交的 CI run `50199935753` 的 JDK17/JDK21 均 121 tests 通过。
+- 根因仅为测试夹具竞态：`AnimationRecovery` 的专用 IO 线程回调调用 `FakeScheduler.runAtEntity` 时直接在 IO 线程执行，测试线程同时推进非线程安全 `PriorityQueue`；改为 `SyncScheduler` 将非主测试线程回调入队并在 `advanceTicks` 主线程排空，`TeleportServiceTest`/`AnimationLifecycleTest` 逐 tick 推进等待。
+- 修复后目标测试连续 15 次循环通过，JDK17/JDK21 clean verify、JDK17 security/offline 均 121 tests 通过；生产主代码未改，JDK21 JAR SHA-256 仍为 `6271ee3044345cd81292f2c038f5e36350e30aeb669ce81a7f07e6307cbf8f03`（5,586,629 字节）。原始失败摘录 `verification/logs/release-50199950494-test-flake.log`。
+
 ### 发布与剩余外部阻塞
 
 - 发布 `v2.3.2` Release 的资产、哈希与下载校验记录见 `REMEDIATION_REPORT.md` 与 `VERIFICATION.md`；2.3.1 历史见下。

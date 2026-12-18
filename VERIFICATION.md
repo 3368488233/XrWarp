@@ -28,6 +28,12 @@
 | 依赖树 | 无 SNAPSHOT 条目 | `dependency-tree-2.3.2.log` |
 | 许可证脚本（最终 JDK21 JAR） | `LICENSE 校验通过：target/XrWarp-2.3.2.jar` | 本地执行记录/构建日志 |
 
+### 0.2.1 首次 tag 发布复验暴露的测试夹具竞态与修复
+
+首次推送 `v2.3.2`（提交 `a58f948`）时，CI run `50199935753`（JDK17/JDK21）成功，但远程旧 Release 工作流 run `50199950494` 的 JDK21 `mvn -B verify` 在 `TeleportServiceTest.animatedTeleportCompletesThroughAnimationAndChargesOnce` 偶发失败（`动画完成后应结算成功 expected <1> but was <0>`）。根因是测试夹具竞态：`AnimationRecovery` 的 IO 线程回调调用 `FakeScheduler.runAtEntity` 时直接在 IO 线程执行，测试线程同时推进非线程安全的 `PriorityQueue`，CI 调度下可能先跑完 1200 tick 而动画首 tick 尚未入队。生产代码无此问题，JAR 哈希不变。
+
+修复：`Fakes.SyncScheduler` 把非主测试线程的调度回调入队，由 `advanceTicks` 在测试线程排空；`TeleportServiceTest` 与 `AnimationLifecycleTest` 改为逐 tick 推进等待异步握手。修复后目标测试连续 15 次循环通过，重新执行 JDK17/JDK21 clean verify、JDK17 security/offline 均 121 tests BUILD SUCCESS，JDK17/JDK21 JAR 哈希仍分别为 `7d318b4f…0263` / `6271ee30…f03`。原始失败摘录见 `verification/logs/release-50199950494-test-flake.log`。
+
 ### 0.3 真实服务端、代理与领地插件（最终 2.3.2 JAR）
 
 - **Paper 26.4 + Folia 26.3 矩阵**（`server-matrix-20261218-090110-*`、`server-matrix-2.3.2-run.log`）：真实客户端首登、RTP、未授权 OP send 拒绝、授权后 send、admin status/reload、重进、正常关服全部 PASS；Paper H2 36864 字节、Folia H2 24576 字节。两服均使用最终 JAR；`ERROR` 关键词 0。

@@ -197,9 +197,12 @@ public final class TeleportServiceTest {
             Location target = f.target(20, 80, 20);
             service.teleport(player.proxy(), target, 10, ok::incrementAndGet, fail::incrementAndGet);
             long startDeadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
+            // 恢复记录由专用 IO 线程异步落盘；只有逐 tick 推进测试调度器才会把回调切回主线程，
+            // 避免测试线程与 IO 线程并发读写假调度器队列造成偶发未启动。
             while (System.nanoTime() < startDeadline && !player.noPhysics
                     && ok.get() == 0 && fail.get() == 0) {
-                try { Thread.sleep(5L); } catch (InterruptedException e) {
+                f.scheduler.advanceTicks(1);
+                try { Thread.sleep(2L); } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                     break;
                 }

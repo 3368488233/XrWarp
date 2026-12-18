@@ -6,6 +6,7 @@
 > - 服务端矩阵（2.3.2 最终 JAR）：`server-matrix-20261218-090110-summary.log` 与 `-Paper-26.4--*`、`-Folia-26.3--*`、`server-matrix-2.3.2-run.log`，全部 PASS。
 > - 代理 26.4（2.3.2 最终 JAR）：`proxy-e2e-264-2.3.2-{a,b,c}-server.log`、`...-velocity.log`、`...-client.log`、`...-client-chat.log`、`...-db-query.txt`、`...-summary.log`、`...-run.log`；Velocity 4.4.1 + 3 个 Paper 26.4 后端 + MySQL 8.4.7 + Redis 7.2.5 + 26.4 客户端，`xrwarp_transfers` 终态 `SUCCESS`，`player_uuid=1d95c852-ac25-3d34-aad3-6c6a9114b39f`，三后端错误关键词 0。
 > - 领地插件（2.3.2 最终 JAR，Paper 26.4 + 真实客户端）：`griefprevention-final-2.3.2-{server,client-chat,summary}.log`（16.18.8，`领地=6` 拒绝，放弃后成功）、`residence-final-2.3.2-*`（6.0.4.2，无 WorldEdit/WorldGuard，`LinkageError` 修复，`领地=2` 拒绝，删除后成功）、`redprotect-final-2.3.2-*`（8.1.4，`领地=2` 拒绝，删除后成功）；三组 server.log 查询异常/ERROR/SEVERE 均 0。
+> - 首次 tag 发布失败现场：`release-50199950494-test-flake.log`（Release run 50199950494 的测试夹具竞态失败摘录；同提交 CI 通过，修复测试夹具后重跑，生产 JAR 哈希不变）。
 > - 2.3.2 Release 资产与下载校验记录见 `REMEDIATION_REPORT.md` 第 8 节与 `VERIFICATION.md` 第 0 节（发布后补记）；加固工作流副本在 `verification/workflows/`，因凭证缺少 `workflow` scope 仍为外部阻塞。
 >
 > 以下为 2.3.1 历史验证归档说明。

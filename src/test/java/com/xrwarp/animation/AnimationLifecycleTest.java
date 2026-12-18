@@ -48,7 +48,7 @@ public final class AnimationLifecycleTest {
             Counters cb = new Counters();
             assertTrue(f.service.play(player.proxy(), destination, cb));
             assertTrue(f.service.isAnimating(player.uuid));
-            awaitAnimationStarted(player);
+            awaitAnimationStarted(player, f.scheduler);
             assertTrue(f.service.maximumTicks() > 100, "watchdog 预算必须覆盖预加载和等待");
 
             // 运行中途应确实进入过动画态（旁观或飞行/关闭物理），否则测试会假通过。
@@ -80,7 +80,7 @@ public final class AnimationLifecycleTest {
             Location destination = new Location(f.world.proxy(), 8.5, 80, 4.5, 0f, 0f);
             Counters cb = new Counters();
             assertTrue(f.service.play(player.proxy(), destination, cb));
-            awaitAnimationStarted(player);
+            awaitAnimationStarted(player, f.scheduler);
             Counters second = new Counters();
             assertFalse(f.service.play(player.proxy(), destination, second),
                     "同一玩家不能叠加两段动画");
@@ -107,7 +107,7 @@ public final class AnimationLifecycleTest {
             Location destination = new Location(f.world.proxy(), 30.5, 80, 12.5, 90f, 0f);
             Counters cb = new Counters();
             assertTrue(f.service.play(player.proxy(), destination, cb));
-            awaitAnimationStarted(player);
+            awaitAnimationStarted(player, f.scheduler);
             f.scheduler.advanceTicks(3);
             f.service.shutdown();
             f.service.shutdown();
@@ -273,13 +273,14 @@ public final class AnimationLifecycleTest {
         throw new AssertionError("恢复表未在 5 秒内异步落盘：" + file);
     }
 
-    /** 恢复记录由专用 IO 线程异步落盘并回到实体线程后才改玩家状态；测试等待这一异步握手完成。 */
-    private static void awaitAnimationStarted(Fakes.FakePlayer player) {
+    /** 恢复记录由专用 IO 线程异步落盘并回到实体线程后才改玩家状态；逐 tick 推进调度器完成异步握手。 */
+    private static void awaitAnimationStarted(Fakes.FakePlayer player, Fakes.SyncScheduler scheduler) {
         long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
         while (System.nanoTime() < deadline) {
+            scheduler.advanceTicks(1);
             if (player.noPhysics) return;
             try {
-                Thread.sleep(5L);
+                Thread.sleep(2L);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 throw new AssertionError("等待动画启动被中断", e);

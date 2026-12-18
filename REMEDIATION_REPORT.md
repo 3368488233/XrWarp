@@ -17,6 +17,10 @@
 - **测试**：新增 `ClaimProviderModernApiTest` 6 项测试（RedProtect 现代/旧 manager/空/不兼容，Residence 现代/字段兜底/空/不兼容）；默认测试 115 → **121 项**（54 个测试类）。
 - 版本升至 `2.3.2`：`pom.xml`、`plugin.yml`、`THIRD_PARTY_NOTICES.txt`、`verify-license.sh`、`run-proxy-e2e.sh` 默认 JAR 路径同步。
 
+### 0.1.1 首次 tag 发布失败与测试夹具竞态修复
+
+首次 tag（提交 `a58f948`）的 CI run `50199935753` 通过，但 Release run `50199950494` 在 JDK21 Maven verify 因 `TeleportServiceTest.animatedTeleportCompletesThroughAnimationAndChargesOnce` 偶发失败（expected 1 but was 0）。根因是测试夹具 `FakeScheduler` 未区分调用线程：`AnimationRecovery` IO 线程回调里的 `runAtEntity` 直接在 IO 线程改玩家状态，与测试线程推进的 `PriorityQueue` 并发；已改为非主测试线程回调入队并由 `advanceTicks` 主线程排空，两个动画相关测试逐 tick 推进等待。目标测试连续 15 次循环通过，JDK17/JDK21/security/offline 均 121 tests 通过；主代码未改，JAR 哈希不变。原始日志摘录 `verification/logs/release-50199950494-test-flake.log`。
+
 ### 0.2 验证结果（最终 JDK21 JAR SHA-256 `6271ee3044345cd81292f2c038f5e36350e30aeb669ce81a7f07e6307cbf8f03`，5,586,629 字节）
 
 - **构建**：JDK17 clean verify 121 tests BUILD SUCCESS（JAR `7d318b4f…0263`，5,590,933 字节）；JDK21 clean verify 121 tests BUILD SUCCESS；JDK17 `-Psecurity` SpotBugs 0、OSV 4 依赖 0 漏洞、许可证通过；JDK17 离线构建通过；双独立源码/仓库离线构建 JAR 字节一致（`reproducibility-2.3.2.log`）；依赖树无 SNAPSHOT（`dependency-tree-2.3.2.log`）；许可证校验通过（`target/XrWarp-2.3.2.jar`）。

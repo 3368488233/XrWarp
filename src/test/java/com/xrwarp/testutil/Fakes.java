@@ -31,6 +31,7 @@ import java.util.Map;
 import java.util.PriorityQueue;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.logging.Logger;
@@ -358,10 +359,34 @@ public final class Fakes {
         private final PriorityQueue<TimedTask> queue = new PriorityQueue<>(
                 Comparator.comparingLong(TimedTask::due).thenComparingLong(TimedTask::seq));
         private final List<PeriodicTask> timers = new ArrayList<>();
+        /** 非主测试线程（如 AnimationRecovery 的 IO 线程）投递的回调，只在推进 tick 的线程执行。 */
+        private final ConcurrentLinkedQueue<Runnable> foreignTasks = new ConcurrentLinkedQueue<>();
+        private final Thread ownerThread = Thread.currentThread();
         private long seq;
-        private boolean shutDown;
+        private volatile boolean shutDown;
 
         private record TimedTask(long due, long seq, Runnable runnable) {
+        }
+
+        private boolean onOwnerThread() {
+            return Thread.currentThread() == ownerThread;
+        }
+
+        /** 模拟真实服务端：异步线程调用 runAtEntity 只能投递到主线程，不能直接改玩家状态。 */
+        private void runOrEnqueue(Runnable runnable) {
+            if (shutDown) return;
+            if (onOwnerThread()) {
+                runnable.run();
+            } else {
+                foreignTasks.add(runnable);
+            }
+        }
+
+        private void drainForeign() {
+            Runnable task;
+            while ((task = foreignTasks.poll()) != null) {
+                runSafely(task);
+            }
         }
 
         public final class PeriodicTask {
@@ -384,12 +409,15 @@ public final class Fakes {
         public void advanceTicks(int count) {
             for (int i = 0; i < count; i++) {
                 nowTick++;
+                drainForeign();
                 while (true) {
                     TimedTask head = queue.peek();
                     if (head == null || head.due > nowTick) break;
                     queue.poll();
                     runSafely(head.runnable);
+                    drainForeign();
                 }
+                drainForeign();
                 for (PeriodicTask timer : new ArrayList<>(timers)) {
                     if (timer.cancelled) continue;
                     if (timer.due <= nowTick) {
@@ -398,6 +426,7 @@ public final class Fakes {
                     }
                 }
                 timers.removeIf(t -> t.cancelled);
+                drainForeign();
             }
         }
 
@@ -413,24 +442,45 @@ public final class Fakes {
             }
         }
 
-        @Override public void runGlobal(Runnable runnable) { runnable.run(); }
+        @Override public void runGlobal(Runnable runnable) { runOrEnqueue(runnable); }
         @Override public void runAtEntity(Player player, Runnable runnable) {
             if (throwOnEntity) throw new IllegalStateException("scheduler-closed");
-            runnable.run();
+            runOrEnqueue(runnable);
         }
         @Override public void runAtChunk(World world, int chunkX, int chunkZ, Runnable runnable) {
-            runnable.run();
+            runOrEnqueue(runnable);
         }
         @Override public void runAtEntityLater(Player player, Runnable runnable, long delayTicks) {
             if (shutDown) return;
-            queue.add(new TimedTask(nowTick + Math.max(1, delayTicks), seq++, runnable));
+            if (onOwnerThread()) {
+                queue.add(new TimedTask(nowTick + Math.max(1, delayTicks), seq++, runnable));
+            } else {
+                // 非主线程投递延迟任务：等主线程下一次推进 tick 时再登记，避免并发改优先队列。
+                foreignTasks.add(() -> {
+                    if (!shutDown) {
+                        queue.add(new TimedTask(nowTick + Math.max(1, delayTicks), seq++, runnable));
+                    }
+                });
+            }
         }
-        @Override public void runAsync(Runnable runnable) { runnable.run(); }
+        @Override public void runAsync(Runnable runnable) { runOrEnqueue(runnable); }
         @Override public void runLater(Runnable runnable, long delayTicks) {
             if (shutDown) return;
-            queue.add(new TimedTask(nowTick + Math.max(1, delayTicks), seq++, runnable));
+            if (onOwnerThread()) {
+                queue.add(new TimedTask(nowTick + Math.max(1, delayTicks), seq++, runnable));
+            } else {
+                foreignTasks.add(() -> {
+                    if (!shutDown) {
+                        queue.add(new TimedTask(nowTick + Math.max(1, delayTicks), seq++, runnable));
+                    }
+                });
+            }
         }
         @Override public Runnable runTimer(Runnable runnable, long delayTicks, long periodTicks) {
+            if (!onOwnerThread()) {
+                foreignTasks.add(() -> runTimer(runnable, delayTicks, periodTicks));
+                return () -> { };
+            }
             PeriodicTask task = new PeriodicTask(periodTicks, nowTick + Math.max(1, delayTicks),
                     runnable);
             timers.add(task);
@@ -439,6 +489,8 @@ public final class Fakes {
         @Override public boolean isFolia() { return folia; }
         @Override public void shutdown() {
             shutDown = true;
+            foreignTasks.clear();
+            if (!onOwnerThread()) return;
             queue.clear();
             for (PeriodicTask task : timers) task.cancelled = true;
             timers.clear();
