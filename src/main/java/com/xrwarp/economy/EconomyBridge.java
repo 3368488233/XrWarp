@@ -105,22 +105,53 @@ public final class EconomyBridge {
         }
     }
 
+    /** 扣费结果：成功、提供者明确拒绝、结果未知（异常/响应不可读，可能已实际扣款）。 */
+    public enum WithdrawOutcome {
+        SUCCESS,
+        REJECTED,
+        UNKNOWN
+    }
+
     /** 扣费；余额不足或扣费失败返回 false。费用为 0 时直接放行。 */
     public boolean withdraw(Player player, double amount) {
-        if (amount <= 0) return true;
+        return withdrawOutcome(player, amount) == WithdrawOutcome.SUCCESS;
+    }
+
+    /**
+     * 扣费并区分“确定失败”与“结果未知”。
+     *
+     * <p>只有经济提供者明确返回 {@code transactionSuccess=false} 才是 REJECTED；
+     * 反射调用抛异常、响应为 null 或无法读取 transactionSuccess 时返回 UNKNOWN。
+     * 提供者可能在抛异常前已经实际扣款，调用方必须把 UNKNOWN 当作未决状态保留，
+     * 交给持久化日志按余额核对，不能直接判定失败。</p>
+     */
+    public WithdrawOutcome withdrawOutcome(Player player, double amount) {
+        if (amount <= 0) return WithdrawOutcome.SUCCESS;
         if (economy == null) {
             if (!warned) {
                 warned = true;
                 plugin.getLogger().warning("缺少经济服务，收费入口已拒绝。");
             }
-            return false;
+            // 预检之后提供者被卸载：无法证明没有发生扣款，按未知处理。
+            return WithdrawOutcome.UNKNOWN;
+        }
+        Object response;
+        try {
+            response = withdrawMethod.invoke(economy, player, amount);
+        } catch (Throwable t) {
+            plugin.getLogger().warning("扣费异常，扣费结果未知：" + t);
+            return WithdrawOutcome.UNKNOWN;
+        }
+        if (response == null) {
+            plugin.getLogger().warning("扣费响应为空，扣费结果未知");
+            return WithdrawOutcome.UNKNOWN;
         }
         try {
-            Object res = withdrawMethod.invoke(economy, player, amount);
-            return transactionSucceeded(res);
+            return transactionSucceeded(response)
+                    ? WithdrawOutcome.SUCCESS : WithdrawOutcome.REJECTED;
         } catch (Throwable t) {
-            plugin.getLogger().warning("扣费失败：" + t.getMessage());
-            return false;
+            plugin.getLogger().warning("扣费响应无法解析，扣费结果未知：" + t);
+            return WithdrawOutcome.UNKNOWN;
         }
     }
 

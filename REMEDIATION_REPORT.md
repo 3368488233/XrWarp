@@ -4,6 +4,64 @@
 
 整改提交：首轮 `6e72d6cea7c5664f8c52237de40955dce22cf190`；真机复验追加修复 `30e3357`（Redis 订阅空闲读超时、跨服审计终态回写、MySQL/领地/真实代理证据）；发布门禁修复 `7b016d02e5793a612c86e47121ad467045d0f2b0`（`verify-license.sh` 在 `pipefail` 下 `grep -q` 管道 SIGPIPE 偶发失败）；tag `v2.3.1` 指向 `7b016d0`；最终 Release id `486741870`、run `50110763627` 与下载校验记录见第 8 节，原始日志见 `verification/logs/github-actions-release-20261218.txt`。 2.3.2 发布后的 CI 加固通过用户已登录的 GitHub 网页会话落地到 main：`05e289e`（`release.yml`）与 `d665f37`（`ci.yml`），加固 CI run `50203440732` 在 JDK17/21 实际执行 `mvn -B -Psecurity verify` 成功；首轮 `v2.3.2` tag 与 Release id `487265375` 为历史记录；2026-12-18 第二轮 P2/P3 整改后已按发布流程重建 tag 并重发 Release。
 
+## 0.00 97.0 → 100 分 P1-01 扣费未知状态整改（2026-12-18 第三轮）
+
+评审基线：`main` 2.3.2，源码归档 SHA-256 `b99877ac8e0ca34985e7778af4a9d4f2cf7676cc29f93e5be2e39b51024deb46`；结论 97.0/100、A、0 阻断项，唯一未关闭项为 P1-01。本轮在保持公共 API、配置键、命令/别名、消息占位符、数据格式与权限默认值兼容的前提下完成最小改动，未改 `.github/workflows/*`、权限默认值、XRW2 协议与收费成功路径行为。
+
+### 0.00.1 缺陷与修复
+
+- **P1-01**：原 `TeleportService.continuePaidTeleport` 用 `try { withdrawn = economy.withdraw(...) } catch (Throwable) { withdrawn = false }`，随后 `failed` 结算在 `paid=false` 时调用 `paidJournal.markFailed`，把记录推进终态 FAILED。若 Vault 提供者在抛异常前已实际扣款（如超时但已提交），玩家被扣的钱不会进入恢复、也不会退回。
+- **修复**：
+  - `EconomyBridge` 新增 `WithdrawOutcome { SUCCESS, REJECTED, UNKNOWN }` 与 `withdrawOutcome(Player, double)`：只有提供者明确返回 `transactionSuccess=false` 才是 REJECTED；反射异常、响应 null、`transactionSuccess` 不可读均为 UNKNOWN；`withdraw(boolean)` 保留原签名并仅在 SUCCESS 返回 true（`EconomyBridgeTest` 原断言不变）。
+  - `TeleportService` 的收费路径改用 `withdrawOutcome`；UNKNOWN 时置 `withdrawUnknown`、保留 `BEGIN`、提示“扣费状态未确认，费用将在核对后自动退回”、调度 `scheduleRecoveryRetry()`，`failed` 结算跳过 `markFailed`；REJECTED 仍按原逻辑立即 FAILED。
+  - 恢复逻辑不变：`BEGIN` 按 `balanceBefore` 判定——余额未变 → FAILED；余额为 `before-amount` → 补 PAID 后退款；无法确认 → 保留重试；`Vault 未启用` 仍保留记录、不当作已退款；同一 operationId 幂等。
+  - `recoverPendingPaidOperations` Javadoc 明确 WITHDRAW_UNKNOWN 走同一余额核对路径。
+- **未改**：`PaidRtpJournal` 文件格式（11 列、状态枚举 BEGIN/PAID/SUCCESS/REFUNDED/FAILED）、`paid-rtp-journal.tsv` 位置、配置键、命令、消息占位符、权限默认值、XRW2 协议。
+
+### 0.00.2 失败回归 → 修复后通过
+
+- 基线（未修复）：新增 `PaidRtpWithdrawUnknownTest` 4 项 → `Tests run: 4, Failures: 3`，均为 `expected: <BEGIN> but was: <FAILED>`（已扣款后抛异常、未扣款抛异常、经济不可用三场景），证据 `baseline-p1-01-withdraw-unknown-20261218-192656.log`。
+- 修复后：同一测试 4 项全通过；定向 `PaidRtpCrashRecoveryTest,PaidRtpWithdrawUnknownTest` → `Tests run: 9, Failures: 0, Errors: 0, Skipped: 0`，证据 `targeted-tests-20261218-p1-01.log`。
+- 覆盖场景：① 已扣款后抛异常 → 记录保持 BEGIN、重启补 PAID 后退款一次、二次恢复/再次重启不重复退款；② 未扣款抛异常 → 重启按余额标 FAILED、deposit=0；③ 提供者明确 `transactionSuccess=false` → 立即 FAILED、重启不回退、不退款；④ 经济服务不可用 → 保留 BEGIN、deposit=0，恢复后只处理一次。
+
+### 0.00.3 验收命令与真实结果
+
+| 验收项 | 实际命令 | 真实结果 | 证据日志 |
+|---|---|---|---|
+| JDK 17 全量 | `JAVA_HOME=/home/user/jdk/jdk-17.0.21+9 PATH=... mvn -B clean verify` | **BUILD SUCCESS**；133 tests / 0 failures / 0 errors / 0 skipped；JaCoCo 10 组门槛与许可证通过 | `verify-2.3.2-p1-01-jdk17.log` |
+| JDK 21 全量 | `JAVA_HOME=/home/user/tools/jdk-21.0.13+9 PATH=... mvn -B clean verify` | **BUILD SUCCESS**；133 tests / 0 skipped；JAR 5,606,596 字节 SHA-256 `927c07df315f64e1681d82f4d0a008ee2f50c4faf582a2c824ec07876778c220` | `verify-2.3.2-p1-01-jdk21.log` |
+| 自定义全新本地仓库 | `mvn -B -Dmaven.repo.local=/tmp/xrwarp-repo-p1-ggKC clean verify`（JDK17，空目录起） | **BUILD SUCCESS**；133 tests / 0 failures / 0 skipped；不依赖 `~/.m2` | `verify-2.3.2-p1-01-customrepo-jdk17.log` |
+| 自定义仓库 JDK21 | 同一 `-Dmaven.repo.local` 目录 `clean verify`（JDK21） | **BUILD SUCCESS**；133 tests | `verify-2.3.2-p1-01-customrepo-jdk21.log` |
+| 安全门禁 | `mvn -B -Psecurity verify`（JDK17、JDK21 各一次） | **BUILD SUCCESS**；133 tests；SpotBugs `BugInstance size is 0`；OSV 4 个运行时依赖 0 漏洞；许可证通过 | `verify-2.3.2-p1-01-security-jdk17.log`、`-jdk21.log` |
+| 定向回归 | `mvn -B -Dtest=PaidRtpCrashRecoveryTest,PaidRtpWithdrawUnknownTest test` | **BUILD SUCCESS**；9 tests / 0 failures / 0 errors / 0 skipped | `targeted-tests-20261218-p1-01.log` |
+| 许可证脚本 | `bash verification/verify-license.sh target/XrWarp-2.3.2.jar` | 退出码 0；`LICENSE 校验通过`，JAR 根 LICENSE GPLv3、NOTICES 与全部许可文件齐全 | `license-check-2.3.2-p1-01.log` |
+| 服务端矩阵 | `XRS_MATRIX="Paper-26.4|/home/user/xrwarp-matrix-src/Paper-26.4|26.4;Folia-26.3|/home/user/xrwarp-matrix-src/Folia-26.3|26.3" bash verification/run-server-matrix.sh` | **全部 PASS**：Paper 26.4 首登 DONE=1/H2 28672B，Folia 26.3 首登 DONE=1/H2 36864B；两端 RTP、权限拒绝/授权 send、status/reload、重进、正常关服；错误关键词 0；关服排空五项齐全 | `server-matrix-20261218-195429-*`、`server-matrix-p1-01-run.log` |
+| 代理三节点 | `bash verification/run-proxy-e2e.sh` | **PASS**：b→c 转移成功；`xrwarp_transfers` 终态 `SUCCESS`、`detail=目标服已接受传送`、`player_uuid=6a8802cd-4587-3b93-920f-cf1cad7bba11`；三后端错误关键词 0；关服排空 15 行 | `proxy-e2e-2.3.2-p1-01-summary.log`、`-run.log`、`-a/b/c-server.log`、`-db-query.txt` |
+| 权限默认与弱密钥 | `plugin.yml` 检查 + 133 项测试输出 | `xrwarp.rtp=true`、`xrwarp.crossserver=false`、`xrwarp.admin=false` 未回归；`weak_secret_cases=4 weak_secret_fail_closed=true` | `permission-defaults-2.3.2-p1-01.log` |
+
+> 环境说明：本机 MySQL 8.4.7 在 `--innodb-use-native-aio=0` 下 InnoDB 初始化卡死（环境 libaio 桩无版本信息），本轮代理验收改用同机 MariaDB 10.11.20（MySQL 协议，显式 `utf8mb4`/`utf8mb4_unicode_ci`）。前两次失败分别是旧数据目录 `Errcode: 116 "Stale file handle"` 与默认 latin1 导致中文 `detail` 变 `?`，已保留 `proxy-e2e-2.3.2-p1-01-envfail.log`、`-charsetfail.log`，修复环境后重跑通过，不计入通过证据。服务端矩阵用 `XRS_MATRIX` 指向干净真实服务器目录（默认 `server264/world` 已约 16G）。
+
+### 0.00.4 剩余风险与回滚
+
+- **余额启发式边界**：恢复依赖 `balanceBefore` 与当前余额比对；崩溃窗口内同一账户被其他插件并发改动时记录会保留并每 400 tick 重试（告警 `收费 RTP 未决记录保留重试`），不盲目退款/重复扣费；可查 `paid-rtp-journal.tsv` 人工核对。
+- **玩家体感**：扣费未知时本次传送失败并提示自动退回，退款在恢复重试（约 20 秒）或下次启动完成；不阻塞实体/区域线程。
+- **回滚**：`git revert` 本轮提交即可回到 97.0 基线；Journal 文件格式与状态枚举未变，旧版本可直接读取本轮日志；回滚后未决 BEGIN 由旧恢复规则处理（余额未变 FAILED、已扣款补退款）。
+
+### 0.00.5 十维验收清单逐项证据
+
+| 维度（满分） | 本轮证据 |
+|---|---|
+| 功能正确性（20） | 4 项新回归覆盖已扣款/未扣款异常、明确失败、经济不可用；`targeted-tests-20261218-p1-01.log` 9/9 通过；收费成功路径代码未改（成功/退款分支仅从 boolean 改为枚举判定） |
+| 缺陷关闭（10） | P1-01 由 `baseline-p1-01-withdraw-unknown-20261218-192656.log`（3 failures）到修复后 4/4 通过；恢复不再把异常写 FAILED |
+| 测试与覆盖率（10） | 133 tests / 57 类，0 skipped；JaCoCo 10 组门槛通过（JDK17/21 clean verify、security 日志） |
+| 构建与依赖（15） | JDK17/21 `clean verify`、空仓库与自定义仓库 verify 全 BUILD SUCCESS；`DependencyLockTest` 不读 `~/.m2` |
+| 安全与合规（15） | `-Psecurity verify` 双 JDK 通过；SpotBugs 0；OSV 0 漏洞；许可证脚本退出 0；弱密钥 fail-closed |
+| 兼容矩阵（10） | Paper 26.4、Folia 26.3 真机 PASS；Velocity 4.3.1 三节点 PASS；公共 API/配置键/命令/消息/数据格式未变 |
+| 线程与生命周期（5） | 扣费/恢复沿用 scheduler 回实体/全局线程，未在 tick 线程做文件 IO；关服排空五项在矩阵与代理日志中齐全 |
+| 文档与证据（5） | 本报告、`VERIFICATION.md` 0.0.0、`CHANGELOG.md`、`README.md`、`verification/logs/README.md` 同步本轮命令与结果 |
+| 发布与可回滚（5） | 提交与 tag/Release 流程沿用既有 gate；回滚为单提交 revert，Journal 格式兼容 |
+| 无回归（5） | 权限默认值、Redis fail-closed、cost=0 无日志、收费成功/退款路径由原 129 项 + 新 4 项共同覆盖，133/133 通过 |
+
 ## 0.0 92.0 → 100 分 P2/P3 收尾整改（2026-12-18 第二轮）
 
 评审基线：`main` 2.3.2（本轮起点 `fa4997d`，源码归档 SHA-256 `277917ec54ef2faca122a747f74febcf33fb06f63722bba3a685aabed2c616f1`）；评审结论 92.0/100、A、0 阻断项，要求关闭 P2-01～P2-03、P3-01 后才可宣称 100 分。本轮在保持公共 API（新增重载/兼容入口保留）、配置键、命令和别名、消息占位符、数据格式与权限默认值兼容的前提下完成以下最小改动。

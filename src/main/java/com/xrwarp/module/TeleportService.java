@@ -201,6 +201,8 @@ public final class TeleportService {
         }
         AtomicBoolean settled = new AtomicBoolean();
         AtomicBoolean paid = new AtomicBoolean();
+        // 提供者抛异常/响应不可读：扣款是否发生未知，必须保留 BEGIN 交给恢复核对。
+        AtomicBoolean withdrawUnknown = new AtomicBoolean();
         AtomicBoolean notified = new AtomicBoolean();
         // 动画启动失败可能同步触发 fallback，外层又判断 !animated；用同一闸门保证只直传一次。
         AtomicBoolean directStarted = new AtomicBoolean();
@@ -230,6 +232,12 @@ public final class TeleportService {
             if (operationId != null && paid.get()) {
                 refundPaidOperation(player, operationId, cost,
                         () -> finishSettlement(player, uuid, token, notified, onFailure));
+            } else if (operationId != null && withdrawUnknown.get()) {
+                // 扣费结果未知（提供者可能在抛异常前已扣款）：保留 BEGIN 未决记录，
+                // 由启动恢复按余额核对后退款或标记失败，绝不能在这里写 FAILED。
+                logger.warning("收费 RTP 扣费结果未知，保留未决记录等待恢复核对：" + operationId);
+                scheduleRecoveryRetry();
+                finishSettlement(player, uuid, token, notified, onFailure);
             } else {
                 Runnable after = () -> finishSettlement(player, uuid, token, notified, onFailure);
                 if (operationId != null) {
@@ -268,7 +276,7 @@ public final class TeleportService {
                     return;
                 }
                 runOnEntity(player, () -> continuePaidTeleport(
-                        player, target, cost, uuid, token, operationId, paid,
+                        player, target, cost, uuid, token, operationId, paid, withdrawUnknown,
                         done, failed, directStarted, teleportSucceeded, settled));
             });
             return;
@@ -278,6 +286,7 @@ public final class TeleportService {
 
     private void continuePaidTeleport(Player player, Location target, double cost, UUID uuid,
                                       Object token, String operationId, AtomicBoolean paid,
+                                      AtomicBoolean withdrawUnknown,
                                       Runnable done, Runnable failed, AtomicBoolean directStarted,
                                       AtomicBoolean teleportSucceeded, AtomicBoolean settled) {
         if (settled.get()) return;
@@ -285,13 +294,24 @@ public final class TeleportService {
             failed.run();
             return;
         }
-        boolean withdrawn;
+        EconomyBridge.WithdrawOutcome outcome;
         try {
-            withdrawn = economy.withdraw(player, cost);
+            outcome = economy.withdrawOutcome(player, cost);
         } catch (Throwable t) {
-            withdrawn = false;
+            logger.warning("收费 RTP 扣费调用异常，结果未知：" + t);
+            outcome = EconomyBridge.WithdrawOutcome.UNKNOWN;
         }
-        if (!withdrawn) {
+        if (outcome == EconomyBridge.WithdrawOutcome.UNKNOWN) {
+            // 提供者可能在抛出异常前已实际扣款：保留 BEGIN，交给恢复按余额核对，
+            // 不能把“未知”写成终态 FAILED 导致玩家被扣的钱永远不退。
+            withdrawUnknown.set(true);
+            if (player.isOnline()) {
+                player.sendMessage(Messages.error("扣费状态未确认，费用将在核对后自动退回"));
+            }
+            failed.run();
+            return;
+        }
+        if (outcome == EconomyBridge.WithdrawOutcome.REJECTED) {
             if (player.isOnline()) {
                 player.sendMessage(Messages.error("扣费失败，传送未开始"));
             }
@@ -503,9 +523,10 @@ public final class TeleportService {
      * 启动与重试入口：恢复未决收费记录。
      *
      * <p>BEGIN：余额仍等于扣费前则视为未扣费并写 FAILED；余额等于扣费后则补写 PAID 后退款；
-     * 余额不符或经济服务不可用则保留记录重试。PAID：玩家已在线且位于目标点视为传送成功，
-     * 余额已恢复视为退款已完成，否则只退款一次并写 REFUNDED。任何情况下都不把“Vault 未启用”
-     * 当作已退款。</p>
+     * 余额不符或经济服务不可用则保留记录重试。扣费调用抛异常或响应不可读时同样保留 BEGIN
+     * （WITHDRAW_UNKNOWN），由本方法按余额核对，绝不直接写 FAILED。PAID：玩家已在线且位于
+     * 目标点视为传送成功，余额已恢复视为退款已完成，否则只退款一次并写 REFUNDED。任何情况下
+     * 都不把“Vault 未启用”当作已退款。</p>
      */
     public void recoverPendingPaidOperations() {
         if (shuttingDown) return;

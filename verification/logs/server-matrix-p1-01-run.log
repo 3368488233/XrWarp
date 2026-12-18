@@ -1,0 +1,22 @@
+XrWarp 2.3.2 服务端矩阵开始；临时目录 /tmp/xrwarp-matrix.cnH0T1
+===== Paper-26.4 (source=/home/user/xrwarp-matrix-src/Paper-26.4, port=41727, player=M94869P) =====
+[Paper-26.4] 服务端已启动：[19:54:49 INFO]: Done (11.175s)! For help, type "help"
+[Paper-26.4] 首次进服 PASS：[19:55:09] [Render thread/INFO]: [System] [CHAT] [XrWarp] 你已在新世界安家，这里就是你的出生点。
+[Paper-26.4] RTP PASS：[19:55:14] [Render thread/INFO]: [System] [CHAT] [XrWarp] 已随机传送到 world（279, -48）
+[Paper-26.4] RTP 坐标：before=[19:55:12 INFO]: System chat: M94869P has the following entity data: [759.5d, -60.0d, -59.5d] after=[19:55:15 INFO]: System chat: M94869P has the following entity data: [278.5d, -60.0d, -48.5d]
+[Paper-26.4] 未显式授权 OP 的 send 拒绝 PASS
+[Paper-26.4] 显式授权后 send PASS：[19:55:20] [Render thread/INFO]: [System] [CHAT] [XrWarp] 已把 M94869P 提交传送到 server-2
+[Paper-26.4] admin status/reload PASS
+[Paper-26.4] 退服重进 PASS（无重复首次落点提示）
+[Paper-26.4] 正常退服 PASS；首登 DONE 行数=1；H2=28672 字节
+===== Folia-26.3 (source=/home/user/xrwarp-matrix-src/Folia-26.3, port=32999, player=M94942F) =====
+[Folia-26.3] 服务端已启动：[19:55:54 INFO]: Done (8.851s)! For help, type "help"
+[Folia-26.3] 首次进服 PASS：[19:56:23] [Render thread/INFO]: [System] [CHAT] [XrWarp] 你已在新世界安家，这里就是你的出生点。
+[Folia-26.3] RTP PASS：[19:56:30] [Render thread/INFO]: [System] [CHAT] [XrWarp] 已随机传送到 world（-580, -71）
+[Folia-26.3] RTP 坐标：before=M94942F has the following entity data: [-136.50, 77.00, -209.50] after=M94942F has the following entity data: [-580.50, 105.00, -71.50]
+[Folia-26.3] 未显式授权 OP 的 send 拒绝 PASS
+[Folia-26.3] 显式授权后 send PASS：[19:56:36] [Render thread/INFO]: [System] [CHAT] [XrWarp] 已把 M94942F 提交传送到 server-2
+[Folia-26.3] admin status/reload PASS
+[Folia-26.3] 退服重进 PASS（无重复首次落点提示）
+[Folia-26.3] 正常退服 PASS；首登 DONE 行数=1；H2=36864 字节
+服务端矩阵全部 PASS（Paper 26.4 + Folia 26.3）

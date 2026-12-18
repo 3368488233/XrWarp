@@ -1,0 +1,137 @@
+Starting org.bukkit.craftbukkit.Main
+2026-12-18T11:54:39.477103103Z ServerMain WARN Advanced terminal features are not available in this environment
+[19:54:39 INFO]: [bootstrap] Running Java 25 (OpenJDK 64-Bit Server VM 25.0.5+8-LTS; Eclipse Adoptium Temurin-25.0.5+8) on Linux 6.6.95.bck.4-rc6-amd64 (amd64)
+[19:54:39 INFO]: [bootstrap] Loading Paper 26.4-53-main@e19204b (2026-12-08T20:29:56Z) for Minecraft 26.4
+[19:54:40 INFO]: [PluginInitializerManager] Initializing plugins...
+[19:54:40 INFO]: [PluginInitializerManager] Initialized 2 plugins
+[19:54:40 INFO]: [PluginInitializerManager] Bukkit plugins (2):
+ - MatrixGrant (1.0.0), XrWarp (2.3.2)
+[19:54:43 INFO]: [ca.spottedleaf.dataconverter.minecraft.datatypes.MCTypeRegistry] Initialising converters for DataConverter...
+[19:54:44 INFO]: [com.destroystokyo.paper.profile.PaperServicesDiscoveryService] Environment: Environment[discoveryUrl=https://discovery.minecraftservices.com/minecraft/client, name=PROD]
+[19:54:44 INFO]: [ca.spottedleaf.dataconverter.minecraft.datatypes.MCTypeRegistry] Finished initialising converters for DataConverter in 409.2ms
+[19:54:46 INFO]: Loaded 1919 advancements
+[19:54:46 INFO]: Starting minecraft server version 26.4
+[19:54:46 INFO]: Loading properties
+[19:54:46 INFO]: [MoonriseCommon] Paper is using 1 worker threads, 1 I/O threads
+[19:54:46 INFO]: [ca.spottedleaf.moonrise.common.util.FMA] FMA supported: true (CPU feature flag)
+[19:54:47 INFO]: This server is running Paper version 26.4-53-main@e19204b (2026-12-08T20:29:56Z) (Implementing API version 26.4.build.53-alpha)
+[19:54:47 INFO]: [spark] This server bundles the spark profiler. For more information please visit https://docs.papermc.io/paper/profiling
+[19:54:47 INFO]: Default game type: SURVIVAL
+[19:54:47 INFO]: Starting Minecraft server on *:41727
+[19:54:47 INFO]: Paper: Using libdeflate (Linux x86_64) compression from Velocity.
+[19:54:47 INFO]: Paper: Using OpenSSL 3.x.x (Linux x86_64) cipher from Velocity.
+[19:54:47 INFO]: [XrWarp] Loading server plugin XrWarp v2.3.2
+[19:54:47 INFO]: [MatrixGrant] Loading server plugin MatrixGrant v1.0.0
+[19:54:47 WARN]: **** SERVER IS RUNNING IN OFFLINE/INSECURE MODE!
+[19:54:47 WARN]: The server will make no attempt to authenticate usernames. Beware.
+[19:54:47 WARN]: While this makes the game possible to play without internet access, it also opens up the ability for hackers to connect with any username they choose.
+[19:54:47 WARN]: To change this, set "online-mode" to "true" in the server.properties file.
+[19:54:47 INFO]: Preparing level "world"
+[19:54:47 INFO]: Loading 49 persistent chunks for level 'minecraft:overworld'...
+[19:54:47 INFO]: Preparing spawn area: 16%
+[19:54:48 WARN]: [ca.spottedleaf.dataconverter.minecraft.MCDataConverter] Passing on conversion to Vanilla converters to version: 5136
+[19:54:48 INFO]: Prepared spawn area in 608 ms
+[19:54:48 INFO]: Loading 0 persistent chunks for level 'minecraft:the_nether'...
+[19:54:48 INFO]: Prepared spawn area in 0 ms
+[19:54:48 INFO]: Loading 0 persistent chunks for level 'minecraft:the_end'...
+[19:54:48 INFO]: Prepared spawn area in 0 ms
+[19:54:48 INFO]: Done preparing level "world" (1.054s)
+[19:54:48 INFO]: [XrWarp] Enabling XrWarp v2.3.2
+[19:54:48 INFO]: [com.xrwarp.libs.hikari.HikariDataSource] XrWarp-DB - Starting...
+[19:54:49 INFO]: [com.xrwarp.libs.hikari.pool.HikariPool] XrWarp-DB - Added connection conn0: url=jdbc:h2:file:/tmp/xrwarp-matrix.cnH0T1/Paper-26.4-/plugins/XrWarp/data/xrwarp user=
+[19:54:49 INFO]: [com.xrwarp.libs.hikari.HikariDataSource] XrWarp-DB - Start completed.
+[19:54:49 INFO]: [XrWarp] 存储后端已连接：H2 文件 /tmp/xrwarp-matrix.cnH0T1/Paper-26.4-/plugins/XrWarp/data/xrwarp，表前缀=xrwarp_
+[19:54:49 INFO]: [XrWarp] 首次进服记录按 UUID 查询（不预载全表），后端=H2 文件 /tmp/xrwarp-matrix.cnH0T1/Paper-26.4-/plugins/XrWarp/data/xrwarp，当前记录=0 条，读缓存上限=4096 TTL=300000ms
+[19:54:49 INFO]: [XrWarp] 预检点池已启用：[world, join]
+[19:54:49 INFO]: [XrWarp] 异步出生事件已注册：首次进服会在落地前改写初始位置。
+[19:54:49 INFO]: [XrWarp] 首次进服自动落点已开启：只对从未进服的玩家生效，直接改写初始出生位置，不会先落地再传送。
+[19:54:49 INFO]: [XrWarp] 跨服传送已启用：server-id=server-1，代理通道=BungeeCord，Redis=未启用/连接失败
+[19:54:49 INFO]: [XrWarp] XrWarp 已启用：进服=true，随机传送=true，跨服=开启，存储=H2 文件 /tmp/xrwarp-matrix.cnH0T1/Paper-26.4-/plugins/XrWarp/data/xrwarp，可用领地 provider=0
+[19:54:49 INFO]: [MatrixGrant] Enabling MatrixGrant v1.0.0
+[19:54:49 INFO]: [spark] Starting background profiler...
+[19:54:49 INFO]: Starting remote control listener
+[19:54:49 INFO]: Thread RCON Listener started
+[19:54:49 INFO]: RCON running on 0.0.0.0:60251
+[19:54:49 INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:overworld
+[19:54:49 INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_nether
+[19:54:49 INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_end
+[19:54:49 INFO]: Running delayed init tasks
+[19:54:49 INFO]: Done (11.175s)! For help, type "help"
+[19:54:49 INFO]: *************************************************************************************
+[19:54:49 INFO]: This is the first time you're starting this server.
+[19:54:49 INFO]: It's recommended you read our 'Getting Started' documentation for guidance.
+[19:54:49 INFO]: View this and more helpful information here: https://docs.papermc.io/paper/next-steps
+[19:54:49 INFO]: *************************************************************************************
+[19:54:51 INFO]: *** Currently you are 18 builds behind ***
+[19:54:51 INFO]: *** It is highly recommended to download the latest build from https://papermc.io/downloads/paper ***
+[19:55:07 INFO]: UUID of player M94869P is b21ac74f-2e82-3e84-810e-b273657557d6
+[19:55:09 INFO]: System chat: M94869P joined the game
+[19:55:09 INFO]: M94869P[/127.0.0.1:56158] logged in with entity id 7 at ([minecraft:overworld]759.5, -60.0, -59.5)
+[19:55:11 INFO]: System chat: Made M94869P a server operator
+[19:55:12 INFO]: System chat: M94869P has the following entity data: [759.5d, -60.0d, -59.5d]
+[19:55:13 INFO]: M94869P issued server command: /xrwarp rtp
+[19:55:15 INFO]: System chat: M94869P has the following entity data: [278.5d, -60.0d, -48.5d]
+[19:55:16 INFO]: M94869P issued server command: /xrwarp send M94869P server-2
+[19:55:17 INFO]: [MatrixGrant] granted xrwarp.crossserver to M94869P
+[19:55:20 INFO]: M94869P issued server command: /xrwarp send M94869P server-2
+[19:55:20 INFO]: [XrWarp] XrWarp 状态
+[19:55:20 INFO]: 模块：进服=true，随机传送=true
+[19:55:20 INFO]: 存储：H2 文件 /tmp/xrwarp-matrix.cnH0T1/Paper-26.4-/plugins/XrWarp/data/xrwarp，首次进服记录≈1 条，状态=正常
+[19:55:20 INFO]: 跨服：server-id=server-1，状态=启用，Redis=未连接/未启用
+[19:55:20 INFO]: 第三方传送动画：CMI=关，MV=关，其他插件=关，跨世界=到达下降
+[19:55:20 INFO]: 可用领地 provider：0 / 6
+[19:55:20 INFO]: 预检点池：运行中
+[19:55:20 INFO]: RTP 动画：关闭，中断恢复待处理=0 条
+[19:55:20 INFO]: 顶点等待：CONDITION，预加载=17×17，升空=2400ms，下降=2400ms
+[19:55:20 INFO]: 包相机：未安装，模式=AUTO
+[19:55:20 INFO]:  - 区域 world（world / CIRCLE-UNIFORM） 队列=4（目标 4，上限 12） 在途=0 已取=1 入库=5 地形失败=0 群系失败=0 间距失败=0 重复=0 背压=0 过期=0 队列丢弃=0 等待超时=0
+[19:55:20 INFO]:  - 区域 join（world / CIRCLE-UNIFORM） 队列=8（目标 8，上限 24） 在途=0 已取=1 入库=9 地形失败=0 群系失败=0 间距失败=0 重复=0 背压=2 过期=0 队列丢弃=0 等待超时=0
+[19:55:21 INFO]: [XrWarp] 预检点池已重建：[world, join]
+[19:55:21 INFO]: [XrWarp] 跨服传送已启用：server-id=server-1，代理通道=BungeeCord，Redis=未启用/连接失败
+[19:55:21 INFO]: [XrWarp] 配置、点池、领地 provider、跨服通道已重载；storage 段修改需要重启
+[19:55:22 INFO]: M94869P lost connection: Disconnected
+[19:55:22 INFO]: System chat: M94869P left the game
+[19:55:35 INFO]: UUID of player M94869P is b21ac74f-2e82-3e84-810e-b273657557d6
+[19:55:36 INFO]: System chat: M94869P joined the game
+[19:55:36 INFO]: M94869P[/127.0.0.1:36922] logged in with entity id 24 at ([minecraft:overworld]278.5, -60.0, -48.5)
+[19:55:39 INFO]: M94869P lost connection: Disconnected
+[19:55:39 INFO]: System chat: M94869P left the game
+[19:55:40 INFO]: System chat: Stopping the server
+[19:55:40 INFO]: Stopping server
+[19:55:40 INFO]: [MatrixGrant] Disabling MatrixGrant v1.0.0
+[19:55:40 INFO]: [XrWarp] Disabling XrWarp v2.3.2
+[19:55:40 INFO]: [XrWarp] 关服排空完成：动画恢复 flush
+[19:55:40 INFO]: [XrWarp] 关服排空完成：FirstJoin 队列
+[19:55:40 INFO]: [XrWarp] 关服排空完成：审计
+[19:55:40 INFO]: [com.xrwarp.libs.hikari.HikariDataSource] XrWarp-DB - Shutdown initiated...
+[19:55:40 INFO]: Saving players
+[19:55:40 INFO]: Saving worlds
+[19:55:40 INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:overworld
+[19:55:40 INFO]: [com.xrwarp.libs.hikari.HikariDataSource] XrWarp-DB - Shutdown completed.
+[19:55:40 INFO]: [XrWarp] 关服排空完成：数据库
+[19:55:40 INFO]: [XrWarp] 关服排空完成：收费 RTP 日志
+[19:55:40 INFO]: [XrWarp] 关服存储排空完成：动画恢复 flush、FirstJoin 队列、审计、数据库全部完成
+[19:55:40 INFO]: [ChunkHolderManager] Waiting 60s for chunk system to halt for world 'minecraft:overworld'
+[19:55:40 INFO]: [ChunkHolderManager] Halted chunk system for world 'minecraft:overworld'
+[19:55:40 INFO]: [ChunkHolderManager] Saving all chunkholders for world 'minecraft:overworld'
+[19:55:40 INFO]: [ChunkHolderManager] Saved 886 block chunks, 451 entity chunks, 0 poi chunks in world 'minecraft:overworld' in 0.10s
+[19:55:40 INFO]: [ChunkHolderManager] Waiting 60s for chunk I/O to halt for world 'minecraft:overworld'
+[19:55:40 INFO]: [ChunkHolderManager] Halted I/O scheduler for world 'minecraft:overworld'
+[19:55:40 INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_nether
+[19:55:40 INFO]: [ChunkHolderManager] Waiting 60s for chunk system to halt for world 'minecraft:the_nether'
+[19:55:40 INFO]: [ChunkHolderManager] Halted chunk system for world 'minecraft:the_nether'
+[19:55:40 INFO]: [ChunkHolderManager] Saving all chunkholders for world 'minecraft:the_nether'
+[19:55:40 INFO]: [ChunkHolderManager] Saved 0 block chunks, 0 entity chunks, 0 poi chunks in world 'minecraft:the_nether' in 0.00s
+[19:55:40 INFO]: [ChunkHolderManager] Waiting 60s for chunk I/O to halt for world 'minecraft:the_nether'
+[19:55:40 INFO]: [ChunkHolderManager] Halted I/O scheduler for world 'minecraft:the_nether'
+[19:55:40 INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_end
+[19:55:40 INFO]: [ChunkHolderManager] Waiting 60s for chunk system to halt for world 'minecraft:the_end'
+[19:55:40 INFO]: [ChunkHolderManager] Halted chunk system for world 'minecraft:the_end'
+[19:55:40 INFO]: [ChunkHolderManager] Saving all chunkholders for world 'minecraft:the_end'
+[19:55:40 INFO]: [ChunkHolderManager] Saved 0 block chunks, 0 entity chunks, 0 poi chunks in world 'minecraft:the_end' in 0.00s
+[19:55:40 INFO]: [ChunkHolderManager] Waiting 60s for chunk I/O to halt for world 'minecraft:the_end'
+[19:55:40 INFO]: [ChunkHolderManager] Halted I/O scheduler for world 'minecraft:the_end'
+[19:55:40 INFO]: Waiting for all RegionFile I/O tasks to complete...
+[19:55:40 INFO]: All RegionFile I/O tasks to complete
+[19:55:40 INFO]: [MoonriseCommon] Awaiting termination of worker pool for up to 60s...
+[19:55:40 INFO]: [MoonriseCommon] Awaiting termination of I/O pool for up to 60s...

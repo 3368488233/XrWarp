@@ -1,0 +1,23 @@
+[20:01:34] [main/INFO] [com.velocitypowered.proxy.VelocityServer]: Booting up Velocity 4.3.1...
+[20:01:34] [main/INFO] [com.velocitypowered.proxy.network.ConnectionManager]: Connections will use epoll channels, libdeflate (Linux x86_64) compression, OpenSSL 3.x.x (Linux x86_64) ciphers
+[20:01:34] [main/WARN] [com.velocitypowered.proxy.config.VelocityConfiguration]: The proxy is running in offline mode! This is a security risk and you will NOT receive any support!
+[20:01:34] [main/INFO] [com.velocitypowered.proxy.VelocityServer]: Loading localizations...
+[20:01:35] [main/INFO] [com.velocitypowered.proxy.VelocityServer]: Loading plugins...
+[20:01:35] [main/INFO] [com.velocitypowered.proxy.VelocityServer]: Loaded 1 plugins
+[20:01:35] [Netty epoll Boss #0/INFO] [com.velocitypowered.proxy.network.ConnectionManager]: Listening on /127.0.0.1:25580
+[20:01:35] [main/INFO] [com.velocitypowered.proxy.Metrics]: Velocity and some of its plugins collect metrics and send them to bStats (https://bStats.org).
+[20:01:35] [main/INFO] [com.velocitypowered.proxy.Metrics]: bStats collects some basic information for plugin authors, like how many people use
+[20:01:35] [main/INFO] [com.velocitypowered.proxy.Metrics]: their plugin and their total player count. It's recommended to keep bStats enabled, but
+[20:01:35] [main/INFO] [com.velocitypowered.proxy.Metrics]: if you're not comfortable with this, you can opt-out by editing the config.txt file in
+[20:01:35] [main/INFO] [com.velocitypowered.proxy.Metrics]: the '/plugins/bStats/' folder and setting enabled to false.
+[20:01:35] [main/INFO] [com.velocitypowered.proxy.Velocity]: Done (1.06s)!
+[20:01:55] [Netty epoll Worker #0/INFO] [com.velocitypowered.proxy.connection.client.AuthSessionHandler]: [connected player] PROXYF84B (/127.0.0.1:48184) has connected
+[20:01:55] [Netty epoll Worker #0/INFO] [com.velocitypowered.proxy.connection.MinecraftConnection]: [server connection] PROXYF84B -> b has connected
+[20:02:03] [Netty epoll Worker #0/INFO] [com.velocitypowered.proxy.connection.MinecraftConnection]: [server connection] PROXYF84B -> c has connected
+[20:02:05] [Netty epoll Worker #0/INFO] [com.velocitypowered.proxy.connection.MinecraftConnection]: [server connection] PROXYF84B -> b has disconnected
+[20:02:11] [Netty epoll Worker #0/INFO] [com.velocitypowered.proxy.connection.client.ConnectedPlayer]: [connected player] PROXYF84B (/127.0.0.1:48184) has disconnected: 您的连接发生内部错误。
+[20:02:11] [Netty epoll Worker #0/ERROR] [com.velocitypowered.proxy.connection.MinecraftConnection]: [connected player] PROXYF84B (/127.0.0.1:48184): exception encountered in com.velocitypowered.proxy.connection.client.ClientPlaySessionHandler@79716d43
+io.netty.channel.unix.Errors$NativeIoException: recvAddress(..) failed with error(-104): Connection reset by peer
+[20:02:11] [Netty epoll Worker #0/INFO] [com.velocitypowered.proxy.connection.MinecraftConnection]: [server connection] PROXYF84B -> c has disconnected
+[20:02:13] [Shutdown thread/INFO] [com.velocitypowered.proxy.VelocityServer]: Shutting down the proxy...
+[20:02:13] [Shutdown thread/INFO] [com.velocitypowered.proxy.network.ConnectionManager]: Closing endpoint /127.0.0.1:25580

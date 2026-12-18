@@ -1,0 +1,11 @@
+== plugin.yml 权限默认值
+  xrwarp.rtp:
+    description: 允许使用随机传送
+    default: true
+  xrwarp.crossserver:
+    description: 允许使用 /xrwarp send 跨服传送（必须由权限插件显式授予）
+    default: false
+  xrwarp.admin:
+    description: 允许使用 XrWarp 管理命令（必须由权限插件显式授予）
+== RedisAuthHardeningTest 弱密钥输出
+XRW2-EVIDENCE redis-auth: weak_secret_cases=4 weak_secret_fail_closed=true local_proxy=true

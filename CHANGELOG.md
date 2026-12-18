@@ -1,5 +1,19 @@
 # 版本变更记录
 
+## 2.3.2 — 2026-12-18 第三轮 97.0 → 100 分 P1-01 扣费未知状态
+
+### 修复
+
+- **P1-01 扣费异常不再当作确定失败**：`EconomyBridge` 新增 `WithdrawOutcome { SUCCESS, REJECTED, UNKNOWN }` 与 `withdrawOutcome(Player, double)`；只有提供者明确 `transactionSuccess=false` 为 REJECTED，反射异常/空响应/响应不可读为 UNKNOWN；`withdraw(boolean)` 保留原 API 语义（仅 SUCCESS 为 true）。
+- `TeleportService` 收费路径改用 `withdrawOutcome`：UNKNOWN 时保留 `BEGIN` 未决记录、提示“扣费状态未确认，费用将在核对后自动退回”、调度恢复重试，`failed` 结算不再 `markFailed`；恢复仍按 `balanceBefore` 核对（未变 → FAILED，已扣款 → 补 PAID 后退款，无法确认 → 保留重试），同一 operationId 幂等，Vault 未启用不视为已退款。
+- 新增 `PaidRtpWithdrawUnknownTest` 4 项回归（已扣款后抛异常、未扣款抛异常、明确失败、经济不可用）；默认测试 129 → **133 项 / 57 个测试类**。基线 3 项失败证据 `baseline-p1-01-withdraw-unknown-20261218-192656.log`。
+
+### 验证
+
+- JDK17/JDK21 `clean verify`：133 tests / 0 skipped，JaCoCo 与许可证通过，BUILD SUCCESS；空仓库 JDK17 与自定义仓库 JDK21 `clean verify` 均 133 tests 通过；`-Psecurity verify` JDK17/JDK21 通过（SpotBugs 0、OSV 0 漏洞）；定向 `PaidRtpCrashRecoveryTest,PaidRtpWithdrawUnknownTest` 9 tests 通过；`verify-license.sh` 退出 0。
+- 最终 JAR：5,606,596 字节，SHA-256 `927c07df315f64e1681d82f4d0a008ee2f50c4faf582a2c824ec07876778c220`。
+- 真实 Paper 26.4 / Folia 26.3 矩阵全部 PASS（`server-matrix-20261218-195429-*`）；代理三节点 PASS（`proxy-e2e-2.3.2-p1-01-*`：Velocity 4.3.1 + 3×Folia 26.3 + MariaDB 10.11.20 + Redis 7.2.5 + 客户端 26.3，审计 `SUCCESS detail=目标服已接受传送`，三后端错误关键词 0）；权限默认值与 Redis 弱密钥 fail-closed 无回归。
+
 ## 2.3.2 — 2026-12-18 第二轮 92.0 → 100 分 P2/P3 收尾整改
 
 ### 修复

@@ -4,6 +4,45 @@
 
 > 版本说明：本文件顶部新增“第 0 节 2.3.2 最终验收”，这是 2.3.2 的最终有效证据。第 1–6 节保留为 2.3.1 已发布版本的完整历史验证记录（含其 115 tests 与 2.3.1 Release 信息）；凡与 2.3.2 冲突处，以第 0 节与 2.3.2 构建/真机日志为准。
 
+## 0.0.0 第三轮 97.0 → 100 分 P1-01 收尾验证（2026-12-18 19:20–20:03 +08:00）
+
+评审基线 `b99877ac8e0ca34985e7778af4a9d4f2cf7676cc29f93e5be2e39b51024deb46`（2.3.2）97.0/100、0 阻断项；本轮只关闭 P1-01“扣费抛异常被当作确定失败、已扣款可能不进入恢复”。实现见 `REMEDIATION_REPORT.md` 第 0.00 节；以下全部为本轮真实命令输出，日志位于 `verification/logs/`。
+
+### 0.0.0.1 缺陷复现与修复
+
+- 基线失败证据 `baseline-p1-01-withdraw-unknown-20261218-192656.log`：新增 `PaidRtpWithdrawUnknownTest` 在未修复代码上 `Tests run: 4, Failures: 3`，三处均卡在 `expected: <BEGIN> but was: <FAILED>`，稳定复现“异常被写成终态 FAILED”。
+- 修复：`EconomyBridge` 新增 `WithdrawOutcome`（SUCCESS / REJECTED / UNKNOWN），仅 `transactionSuccess=false` 为 REJECTED，异常、空响应、响应不可读均为 UNKNOWN；`TeleportService` 对 UNKNOWN 保留 `BEGIN` 未决记录、提示玩家“费用将在核对后自动退回”并调度恢复重试，`failed` 结算不再调用 `markFailed`；恢复仍按 `balanceBefore` 判定（余额未变 → FAILED，已扣款 → 补 PAID 后退款，无法确认 → 保留重试）。`withdraw(boolean)` 旧 API 语义保持（仅 SUCCESS 返回 true）。
+- 修复后 `PaidRtpWithdrawUnknownTest` 4 项全通过：已扣款后抛异常（重启只退一次、二次恢复/再次重启幂等）、未扣款抛异常（恢复标 FAILED 不退款）、提供者明确失败（立即 FAILED 且重启不回退）、经济不可用（保留 BEGIN、deposit 调用 0 次，恢复后只处理一次）。
+
+### 0.0.0.2 自动化验收
+
+| 命令 | 结果 | 证据 |
+|---|---|---|
+| JDK17 `mvn -B clean verify` | **BUILD SUCCESS**；133 tests / 0 failures / 0 errors / 0 skipped；JaCoCo 全门槛与许可证通过 | `verify-2.3.2-p1-01-jdk17.log` |
+| JDK21 `mvn -B clean verify` | **BUILD SUCCESS**；133 tests / 0 skipped；JAR 5,606,596 字节 SHA-256 `927c07df315f64e1681d82f4d0a008ee2f50c4faf582a2c824ec07876778c220` | `verify-2.3.2-p1-01-jdk21.log` |
+| JDK17 `mvn -B -Dmaven.repo.local=/tmp/xrwarp-repo-p1-ggKC clean verify`（全新空仓库） | **BUILD SUCCESS**；133 tests / 0 failures / 0 skipped；不依赖 `~/.m2` | `verify-2.3.2-p1-01-customrepo-jdk17.log` |
+| JDK21 同自定义仓库 `clean verify` | **BUILD SUCCESS**；133 tests；证明最终源码在自定义仓库同样可构建 | `verify-2.3.2-p1-01-customrepo-jdk21.log` |
+| `mvn -B -Psecurity verify`（JDK17/JDK21） | **BUILD SUCCESS**；133 tests；SpotBugs `BugInstance size is 0`；OSV 4 个运行时依赖 0 漏洞；许可证通过 | `verify-2.3.2-p1-01-security-jdk17.log`、`verify-2.3.2-p1-01-security-jdk21.log` |
+| `mvn -B -Dtest=PaidRtpCrashRecoveryTest,PaidRtpWithdrawUnknownTest test` | **BUILD SUCCESS**；9 tests（5 + 4）/ 0 failures / 0 errors / 0 skipped | `targeted-tests-20261218-p1-01.log` |
+| `bash verification/verify-license.sh target/XrWarp-2.3.2.jar` | 退出码 0；`LICENSE 校验通过`；根 LICENSE GPLv3、THIRD_PARTY_NOTICES 与全部许可文件齐全 | `license-check-2.3.2-p1-01.log` |
+| 权限默认与弱密钥 | `xrwarp.rtp=true`、`xrwarp.crossserver=false`、`xrwarp.admin=false`；`weak_secret_cases=4 weak_secret_fail_closed=true` | `permission-defaults-2.3.2-p1-01.log` |
+
+### 0.0.0.3 真实服务端、代理与兼容矩阵
+
+| 项目 | 真实结果 | 证据 |
+|---|---|---|
+| Paper 26.4-53 + 真实客户端 26.4 | **PASS**：首登、RTP、权限拒绝/显式授权 send、admin status/reload、重进、正常关服；首登 DONE=1；H2 28672 字节；错误关键词 0；关服排空五项完成 | `server-matrix-20261218-195429-Paper-26.4--*` |
+| Folia 26.3-8 + 真实客户端 26.3 | **PASS**：全流程通过；首登 DONE=1；H2 36864 字节；无 ThreadAccess/错误；关服排空五项完成 | `server-matrix-20261218-195429-Folia-26.3--*` |
+| 代理三节点 | **PASS**：Velocity 4.3.1 + 3×Folia 26.3 后端 a/b/c + MariaDB 10.11.20（MySQL 协议，`utf8mb4`）+ Redis 7.2.5 + 真实客户端 26.3；`xrwarp send PROXYF84B c` 后 b 离开、c 加入；`xrwarp_transfers` 终态 `SUCCESS`、`detail=目标服已接受传送`、`player_uuid=6a8802cd-4587-3b93-920f-cf1cad7bba11`；三后端 `ERROR|SEVERE|ThreadAccess|Redis 连接断开` 0 命中；关服排空 15 行（3×5） | `proxy-e2e-2.3.2-p1-01-summary.log`、`-run.log`、`-a/b/c-server.log`、`-db-query.txt` |
+
+环境说明：本机 MySQL 8.4.7 在 `--innodb-use-native-aio=0` 下初始化 InnoDB 卡死（环境 libaio 桩无版本信息），本轮代理验收改用同机 MariaDB 10.11.20（MySQL 协议，服务端 `utf8mb4`/`utf8mb4_unicode_ci`）；首次两次失败分别为旧数据目录 `Errcode: 116 "Stale file handle"` 与服务器默认 latin1 导致中文 `detail` 变 `?`，重建干净数据目录并显式 utf8mb4 后通过，失败现场保留为 `proxy-e2e-2.3.2-p1-01-envfail.log`、`-charsetfail.log`，不计入通过证据。服务端矩阵使用 `XRS_MATRIX` 覆盖到干净真实服务器目录（默认 `server264/world` 已约 16G，超出 `/tmp` 可用空间）。
+
+### 0.0.0.4 剩余风险与回滚
+
+- **未知扣费恢复仍是余额启发式**：若崩溃窗口内同一账户被其他经济插件并发改动，`BEGIN` 记录会因余额既非 `balanceBefore` 也非 `balanceBefore-amount` 而保留并每 400 tick 重试（告警日志），不盲目退款/重复扣费；运营可按 `paid-rtp-journal.tsv` 人工核对。离线退款仍依赖 Vault provider 支持 `OfflinePlayer` 存款。
+- **玩家体感**：扣费结果未知时本次传送按失败结束并提示“费用将在核对后自动退回”，退款在恢复重试（约 20 秒）或下次启动时完成，不阻塞服务器线程。
+- **回滚**：`git revert` 本轮提交即可回到 97.0 基线；`PaidRtpJournal` 数据格式未变（仍为 11 列、状态枚举未增删），旧版本可直接读取本轮产生的日志；回滚后未决 `BEGIN` 记录会被旧逻辑按原恢复规则处理（余额未变标 FAILED，已扣款补退款）。
+
 ## 0.0 第二轮 92.0 → 100 分 P2/P3 收尾验证（2026-12-18 12:38–12:58 +08:00）
 
 评审基线 `fa4997d`（2.3.2）92.0/100、0 阻断项；本轮关闭 P2-01 关服排空、P2-02 依赖锁真实本地仓库、P2-03 收费 RTP 持久化崩溃恢复、P3-01 同步兼容入口守卫。实现与逐项验收详见 `REMEDIATION_REPORT.md` 第 0.0 节；下列全部为本轮真实命令输出，日志位于 `verification/logs/`。

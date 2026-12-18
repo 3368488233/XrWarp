@@ -1,0 +1,376 @@
+package com.xrwarp.module;
+
+import com.xrwarp.config.XrConfig;
+import com.xrwarp.economy.EconomyBridge;
+import com.xrwarp.scheduler.SchedulerAdapter;
+import com.xrwarp.testutil.BukkitBootstrap;
+import com.xrwarp.testutil.Fakes;
+import com.xrwarp.testutil.TestSupport;
+import com.xrwarp.util.CombatTracker;
+import net.milkbowl.vault.economy.Economy;
+import net.milkbowl.vault.economy.EconomyResponse;
+import org.bukkit.Location;
+import org.bukkit.World;
+import org.bukkit.entity.Player;
+import org.bukkit.plugin.Plugin;
+import org.bukkit.plugin.RegisteredServiceProvider;
+import org.bukkit.plugin.ServicePriority;
+import org.bukkit.plugin.ServicesManager;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+import java.lang.reflect.Proxy;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * P1-01 回归：Vault 扣费抛异常时不得当成“确定未扣款”。
+ *
+ * <p>经济提供者可能在抛异常前已经真实扣款，此时必须保留 BEGIN 未决记录交给启动恢复，
+ * 由余额比对决定补退款还是标记失败；只有提供者明确返回 transactionSuccess=false
+ * 才允许直接终态 FAILED。</p>
+ */
+public final class PaidRtpWithdrawUnknownTest {
+
+    private static final Logger LOG = Logger.getLogger("PaidRtpWithdrawUnknownTest");
+
+    @BeforeAll
+    static void bootstrap() {
+        BukkitBootstrap.install();
+        LOG.setLevel(Level.OFF);
+    }
+
+    @Test
+    void withdrawThrowingAfterDeductionKeepsPendingAndRefundsExactlyOnce() throws Exception {
+        Fixture f = new Fixture(100, true);
+        try {
+            Path file = Files.createTempDirectory("xrwarp-withdraw-unknown")
+                    .resolve("paid.tsv");
+            Process p1 = f.process(file, true);
+            f.state.mode = WithdrawMode.THROW_AFTER_DEDUCT;
+            AtomicInteger failures = new AtomicInteger();
+            p1.service.teleport(f.player.proxy(), f.target(10, 80, 10), 10,
+                    () -> { }, failures::incrementAndGet);
+            waitFor(p1, () -> failures.get() == 1);
+            p1.journal.flush().get(5, TimeUnit.SECONDS);
+
+            assertEquals(90.0, f.state.balance, 1e-9, "模拟提供者先扣款再抛异常");
+            assertEquals(PaidRtpJournal.State.BEGIN, p1.state(),
+                    "扣费异常必须保留 BEGIN 未决记录，不能写 FAILED 丢掉已扣款");
+            p1.crash();
+
+            // 重启：余额已扣除 → 补写 PAID 后自动退款，只退一次。
+            f.state.mode = WithdrawMode.NORMAL;
+            Process p2 = f.process(file, true);
+            p2.journal.flush().get(5, TimeUnit.SECONDS);
+            assertEquals(PaidRtpJournal.State.REFUNDED, p2.state());
+            assertEquals(100.0, f.state.balance, 1e-9, "已扣款必须自动退回");
+            assertEquals(1, f.state.deposits.get());
+
+            p2.service.recoverPendingPaidOperations();
+            p2.journal.flush().get(5, TimeUnit.SECONDS);
+            assertEquals(1, f.state.deposits.get(), "重复恢复不得重复退款");
+            p2.crash();
+
+            Process p3 = f.process(file, true);
+            p3.journal.flush().get(5, TimeUnit.SECONDS);
+            assertEquals(PaidRtpJournal.State.REFUNDED, p3.state());
+            assertEquals(100.0, f.state.balance, 1e-9);
+            assertEquals(1, f.state.deposits.get(), "再次重启不得重复退款");
+            p3.crash();
+        } finally {
+            f.close();
+        }
+    }
+
+    @Test
+    void withdrawThrowingBeforeDeductionMarksFailedWithoutRefund() throws Exception {
+        Fixture f = new Fixture(100, true);
+        try {
+            Path file = Files.createTempDirectory("xrwarp-withdraw-unpaid")
+                    .resolve("paid.tsv");
+            Process p1 = f.process(file, true);
+            f.state.mode = WithdrawMode.THROW_BEFORE_DEDUCT;
+            AtomicInteger failures = new AtomicInteger();
+            p1.service.teleport(f.player.proxy(), f.target(6, 80, 6), 10,
+                    () -> { }, failures::incrementAndGet);
+            waitFor(p1, () -> failures.get() == 1);
+            p1.journal.flush().get(5, TimeUnit.SECONDS);
+            assertEquals(100.0, f.state.balance, 1e-9);
+            assertEquals(PaidRtpJournal.State.BEGIN, p1.state(),
+                    "扣费结果未知时先保留未决，由恢复按余额判定");
+            p1.crash();
+
+            Process p2 = f.process(file, true);
+            p2.journal.flush().get(5, TimeUnit.SECONDS);
+            assertEquals(PaidRtpJournal.State.FAILED, p2.state(),
+                    "余额仍等于扣费前，恢复应判定未扣款并写 FAILED");
+            assertEquals(0, f.state.deposits.get(), "未扣款不得退款");
+            assertEquals(100.0, f.state.balance, 1e-9);
+            p2.crash();
+        } finally {
+            f.close();
+        }
+    }
+
+    @Test
+    void explicitTransactionFailureMarksFailedImmediatelyAndSurvivesRestart() throws Exception {
+        Fixture f = new Fixture(100, true);
+        try {
+            Path file = Files.createTempDirectory("xrwarp-withdraw-rejected")
+                    .resolve("paid.tsv");
+            Process p1 = f.process(file, true);
+            f.state.mode = WithdrawMode.RETURN_FALSE;
+            AtomicInteger failures = new AtomicInteger();
+            p1.service.teleport(f.player.proxy(), f.target(9, 80, 9), 10,
+                    () -> { }, failures::incrementAndGet);
+            waitFor(p1, () -> failures.get() == 1);
+            p1.journal.flush().get(5, TimeUnit.SECONDS);
+            assertEquals(PaidRtpJournal.State.FAILED, p1.state(),
+                    "提供者明确 transactionSuccess=false 才允许直接终态失败");
+            assertTrue(p1.journal.pending().isEmpty());
+            assertEquals(0, f.state.deposits.get());
+            p1.crash();
+
+            Process p2 = f.process(file, true);
+            p2.journal.flush().get(5, TimeUnit.SECONDS);
+            assertEquals(PaidRtpJournal.State.FAILED, p2.state(), "终态不得回退");
+            assertEquals(0, f.state.deposits.get(), "确定失败的记录不得退款");
+            assertEquals(100.0, f.state.balance, 1e-9);
+            p2.crash();
+        } finally {
+            f.close();
+        }
+    }
+
+    @Test
+    void unknownWithdrawRetainsWhenEconomyUnavailableThenRefundsOnce() throws Exception {
+        Fixture f = new Fixture(100, true);
+        try {
+            Path file = Files.createTempDirectory("xrwarp-withdraw-novault")
+                    .resolve("paid.tsv");
+            Process p1 = f.process(file, true);
+            f.state.mode = WithdrawMode.THROW_AFTER_DEDUCT;
+            AtomicInteger failures = new AtomicInteger();
+            p1.service.teleport(f.player.proxy(), f.target(14, 80, 14), 10,
+                    () -> { }, failures::incrementAndGet);
+            waitFor(p1, () -> failures.get() == 1);
+            p1.journal.flush().get(5, TimeUnit.SECONDS);
+            p1.crash();
+
+            // 经济服务不可用：必须保留未决、不得把未启用当作已退款，也不得调用 deposit。
+            f.state.mode = WithdrawMode.NORMAL;
+            Process noVault = f.process(file, false);
+            noVault.journal.flush().get(5, TimeUnit.SECONDS);
+            assertEquals(PaidRtpJournal.State.BEGIN, noVault.state());
+            assertEquals(0, f.state.deposits.get());
+            assertEquals(90.0, f.state.balance, 1e-9);
+            noVault.crash();
+
+            // 经济恢复：只处理一次，余额回到扣费前。
+            Process restored = f.process(file, true);
+            restored.journal.flush().get(5, TimeUnit.SECONDS);
+            assertEquals(PaidRtpJournal.State.REFUNDED, restored.state());
+            assertEquals(100.0, f.state.balance, 1e-9);
+            assertEquals(1, f.state.deposits.get());
+            restored.service.recoverPendingPaidOperations();
+            restored.journal.flush().get(5, TimeUnit.SECONDS);
+            assertEquals(1, f.state.deposits.get(), "恢复后不得再次退款");
+            restored.crash();
+        } finally {
+            f.close();
+        }
+    }
+
+    private static void waitFor(Process process, BooleanSupplier condition) throws Exception {
+        long deadline = System.currentTimeMillis() + 5000L;
+        while (System.currentTimeMillis() < deadline) {
+            if (condition.getAsBoolean()) return;
+            Runnable next = process.scheduler.poll();
+            if (next != null) {
+                next.run();
+            } else {
+                Thread.sleep(5L);
+            }
+        }
+        throw new AssertionError("等待收费 RTP 结算超时："
+                + (process.journal.pending().isEmpty() ? "无未决记录" : process.journal.pending()));
+    }
+
+    private enum WithdrawMode {
+        NORMAL,
+        THROW_AFTER_DEDUCT,
+        THROW_BEFORE_DEDUCT,
+        RETURN_FALSE
+    }
+
+    private static final class StepScheduler implements SchedulerAdapter {
+        private final ConcurrentLinkedQueue<Runnable> tasks = new ConcurrentLinkedQueue<>();
+        private final ConcurrentLinkedQueue<Runnable> delayed = new ConcurrentLinkedQueue<>();
+
+        /** 只执行立即任务；延迟任务（恢复重试、watchdog）留给显式重启流程，避免测试时序漂移。 */
+        Runnable poll() {
+            return tasks.poll();
+        }
+
+        @Override public void runGlobal(Runnable r) { tasks.add(r); }
+        @Override public void runAtEntity(Player p, Runnable r) { tasks.add(r); }
+        @Override public void runAtChunk(World w, int x, int z, Runnable r) { tasks.add(r); }
+        @Override public void runAtEntityLater(Player p, Runnable r, long d) { delayed.add(r); }
+        @Override public void runAsync(Runnable r) { tasks.add(r); }
+        @Override public void runLater(Runnable r, long d) { delayed.add(r); }
+        @Override public Runnable runTimer(Runnable r, long d, long p) { return () -> { }; }
+        @Override public boolean isFolia() { return false; }
+        @Override public void shutdown() { tasks.clear(); delayed.clear(); }
+    }
+
+    private static final class EcoState {
+        double balance;
+        boolean installed;
+        WithdrawMode mode = WithdrawMode.NORMAL;
+        final AtomicInteger withdraws = new AtomicInteger();
+        final AtomicInteger deposits = new AtomicInteger();
+    }
+
+    private static final class Process {
+        final StepScheduler scheduler;
+        final PaidRtpJournal journal;
+        final TeleportService service;
+
+        Process(PaidRtpJournal journal, TeleportService service, StepScheduler scheduler) {
+            this.journal = journal;
+            this.service = service;
+            this.scheduler = scheduler;
+        }
+
+        PaidRtpJournal.State state() {
+            List<PaidRtpJournal.Operation> ops = journal.operations();
+            return ops.isEmpty() ? null : ops.get(ops.size() - 1).state();
+        }
+
+        /** 模拟 kill -9：只保留已刷盘的 WAL 与外部经济状态。 */
+        void crash() {
+            journal.close();
+        }
+    }
+
+    private static final class Fixture {
+        final EcoState state = new EcoState();
+        final Fakes.FakeWorld world = Fakes.world("world");
+        final Fakes.FakePlayer player;
+        final Plugin configPlugin;
+        final XrConfig config;
+        final List<Runnable> restores = new ArrayList<>();
+        final Map<String, World> worlds = new HashMap<>();
+        final Map<UUID, Player> players = new HashMap<>();
+        Economy economyProxy;
+        ServicesManager services;
+        Plugin vault;
+
+        Fixture(double balance, boolean installed) {
+            BukkitBootstrap.install();
+            state.balance = balance;
+            player = new Fakes.FakePlayer(UUID.randomUUID(), "WithdrawUnknown", world.proxy(),
+                    0.5, 80, 0.5, 0f, 0f);
+            worlds.put("world", world.proxy());
+            players.put(player.uuid, player.proxy());
+            configPlugin = Fakes.plugin(Fakes.tempFolder(), TestSupport.defaultYaml());
+            config = new XrConfig(configPlugin);
+            buildEconomyProxy();
+            install(installed);
+        }
+
+        private void buildEconomyProxy() {
+            vault = (Plugin) Proxy.newProxyInstance(Plugin.class.getClassLoader(),
+                    new Class<?>[]{Plugin.class}, (p, method, args) -> switch (method.getName()) {
+                        case "getName" -> "Vault";
+                        case "isEnabled" -> state.installed;
+                        default -> Fakes.defaultValue(method.getReturnType());
+                    });
+            economyProxy = (Economy) Proxy.newProxyInstance(Economy.class.getClassLoader(),
+                    new Class<?>[]{Economy.class}, (p, method, args) -> switch (method.getName()) {
+                        case "getBalance" -> state.balance;
+                        case "withdrawPlayer" -> {
+                            state.withdraws.incrementAndGet();
+                            double amount = (double) args[1];
+                            if (state.mode == WithdrawMode.THROW_AFTER_DEDUCT) {
+                                state.balance -= amount;
+                                throw new IllegalStateException("withdraw timeout after commit");
+                            }
+                            if (state.mode == WithdrawMode.THROW_BEFORE_DEDUCT) {
+                                throw new IllegalStateException("withdraw failed before commit");
+                            }
+                            if (state.mode == WithdrawMode.RETURN_FALSE) {
+                                yield new EconomyResponse(false);
+                            }
+                            boolean ok = state.balance >= amount;
+                            if (ok) state.balance -= amount;
+                            yield new EconomyResponse(ok);
+                        }
+                        case "depositPlayer" -> {
+                            state.deposits.incrementAndGet();
+                            state.balance += (double) args[1];
+                            yield new EconomyResponse(true);
+                        }
+                        case "getName" -> "FakeEconomy";
+                        case "toString" -> "FakeEconomy";
+                        case "hashCode" -> System.identityHashCode(p);
+                        case "equals" -> p == args[0];
+                        default -> Fakes.defaultValue(method.getReturnType());
+                    });
+            RegisteredServiceProvider<Economy> reg = new RegisteredServiceProvider<>(
+                    Economy.class, economyProxy, ServicePriority.Normal, vault);
+            services = (ServicesManager) Proxy.newProxyInstance(
+                    ServicesManager.class.getClassLoader(), new Class<?>[]{ServicesManager.class},
+                    (p, method, args) -> switch (method.getName()) {
+                        case "getRegistration" -> state.installed ? reg : null;
+                        case "getProvider" -> state.installed ? economyProxy : null;
+                        case "toString" -> "FakeServicesManager";
+                        case "hashCode" -> System.identityHashCode(p);
+                        case "equals" -> p == args[0];
+                        default -> Fakes.defaultValue(method.getReturnType());
+                    });
+        }
+
+        void install(boolean installed) {
+            state.installed = installed;
+            Runnable restore = Fakes.installServer(worlds, players,
+                    installed ? Map.of("Vault", vault) : Map.of(), services);
+            restores.add(restore);
+        }
+
+        Process process(Path journalFile, boolean withEconomy) {
+            if (state.installed != withEconomy) install(withEconomy);
+            StepScheduler scheduler = new StepScheduler();
+            EconomyBridge bridge = new EconomyBridge(configPlugin);
+            PaidRtpJournal journal = new PaidRtpJournal(journalFile, LOG);
+            TeleportService service = new TeleportService(config, scheduler, bridge,
+                    new CombatTracker(0), null, journal, LOG);
+            return new Process(journal, service, scheduler);
+        }
+
+        Location target(double x, double y, double z) {
+            return new Location(world.proxy(), x, y, z, 0f, 0f);
+        }
+
+        void close() {
+            for (int i = restores.size() - 1; i >= 0; i--) restores.get(i).run();
+            restores.clear();
+        }
+    }
+}
