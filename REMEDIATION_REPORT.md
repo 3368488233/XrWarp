@@ -366,7 +366,7 @@ Paper-26.4 / Folia-26.3 全部 PASS；两份 server.log 错误关键词 0 命中
 | 可复现构建 | 已通过（2.3.2 JDK17 两独立源码/仓库字节一致） | `reproducibility-2.3.2.log`：两次 JAR 均 `7d318b4f…0263`，`cmp` IDENTICAL；4 个运行时依赖哈希一致 |
 | 依赖树/许可证 | 已通过（2.3.2） | `dependency-tree-2.3.2.log` 无 SNAPSHOT；`verify-2.3.2-*` 与 `verify-license.sh target/XrWarp-2.3.2.jar` 通过 |
 | GitHub Actions CI | 远程旧版工作流可运行；加固版仍受 workflow scope 阻塞 | 远程历史 run 50110745485（2.3.1，JDK17/21 115 tests success）；2.3.2 本地等效 `-Psecurity` 通过；加固文件在 `verification/workflows/` |
-| GitHub Release | 2.3.2 发布记录见第 8 节 | `v2.3.2` 资产 JAR + source zip + SHA256SUMS，下载后 `sha256sum -c` 校验 |
+| GitHub Release | 已通过下载校验 | `v2.3.2` Release id 487265375 / run 50201872059；JAR 5,586,629 字节 SHA-256 `6271ee…f03`、source zip 6,298,235 字节 SHA-256 `7850f307…4660`、SHA256SUMS.txt 173 字节；下载后 `sha256sum -c` 两项 OK（第 8 节） |
 
 ## 5. 剩余风险与外部条件（2.3.2）
 
@@ -436,15 +436,20 @@ XRS_MATRIX='Paper-26.4|<paper-dir>|26.4;Folia-26.3|<folia-dir>|26.3' bash verifi
 | 14 | 真实三节点代理端到端与 A—B—C 场景 | 通过（2.3.2：Velocity 4.4.1 + 3 个 Paper 26.4 + MySQL + Redis + 26.4 客户端） | `proxy-e2e-264-2.3.2-*`：b 登录→a 控制台 send→b 离开/c 加入→A 一次成功提交→MySQL 审计 SUCCESS 且 `player_uuid=1d95c852-ac25-3d34-aad3-6c6a9114b39f`；三后端错误 0；2.3.1 Velocity 4.3.1 + Folia 26.3 证据保留 |
 | 15 | 真实/受控 Redis 运行 `verification/run-cross-server-matrix.sh`：A—B—C 恰一次 Connect、A 仅一次 SUCCESS、审计 SUCCESS；弱/错误密钥、重放、延迟结果失败关闭 | 通过 | `cross-server-matrix-20261218-005617.log`：`A_SUCCESS=1 B_CONNECT=1 HLD=1 RES_OK=1 RES_FAIL=0 audit=SUCCESS …`；弱密钥 4 例 fail-closed；HMAC/伪造/过期/重放/常量时间全 true；`RedisBusRealServerTest` 2 项（含空闲超读超时保活）PASS |
 | 16 | README、VERIFICATION、Release 说明反映实际测试/JDK/未验证边界/安全配置，无矛盾宣传 | 通过 | README / VERIFICATION / CHANGELOG / REMEDIATION_REPORT / logs README / 中文教程已同步 2.3.2 哈希（`7d318b4f…0263` / `6271ee30…f03`）、121 tests、六种领地插件、Velocity 4.4.1 代理证据、2.3.2 Release 校验与 workflow scope 外部阻塞 |
-| 17 | Release tag 与 `pom.xml`/`plugin.yml` 版本一致，资产含 JAR、source zip、SHA256SUMS，下载后 sha256sum 校验 | 通过（2.3.2） | tag `v2.3.2` 与 pom/plugin.yml=2.3.2 一致；Release 资产与下载校验见第 8 节 2.3.2 小节；JAR 内 LICENSE/THIRD_PARTY_NOTICES/licenses/plugin.yml 齐全 |
+| 17 | Release tag 与 `pom.xml`/`plugin.yml` 版本一致，资产含 JAR、source zip、SHA256SUMS，下载后 sha256sum 校验 | 通过（2.3.2） | tag `v2.3.2` 指向 `9e49579`，pom/plugin.yml=2.3.2；Release run 50201872059 / id 487265375 成功；JAR 5,586,629 字节 SHA-256 `6271ee…f03`、source zip 6,298,235 字节 SHA-256 `7850f307…4660`、SHA256SUMS.txt 173 字节；下载后 `sha256sum -c` 两项 OK，JAR 内 LICENSE/THIRD_PARTY_NOTICES/licenses/plugin.yml 齐全 |
 | 18 | 兼容矩阵覆盖 Paper/Folia、JDK17/21、MySQL/MariaDB、Lands/Towny/WorldGuard、三节点代理，并逐项标明未验证 | 通过 | 第 4 节：Paper 26.4/Folia 26.3、JDK17/21、MySQL 8.4.7、MariaDB 10.11.20、全部六种领地插件（Lands/Towny/WorldGuard/GriefPrevention/Residence/RedProtect）、三节点协议与 Velocity 4.4.1 + Paper 26.4 真实代理端到端均已实测通过；剩余外部阻塞与历史风险逐项标明 |
 | 19 | 无阻断项且不得宣称 100 分/满分 | 如实声明：不宣称 100 分/满分 | 第 9/10 项 GitHub workflow 加固因凭证缺 `workflow` scope 仍为外部阻塞（远程旧工作流未执行 `-Psecurity`、未固定 Action SHA）；2.3.2 已关闭 GriefPrevention/Residence/RedProtect 与 Velocity 26.4 边界，但 workflow scope 阻塞与历史 Folia 抖动、第三方日志风险如实保留；其余代码整改、真机矩阵、文档与 Release 资产校验见证据 |
 
 ## 8. 最终发布记录
 
-### 2.3.2 发布记录（发布后补记）
+### 2.3.2 发布记录（2026-12-18 09:31–09:33 UTC+8）
 
-- 发布完成后补记 commit、annotated tag `v2.3.2`、CI/Release run 与 Release id、资产大小/SHA-256、下载后 `sha256sum -c` 与 JAR 内容校验；原始记录见 `verification/logs/github-actions-release-2.3.2.txt`。
+- 发布提交：`9e4957991c6903c8b13b9a47b514f95c93a107c5`；annotated tag `v2.3.2` 指向该提交（tag 对象 `497afb4c095fbb863ef5f94f4f605452e0931c11`），`pom.xml` / `plugin.yml` 均为 2.3.2。CI run `50201852418`（JDK17/21，121 tests）success；Release run `50201872059` success，Release id `487265375`（`published_at` 2026-12-18T01:32:37Z，即 09:32:37 UTC+8）。过程失败 run `50199950494`（tag 首次指向 `a58f948`，JDK21 `TeleportServiceTest` 测试夹具竞态）已由 `9e49579` 修复并在重打 tag 后通过。
+- 三资产（下载到 `/tmp/xr-release-232`）：
+  - `XrWarp-2.3.2.jar`：5,586,629 字节；SHA-256 `6271ee3044345cd81292f2c038f5e36350e30aeb669ce81a7f07e6307cbf8f03`（与本地 JDK21 最终 JAR 一致）。
+  - `XrWarp-source-2.3.2.zip`：6,298,235 字节；SHA-256 `7850f30716de31edfc1a3c16823c28abdb9c4623ff84d18becf82eeda2a24660`；zip 注释提交 `9e49579`，含 `ClaimProviderModernApiTest.java`、README/VERIFICATION/REMEDIATION_REPORT/CHANGELOG 与 2.3.2 日志。
+  - `SHA256SUMS.txt`：173 字节；SHA-256 `baad86e293bc0b5418768811280763fad170b833f6017ab57cf2e38b848c1c0c`。
+- 下载校验：`sha256sum -c SHA256SUMS.txt` 输出 `XrWarp-2.3.2.jar: OK` 与 `XrWarp-source-2.3.2.zip: OK`；JAR 内根 LICENSE 35,147 字节 SHA-256 `8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903` 与仓库一致，`plugin.yml version: 2.3.2`，`THIRD_PARTY_NOTICES.txt` 与 `licenses/` 8 文件齐全。完整原始记录见 `verification/logs/github-actions-release-2.3.2.txt`。
 
 ### 2.3.1 发布记录（2026-12-18 01:12–01:14 UTC+8，历史）
 

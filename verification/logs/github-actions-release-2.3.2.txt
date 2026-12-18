@@ -1,0 +1,49 @@
+XrWarp 2.3.2 GitHub Actions CI 与 Release 发布校验记录
+记录时间：2026-12-18 09:33 +08:00（Asia/Shanghai）
+
+提交与标签：
+  发布提交：9e4957991c6903c8b13b9a47b514f95c93a107c5（main）
+  annotated tag：v2.3.2 -> 497afb4c095fbb863ef5f94f4f605452e0931c11
+  pom.xml / plugin.yml：2.3.2
+
+首次 tag 发布失败（过程记录）：
+  提交 a58f948；CI run 50199935753（JDK17/21，121 tests）success；Release run 50199950494 failed：
+  TeleportServiceTest.animatedTeleportCompletesThroughAnimationAndChargesOnce expected <1> but was <0>。
+  根因测试夹具 FakeScheduler 在 AnimationRecovery IO 线程直接执行 runAtEntity，与测试线程并发操作 PriorityQueue；
+  修复为跨线程回调入队、advanceTicks 主线程排空，并逐 tick 等待。生产主代码未改，JAR 哈希不变。
+  失败摘录：verification/logs/release-50199950494-test-flake.log
+
+最终 CI（push main @ 9e49579）：
+  run 50201852418 completed/success
+  Verify (JDK 17) success（job 154824856950，121 tests）
+  Verify (JDK 21) success（job 154824856432，121 tests）
+  URL: https://github.com/3368488233/XrWarp/actions/runs/50201852418
+
+最终 Release（push tag v2.3.2 @ 9e49579）：
+  run 50201872059 completed/success（job 154824921771 Build and publish release success）
+  Release id 487265375；published_at 2026-12-18T01:32:37Z（2026-12-18 09:32:37 UTC+8）
+  URL: https://github.com/3368488233/XrWarp/releases/tag/v2.3.2
+
+三资产（下载到 /tmp/xr-release-232）：
+  XrWarp-2.3.2.jar：5,586,629 字节；SHA-256 6271ee3044345cd81292f2c038f5e36350e30aeb669ce81a7f07e6307cbf8f03
+  XrWarp-source-2.3.2.zip：6,298,235 字节；SHA-256 7850f30716de31edfc1a3c16823c28abdb9c4623ff84d18becf82eeda2a24660
+  SHA256SUMS.txt：173 字节；SHA-256 baad86e293bc0b5418768811280763fad170b833f6017ab57cf2e38b848c1c0c
+
+下载校验输出：
+  XrWarp-2.3.2.jar: OK
+  XrWarp-source-2.3.2.zip: OK
+
+JAR 内容核对：
+  plugin.yml version: 2.3.2；根 LICENSE 35,147 字节，SHA-256 8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903，与仓库 LICENSE 一致
+  THIRD_PARTY_NOTICES.txt 存在（3,855 字节）；licenses/ 8 个文件齐全（Apache-2.0/BSD-3-Clause/EPL-1.0/GPL-2.0/GPL-3.0/LGPL-2.1/MPL-2.0/mysql-connector-j-LICENSE）
+  SHA256SUMS.txt 内容：
+    6271ee3044345cd81292f2c038f5e36350e30aeb669ce81a7f07e6307cbf8f03  XrWarp-2.3.2.jar
+    7850f30716de31edfc1a3c16823c28abdb9c4623ff84d18becf82eeda2a24660  XrWarp-source-2.3.2.zip
+
+source zip 内容核对：
+  zip 注释提交：9e4957991c6903c8b13b9a47b514f95c93a107c5
+  包含 README.md、VERIFICATION.md、ClaimProviderModernApiTest.java、verification/logs/README.md、verification/workflows/README.md 等
+
+剩余外部阻塞复核：
+  GET /user 响应头 x-oauth-scopes: repo（仍无 workflow scope）；
+  远程 .github/workflows/release.yml sha 2a823c6518a63d1a65f1ab39343f7260e78e1eb7 仍为旧版（含 actions/checkout@v4，无 -Psecurity），未替换。

@@ -1,6 +1,6 @@
 # XrWarp 2.3.2 验证记录
 
-本文件只记录有可复现命令与日志证据的结论，并明确区分**最终代码复跑**、**历史发布证据**与**未验证边界**。当前被测版本：XrWarp 2.3.2（`pom.xml` / `plugin.yml` 均为 2.3.2）。2.3.1 已发布基线为提交 `7b016d0`、tag `v2.3.1`、Release id `486741870`；2.3.1 的完整历史验证见第 1–6 节，2.3.2 最终验收见第 0 节。2.3.2 Release 的 commit/tag/资产哈希与下载校验在发布后补记于第 0.5 节、`REMEDIATION_REPORT.md` 第 8 节与 `verification/logs/github-actions-release-2.3.2.txt`（main 文档补记不写入 tag 内 source zip，避免自引用哈希）。所有日志位于 `verification/logs/`。
+本文件只记录有可复现命令与日志证据的结论，并明确区分**最终代码复跑**、**历史发布证据**与**未验证边界**。当前被测版本：XrWarp 2.3.2（`pom.xml` / `plugin.yml` 均为 2.3.2）。2.3.1 已发布基线为提交 `7b016d0`、tag `v2.3.1`、Release id `486741870`；2.3.1 的完整历史验证见第 1–6 节，2.3.2 最终验收见第 0 节。2.3.2 Release 的 commit/tag/资产哈希与下载校验见第 0.5 节、`REMEDIATION_REPORT.md` 第 8 节与 `verification/logs/github-actions-release-2.3.2.txt`（以下 0.5/8 节发布记录为 main 文档补记，不写入 tag 内 source zip，避免自引用哈希）。所有日志位于 `verification/logs/`。
 
 > 版本说明：本文件顶部新增“第 0 节 2.3.2 最终验收”，这是 2.3.2 的最终有效证据。第 1–6 节保留为 2.3.1 已发布版本的完整历史验证记录（含其 115 tests 与 2.3.1 Release 信息）；凡与 2.3.2 冲突处，以第 0 节与 2.3.2 构建/真机日志为准。
 
@@ -51,7 +51,15 @@
 
 ### 0.5 2.3.2 发布记录
 
-- 发布完成后在本节补记 commit、annotated tag 对象、GitHub Actions CI/Release run id、Release id、三资产大小与 SHA-256、下载后 `sha256sum -c` 结果与 JAR/source zip 内容核对；原始记录归档 `verification/logs/github-actions-release-2.3.2.txt`。
+- 发布提交：`9e4957991c6903c8b13b9a47b514f95c93a107c5`（main）；annotated tag `v2.3.2` 对象 `497afb4c095fbb863ef5f94f4f605452e0931c11`；`pom.xml` / `plugin.yml` 均为 2.3.2。
+- CI（run `50201852418`，push main @ `9e49579`）：completed/success；`Verify (JDK 17)`（job `154824856950`）与 `Verify (JDK 21)`（job `154824856432`）均 success（121 tests、JaCoCo 10 组、许可证、BUILD SUCCESS）。
+- Release（run `50201872059`，push tag `v2.3.2` @ `9e49579`）：completed/success（job `154824921771`）；Release id `487265375`，`published_at` 2026-12-18T01:32:37Z（2026-12-18 09:32:37 UTC+8）。
+- 三资产（下载到 `/tmp/xr-release-232` 校验）：
+  - `XrWarp-2.3.2.jar`：5,586,629 字节；SHA-256 `6271ee3044345cd81292f2c038f5e36350e30aeb669ce81a7f07e6307cbf8f03`（与本地 JDK21 JAR 一致）。
+  - `XrWarp-source-2.3.2.zip`：6,298,235 字节；SHA-256 `7850f30716de31edfc1a3c16823c28abdb9c4623ff84d18becf82eeda2a24660`；zip 注释提交 `9e49579`，含 `ClaimProviderModernApiTest.java` 与 2.3.2 文档/日志。
+  - `SHA256SUMS.txt`：173 字节；SHA-256 `baad86e293bc0b5418768811280763fad170b833f6017ab57cf2e38b848c1c0c`。
+- 下载校验：`sha256sum -c SHA256SUMS.txt` 输出 `XrWarp-2.3.2.jar: OK` 与 `XrWarp-source-2.3.2.zip: OK`；JAR 根 LICENSE 哈希 `8ceb4b9e…b903`（35,147 字节，与仓库 LICENSE 一致），`plugin.yml version: 2.3.2`，`THIRD_PARTY_NOTICES.txt` 与 `licenses/` 8 文件齐全。
+- 首次 tag（`a58f948`）的 Release run `50199950494` 失败现场与测试夹具竞态修复见 0.2.1 与 `verification/logs/release-50199950494-test-flake.log`；最终 `9e49579` 重打 tag 后 CI/Release 均成功。完整原始记录见 `verification/logs/github-actions-release-2.3.2.txt`。
 
 ## 1. 环境指纹
 
@@ -284,7 +292,7 @@ DB_AUDIT_OK: SUCCESS
 - **最终 tag 提交 CI（通过）**：提交 `7b016d0` 触发远程旧版 CI run `50110745485` completed/success（`https://github.com/3368488233/XrWarp/actions/runs/50110745485`），`Verify (JDK 17)` 与 `Verify (JDK 21)` 均 success（115 tests、JaCoCo 10 组、许可证、BUILD SUCCESS）。该运行仍使用远程旧版工作流（仅 `mvn -B verify`，不含 SpotBugs/OSV）。
 - **最终 tag 提交 Release（通过）**：tag `v2.3.1`（提交 `7b016d0`）触发旧版 Release 工作流 run `50110763627` 成功，Release id `486741870`（`published_at` 2026-12-17T17:13:36Z，即 2026-12-18 01:13:36 UTC+8）。资产：`XrWarp-2.3.1.jar` 5,585,432 字节 SHA-256 `6f0729ea8136efa49065585f23e170432c4a0bf5ac3738a24245cff9823abb5d`（与本地 JDK21 最终 JAR 完全一致）；`XrWarp-source-2.3.1.zip` 6,181,992 字节 SHA-256 `2f5182d00ff2041c8c6bd416003b2c43008bdf92aa8db2634fbd590295840511`；`SHA256SUMS.txt` 173 字节 SHA-256 `2c88b8eb2e6800bf4dac1548569546f1ac539cb64cfc4fc143bb1be55b0bf0fe`。下载到独立目录后 `sha256sum -c SHA256SUMS.txt` 输出 JAR OK、source zip OK；JAR 内根 LICENSE（35,147 字节 GPLv3，哈希 `8ceb4b9e…b903`）与仓库 LICENSE 一致，THIRD_PARTY_NOTICES.txt、licenses/ 8 文件与 `plugin.yml version: 2.3.1` 齐全；source zip 注释提交为 `7b016d0`，含修复后 `verify-license.sh`、README/VERIFICATION/REMEDIATION_REPORT/CHANGELOG 与 `verification/logs/README.md`。完整记录见 `verification/logs/github-actions-release-20261218.txt`。第二轮 tag 复验运行 `50110265565`（`a849fb6`）曾因 `verify-license.sh` 的 `pipefail` + `grep -q` SIGPIPE 偶发竞态失败，已在 `7b016d0` 修复并由本次运行验证通过。
 - **历史 Release 记录（旧资产，已被替代）**：首轮整改 tag `v2.3.1` 曾指向 `6e72d6c`，Release run `50090270246` / Release id `486605173`，旧 JAR 5,584,374 字节 SHA-256 `605c1cdffdaaa7b5e99be5cafb7fbdc0a31345bd7b6685cb38131801b19e7749`、旧 source zip 6,073,699 字节 SHA-256 `f98ef140a0b2f6ad7e06a02ac7f4ed89906a2350dc22eac3fc186f69bdeb8457`；该 Release 已删除并以最终 Release id `486741870` 替代。
-- **未完成的 workflow 加固（外部阻塞）**：本机 GitHub 凭证为经典 OAuth token，`x-oauth-scopes: repo`，缺少 `workflow` scope。推送修改 `.github/workflows/ci.yml` 被 GitHub 拒绝：`refusing to allow an OAuth App to create or update workflow '.github/workflows/ci.yml' without 'workflow' scope`；Contents API 更新返回 `404 Not Found`。因此实际运行的两条远程工作流仍是整改前旧版（Action 使用 `@v4` 等可变 tag，CI 只读权限未声明，仅执行 `mvn -B verify`，不执行 SpotBugs/OSV，Release 无独立安全 gate）。
+- **未完成的 workflow 加固（外部阻塞）**：本机 GitHub 凭证为经典 OAuth token，`x-oauth-scopes: repo`，缺少 `workflow` scope（2.3.2 发布后复核仍为 `repo`，远程 release.yml sha `2a823c65…` 仍是含 `actions/checkout@v4`、无 `-Psecurity` 的旧版）。推送修改 `.github/workflows/ci.yml` 被 GitHub 拒绝：`refusing to allow an OAuth App to create or update workflow '.github/workflows/ci.yml' without 'workflow' scope`；Contents API 更新返回 `404 Not Found`。因此实际运行的两条远程工作流仍是整改前旧版（Action 使用 `@v4` 等可变 tag，CI 只读权限未声明，仅执行 `mvn -B verify`，不执行 SpotBugs/OSV，Release 无独立安全 gate）。
 - **加固版工作流已备好**：完整可审阅副本位于 `verification/workflows/ci.yml` 与 `verification/workflows/release.yml`：CI `permissions: contents: read`、JDK 17/21 执行 `mvn -B -Psecurity verify`（SpotBugs 失败关闭 + OSV + 许可证）、全部第三方 Action 固定 40 位 commit SHA；Release `gate` job 执行同一安全门禁，`publish` 依赖 `gate` 且写权限仅限 `publish`。应用方式见 `verification/workflows/README.md`，需由具备 `workflow` scope 的维护者替换并重新验证。该项按“缺少必要凭证”的外部阻塞如实记录，不冒充完成。
 - **本地等效安全门禁（通过）**：`verify-2.3.1-security-jdk17.log`：115 tests、`BugInstance size is 0`、OSV 4 个运行时依赖 0 漏洞、许可证校验通过、BUILD SUCCESS。
 

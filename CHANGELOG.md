@@ -29,7 +29,7 @@
 
 ### 发布与剩余外部阻塞
 
-- 发布 `v2.3.2` Release 的资产、哈希与下载校验记录见 `REMEDIATION_REPORT.md` 与 `VERIFICATION.md`；2.3.1 历史见下。
+- 发布 `v2.3.2`（提交 `9e49579`，annotated tag 对象 `497afb4c…1c11`）：CI run `50201852418`（JDK17/21 121 tests）与 Release run `50201872059` 成功，Release id `487265375`；资产 JAR 5,586,629 字节 SHA-256 `6271ee3044345cd81292f2c038f5e36350e30aeb669ce81a7f07e6307cbf8f03`、source zip 6,298,235 字节 SHA-256 `7850f30716de31edfc1a3c16823c28abdb9c4623ff84d18becf82eeda2a24660`、SHA256SUMS.txt 173 字节；下载后 `sha256sum -c` 两项 OK（记录 `verification/logs/github-actions-release-2.3.2.txt`）。2.3.1 历史见下。
 - **唯一外部阻塞**：本机 GitHub 凭证仅含 `repo` scope，缺少 `workflow` scope，无法推送加固后的 `.github/workflows/*`；加固副本位于 `verification/workflows/`，需具备 `workflow` 权限的维护者应用。该阻塞不属于代码或验证缺口，但在应用前不得宣称 100 分。
 
 ## 2.3.1 — 2026-12-17 整改（2026-12-18 真机复验补强）
