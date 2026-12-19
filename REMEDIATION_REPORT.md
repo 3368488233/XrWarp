@@ -4,6 +4,61 @@
 
 整改提交：首轮 `6e72d6cea7c5664f8c52237de40955dce22cf190`；真机复验追加修复 `30e3357`（Redis 订阅空闲读超时、跨服审计终态回写、MySQL/领地/真实代理证据）；发布门禁修复 `7b016d02e5793a612c86e47121ad467045d0f2b0`（`verify-license.sh` 在 `pipefail` 下 `grep -q` 管道 SIGPIPE 偶发失败）；tag `v2.3.1` 指向 `7b016d0`；最终 Release id `486741870`、run `50110763627` 与下载校验记录见第 8 节，原始日志见 `verification/logs/github-actions-release-20261218.txt`。 2.3.2 发布后的 CI 加固通过用户已登录的 GitHub 网页会话落地到 main：`05e289e`（`release.yml`）与 `d665f37`（`ci.yml`），加固 CI run `50203440732` 在 JDK17/21 实际执行 `mvn -B -Psecurity verify` 成功；首轮 `v2.3.2` tag 与 Release id `487265375` 为历史记录；2026-12-18 第二轮 P2/P3 整改后已按发布流程重建 tag 并重发 Release。
 
+## 0.00000 第六轮独立评审 93.0/A P1/P2 整改交付（2026-12-19）
+
+评审基线：`https://github.com/3368488233/XrWarp/` 默认分支 `main`、版本 2.3.2、源码归档 SHA-256 `84e76996789587ff13852222a688183cfbd6ab5bcdc24a18b7b40b42a6541661`；评审 93.0/100、等级 A、0 阻断，待整改 P1-01、P2-01、P2-02。本轮保留上一轮延迟 RTP 落点安全重验、配置临时文件+force+原子迁移、损坏辅助配置 fail-closed，以及收费 WAL/权限/Redis/安全/Folia 归属/关服排空/许可证/可复现证据。
+
+### 0.00000.1 变更摘要与修改文件/行号
+
+- **P1-01 统一异步启动就绪契约与早登录事件补偿**：`XrWarpPlugin.java:109-136` 的 `onEnable` 只做纯内存初始化（STARTING/新 readyFuture/专用 IO 与调度器/deferred 配置），先注册最早期 `StartupEventBuffer` 与 `StartupCommandGate`，再提交 `bootstrapConfigAsync` 到 `XrWarp-IO` 并立即返回；`:140-167` 在 IO 线程完成配置准备/快照读取/旧 H2 改名/数据库打开；`:229-267` 的 `completeStartup` 在主线程插件锁内 `applySnapshot → initializeRuntime（全部运行时监听器注册、命令 activate）→ buffer.finishAndDrain() → READY/enabled`，锁外完成 `readyFuture` 并重放早登录事件；`:182-210` 的 `failStartup` 与 `:660-733` 的 `onDisable` 关闭缓冲、`HandlerList.unregisterAll(this)` 注销监听并让未完成 Future 以 `PluginNotReadyException` 异常完成；`:397-437` 新增 `isReady()`、`startupState()`、`whenReady()`；`:736-780` 所有公共 getter 经 `requireReady` 未就绪抛 `PluginNotReadyException`，就绪但字段异常缺失抛 `IllegalStateException`，不返回空配置/null；`:758-762` 的 `migrateLegacyH2Now` 对真实生命周期未就绪 fail-closed，同时兼容旧 `UnsafeAllocator` 手工装配测试。
+- **新增支撑类**：`StartupEventBuffer.java:64-218`（最早期纯内存监听：`AsyncPlayerPreLoginEvent`/`PlayerJoinEvent`/`PlayerQuitEvent` + 反射注册 `AsyncPlayerSpawnLocationEvent` 或旧 `PlayerSpawnLocationEvent`，按 UUID 原顺序缓存、每玩家上限 32，`finishAndDrain`/`shutdown` 幂等）；`StartupReplayCoordinator.java:31-129`（prelogin 在启动 IO 线程、spawn/join 回主线程，严格按原事件顺序，仅有 spawn/join 且新玩家提示时先补跑一次登录计划，每步检查 `replayActive()`）；`PluginNotReadyException.java`；`StartupErrors.java`；`StartupCommandGate.java:31-133`（未就绪命令 gate 提示 `command.starting`/`command.config-failed`，现代桥注册，`activate` 切换真实执行器/传统补全器）；`FirstJoinService.java:231-253`（`handlePreLogin`、`replayPreLoginForStartup`、`replayStartupSpawn`）。
+- **P2-01 Paper 26.x 动态 TabCompleter**：`PaperCommandBridge.java:61-80` 新增 `dynamicTabCompleter(BooleanSupplier ready, Supplier<? extends TabCompleter> delegate)`：未 ready/无 delegate 返回空，ready 后每次委托真实 `onTabComplete`，null/异常返回空；`StartupCommandGate.java:32-36,106-132` 在 onEnable 即把稳定动态补全器交给现代桥，就绪后与真实玩家/管理员命令建议一致（子命令、world/区域、玩家、目标服、权限过滤），旧 Paper 传统路径不变。
+- **P2-02 测试慢环境稳定性**：`PluginStartupLifecycleTest.java:96-105,205-249` 改 `CompletableFuture<Void> mainCallbackQueued` 事件驱动 + 30s 防挂死超时并打印阶段耗时（保留 `onEnable<300ms` 断言），`:347-349` 损坏启动等待改 30s；新增 `StartupReadinessRaceTest.java`（3 项：>5s 慢启动早登录缓冲与首登仅一次/API fail-closed/命令 gate、disable 慢启动取消与资源回收、损坏辅助配置启动 fail-closed 且注销监听）、`PaperCommandBridgeTest.java`（2 项：动态补全行为与前/后/权限一致、插件/门面动态接线源码守卫）；新增测试桩 `src/test/java/io/papermc/paper/event/player/AsyncPlayerSpawnLocationEvent.java`、`src/test/java/io/papermc/paper/connection/PlayerConfigurationConnection.java`；`XrWarpPlugin.java:397-404` 的 `isReady` 兼容 `UnsafeAllocator` 旧测试 `enabled` 为 null；测试桩 `getMinecraftVersion` 返回 null 防止污染 `NmsVersionAdapter` 全局缓存。
+
+### 0.00000.2 逐项先失败后通过真实输出
+
+- **新回归基线失败**：`verification/logs/r6-baseline-new-tests-fail.log`（未修复基线，22:42:18）：`Tests run: 5, Failures: 4, Errors: 1, Skipped: 0` — `StartupReadinessRaceTest.slowStartup...:115` 断言早期监听器未注册失败、`corruptAux...:280` 缺 `whenReady` 失败、`disabling...:233` 因旧测试桩 `reuseH2` 参数报 `IllegalArgumentException`（随后修正测试桩）；`PaperCommandBridgeTest` 2 项均失败（`NoSuchMethodException dynamicTabCompleter`、`现代 Paper 命令桥必须使用稳定动态 TabCompleter 工厂，而不是永久 empty`）。修正测试桩后同批 5 项全绿（`r6-acceptance-targeted-jdk17.log` 中 `PaperCommandBridgeTest` 2/2、`StartupReadinessRaceTest` 3/3 属全量/定向真实执行）。
+- **P2-02 旧 3s 期限基线失败**：`verification/logs/r6-baseline-p2-02-legacy-3s-fail.log`：在旧 `PluginStartupLifecycleTest` 的准备后注入 4s 延迟，旧 3s deadline 于第 193 行 `IO 线程完成后才出现完整 worlds.yml` 失败（耗时 4.850s）；正式改为事件驱动 + 30s 后同测试 8 轮重复全绿。
+- **修复后定向验收**：`verification/logs/r6-acceptance-targeted-jdk17.log`：`mvn -B -Dtest=PluginStartupLifecycleTest,DelayedRtpLandingRecheckTest,TeleportCountdownServiceTest,TeleportTakeoverTest,PluginConfigFilesTest,WorldConfigSplitTest,ConfigReloadFailureTest,PaperCommandBridgeTest test` → BUILD SUCCESS，43 tests / 0 failures / 0 errors / 0 skipped（3+5+10+11+3+8+1+2）。
+- **连续稳定性**：`verification/logs/r6-lifecycle-repeat.log`：JDK17 连续 5 轮 + JDK21 连续 3 轮均 3/3 通过；每轮输出 `[PluginStartupLifecycleTest] onEnable=62–89ms prepareBlocked=56–62ms prepareAtomicWrite=23–43ms writeDoneToMainCallback=1167–1400ms releaseToMainCallback=1208–1444ms`，测试 3.20–3.66s，无超时。
+
+### 0.00000.3 统一 ready 契约、事件补偿与命令补全时序
+
+1. `onEnable` 服务器线程仅创建 STARTING/readyFuture/IO/调度器/deferred 配置，注册纯内存 `StartupEventBuffer` 与 `StartupCommandGate` 后提交 IO 即返回（实测 62–89ms，无文件写/无 sleep/join）。
+2. 启动窗口事件按玩家入队（prelogin/spawn/join/quit 原始顺序，≤32 条/玩家）；`completeStartup` 在插件锁内完成快照发布、全部运行时监听器注册、缓冲关闭与快照取出，保证边界不丢不重。
+3. 重放：prelogin 进入启动 IO 线程（位于首登表加载任务之后），spawn/join 回主线程；无 prelogin 且提示新玩家时补跑一次登录计划；之后 `AnimationRecovery.onJoin` + `FirstJoinService.onJoin`；每步检查 `replayActive()`。启动失败/关闭取消清空缓冲、注销监听、readyFuture 异常完成并关闭 IO。
+4. 公共 API：`isReady()` 仅在 READY 且 enabled；`startupState()` 返回五态；`whenReady()` 为非阻塞 Future；未就绪调用任何运行时 getter 统一抛 `PluginNotReadyException`（不返回空配置/null），已就绪字段缺失抛 `IllegalStateException`。
+5. 命令：未就绪 `/xrwarp`、`/xrwarpadmin` 返回明确 starting/config-failed；就绪后传统 `PluginCommand` 与现代 Paper 26 桥执行真实命令；现代桥动态补全器 ready 前空、ready 后与真实 `XrWarpCommand`/`AdminCommand.onTabComplete` 完全一致并过滤权限不足候选。
+
+### 0.00000.4 统一验收命令与真实结果
+
+| 命令/项目 | 真实结果 | 证据 |
+|---|---|---|
+| JDK17 `mvn -B clean verify` | BUILD SUCCESS；188 tests / 0 failures / 0 errors / 0 skipped；JaCoCo 10 组通过；许可证通过；01:01 min | `r6-jdk17-clean-verify.log` |
+| JDK21 `mvn -B clean verify` | BUILD SUCCESS；188 tests / 0 skipped；01:02 min；JAR 5,678,794 字节 SHA-256 `dd93beb4620ead8ed932023098277b13b6720cb661b117debbc46e4f37c58bb3` | `r6-jdk21-clean-verify.log` |
+| 全新空本地仓库 JDK17 `mvn -B -Dmaven.repo.local=/tmp/xrwarp-m2-r6-* clean verify` | BUILD SUCCESS；188 tests / 0 failures/errors/skips；`DependencyLockTest` 通过；07:18 min | `r6-customrepo-jdk17.log` |
+| JDK17/JDK21 `mvn -B -Psecurity verify` | 均 BUILD SUCCESS；188 tests；SpotBugs `BugInstance size is 0`；OSV 4 个运行时依赖 0 漏洞；许可证通过 | `r6-security-jdk17.log`、`r6-security-jdk21.log` |
+| 定向 8 测试类 | 43 tests / 0 failures / 0 errors / 0 skipped | `r6-acceptance-targeted-jdk17.log` |
+| `PluginStartupLifecycleTest` 重复 8 轮 | JDK17×5 + JDK21×3 全绿 3/3，阶段耗时见日志 | `r6-lifecycle-repeat.log` |
+| `bash verification/verify-license.sh target/XrWarp-2.3.2.jar` | 退出 0；JAR 根 GPLv3、第三方声明/许可/配置模板齐全 | `r6-license.log` |
+| 权限默认值 | `xrwarp.rtp=true`、`crossserver=false`、`admin=false`、三个 bypass 均 false；`version: 2.3.2` | `r6-permission-defaults.log` |
+| Paper 26.4-53 + MC 26.4 实机矩阵 | PASS：首登/RTP/2s 延迟 RTP（实测 4s）/权限拒绝与授权 send/admin status+reload/重进/关服；首登 DONE=1；H2 28672；`ERROR|SEVERE|ThreadAccess` 0 | `server-matrix-20261219-230719-Paper-26.4--*`、`server-matrix-r6-console.log` |
+| Folia 26.3-8 + MC 26.3 实机矩阵 | PASS：同上含 2s 延迟 RTP（实测 31s）；首登 DONE=1；H2 24576；错误关键词 0 | `server-matrix-20261219-230719-Folia-26.3--*` |
+| `bash verification/run-proxy-e2e.sh` | PASS：Velocity 4.3.1 + 3×Folia 26.3 + MariaDB 10.11.20（utf8mb4）+ Redis 7.2.5 + MC 26.3；b 离开/c 加入；审计 `SUCCESS detail=目标服已接受传送`、UUID `6a8802cd-4587-3b93-920f-cf1cad7bba11`；三后端错误关键词 0 | `proxy-e2e-2.3.2-r6-summary.log`、`-a/b/c-server.log`、`-client.log`、`-velocity.log`、`-db-query.txt` |
+| `bash verification/run-cross-server-matrix.sh` | PASS：三节点 RESP2、弱密钥 4 例 fail-closed、HMAC/伪造/过期/重放拒绝、真实 Redis 回环 2 项全部通过 | `cross-server-matrix-20261219-231526.log`、`cross-server-r6-console.log` |
+
+### 0.00000.5 剩余风险、回滚方案与满分清单
+
+- **剩余风险**：Folia 冷启动首次实时搜索耗时固有抖动（本轮延迟 RTP 等待 31s 后成功且零错误）；`whenReady()` 回调在服务器线程完成，第三方重任务需自行异步；启动窗口事件缓冲有每玩家 32 条上限；Velocity 4.3.1 协议上限保持 Minecraft 26.3；上游环境离线/警告非插件错误。
+- **回滚方案**：回退本轮提交回基线 `6216a58`（代码基线 `e629b07` 保留上一轮修复）；无数据格式/schema/配置键变化，`whenReady`/`startupState`/`PluginNotReadyException` 为兼容增量，已有 `messages.yml`/`worlds.yml` 不覆盖、默认值/旧段兼容不变。
+- **逐项满分清单证据**：
+  1. JDK17/JDK21 clean verify ≥183：均 188 tests / 0 skipped，`r6-jdk17-clean-verify.log`、`r6-jdk21-clean-verify.log`。
+  2. security SpotBugs/OSV/许可证 + 全新自定义仓库：均通过，`r6-security-jdk17.log`、`r6-security-jdk21.log`、`r6-customrepo-jdk17.log`。
+  3. 定向 8 类与连续稳定：43 tests 全绿，`r6-acceptance-targeted-jdk17.log`；生命周期 8 轮全绿，`r6-lifecycle-repeat.log`。
+  4. 慢 IO>5s 早登录补偿/API fail-closed/命令 gate/无泄漏：`StartupReadinessRaceTest` 3/3；Paper 26.4 现代补全/权限：`PaperCommandBridgeTest` 2/2 + 实机矩阵。
+  5. 延迟 RTP 安全、配置原子迁移/损坏保留旧快照、收费 WAL/FirstJoin/Folia/关服排空：188 项全量中 `DelayedRtpLandingRecheckTest` 5、`RtpFinalAuthorizationTest` 3、`TeleportCountdownServiceTest` 10、`TeleportTakeoverTest` 11、`PluginConfigFilesTest` 3、`WorldConfigSplitTest` 8、`ConfigReloadFailureTest` 1、`PluginStartupLifecycleTest` 3 全绿；实机矩阵与代理矩阵通过。
+  6. 许可证/默认权限/Redis fail-closed/真实矩阵零错误：`r6-license.log`、`r6-permission-defaults.log`、`server-matrix-20261219-230719-*`、`proxy-e2e-2.3.2-r6-*`、`cross-server-matrix-20261219-231526.log`。
+
 ## 0.0000 第五轮独立评审 94.0/A P1/P2 整改交付（2026-12-19）
 
 ### 0.0000.1 变更摘要与逐项先失败后通过证据

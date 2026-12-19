@@ -10,6 +10,8 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.Collection;
 import java.util.List;
+import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 
 /**
  * Paper 新版 Brigadier 命令注册桥。
@@ -53,6 +55,28 @@ public final class PaperCommandBridge {
      */
     public static void register(JavaPlugin plugin, XrWarpCommand player, AdminCommand admin) {
         register(plugin, player, player, admin, admin);
+    }
+
+    /**
+     * 稳定的动态 TabCompleter：Paper 26.x 的现代命令桥在 onEnable 阶段就捕获本对象，
+     * 启动 IO 未完成（ready=false）或真实命令尚未装配时返回空列表；ready 后每次补全
+     * 动态读取真实 {@link TabCompleter}，保证权限过滤、子命令、世界/玩家参数建议与传统
+     * PluginCommand 路径完全一致，绝不再捕获永久返回空列表的旧占位器。
+     */
+    public static TabCompleter dynamicTabCompleter(BooleanSupplier ready,
+                                                   Supplier<? extends TabCompleter> delegate) {
+        return (sender, command, alias, args) -> {
+            if (ready == null || !ready.getAsBoolean() || delegate == null) return List.of();
+            TabCompleter target = delegate.get();
+            if (target == null) return List.of();
+            try {
+                List<String> result = target.onTabComplete(sender, command, alias, args);
+                return result == null ? List.of() : result;
+            } catch (RuntimeException | LinkageError failure) {
+                // 命令补全不应因第三方/运行时异常向客户端刷错误；执行路径仍有完整错误反馈。
+                return List.of();
+            }
+        };
     }
 
     /**

@@ -1,0 +1,11 @@
+mysql: [Warning] Using a password on the command line interface can be insecure.
+*************************** 1. row ***************************
+    request_id: 584a7e23-7b23-444b-a0be-8d4ad0f65cc2
+   player_uuid: 6a8802cd-4587-3b93-920f-cf1cad7bba11
+   player_name: PROXYF84B
+ source_server: a
+ target_server: c
+transfer_state: SUCCESS
+        detail: 目标服已接受传送
+    created_at: 1797693290745
+    updated_at: 1797693290832

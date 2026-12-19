@@ -4,6 +4,8 @@ XrWarp 是面向 Paper / Folia 的进服落点与随机传送插件：首次进�
 
 2.3.2 在 2.3.1 整改基础上补齐现代领地插件 API 兼容（RedProtect 8.x、Residence 6.x 无 WorldEdit/WorldGuard 软依赖时的 `LinkageError`）与全部未验证边界：GriefPrevention 16.18.8、Residence 6.0.4.2、RedProtect 8.1.4 均在真实 Paper 26.4 + 客户端完成“provider 可用、领地内拒绝、移除后放行”；Velocity 4.4.1 + 三个 Paper 26.4 后端 + MySQL 8.4.7 + Redis 7.2.5 + 26.4 客户端代理三节点端到端跑通；默认测试增至 121 项（54 个测试类）。CI/Release 加固工作流已通过已登录 GitHub 网页会话落地到远程 main（提交 `05e289e`、`d665f37`，与 `verification/workflows/` 逐字节一致）：CI 只读并在 JDK 17/21 实际执行 `mvn -B -Psecurity verify`（SpotBugs、OSV、许可证），Release `publish` 依赖独立 `gate` 且写权限仅限 `publish`；加固 CI run `50203440732` 两个 job 均 success，详见 `verification/logs/github-actions-workflows-hardening-2.3.2.txt`。完整证据见 [VERIFICATION.md](VERIFICATION.md)，逐项验收与变更清单见 [REMEDIATION_REPORT.md](REMEDIATION_REPORT.md)，版本说明见 [CHANGELOG.md](CHANGELOG.md)。
 
+2026-12-19 第六轮针对独立评审 93.0/A 关闭异步启动就绪与 Paper 26.x 补全缺陷：`onEnable` 在最早期注册纯内存启动事件缓冲与命令 gate，配置/数据库完全就绪后才发布运行时服务；早登录的 prelogin/异步出生/进服事件在就绪后按原顺序补偿且首次进服只处理一次；`isReady()`、`startupState()`、`whenReady()` 提供统一可查询就绪契约，未就绪调用公共 getter 抛 `PluginNotReadyException` 而非返回空配置/null；Paper 26.x 现代命令桥改用稳定动态 `TabCompleter`（未就绪为空，就绪后与真实玩家/管理员命令一致并保留权限过滤）；`PluginStartupLifecycleTest` 改为事件驱动 Future + 30s 防挂死超时并记录各阶段耗时。默认测试 **188 项 / 68 个测试类**，完整证据见 [VERIFICATION.md](VERIFICATION.md) 第 0.00000 节与 `verification/logs/r6-*`。
+
 2026-12-18 第三轮针对独立评审 97.0/100 关闭 P1-01：`EconomyBridge` 新增 `WithdrawOutcome`（SUCCESS / REJECTED / UNKNOWN），`TeleportService` 在 Vault 扣费抛异常或响应不可读时不再写终态 `FAILED`，而是保留 `BEGIN` 未决记录，由启动/重试恢复按扣费前余额核对（余额未变 → FAILED；已扣款 → 补 PAID 后退款；无法确认 → 保留重试）。新增 `PaidRtpWithdrawUnknownTest` 4 项回归（基线 3 项稳定失败），默认测试 **133 项 / 57 个测试类**；JDK17/JDK21 clean verify、空/自定义仓库 verify、`-Psecurity verify`、Paper 26.4/Folia 26.3 矩阵与代理三节点均通过，证据见 `VERIFICATION.md` 第 0.0.0 节。最终 JAR 5,606,596 字节 SHA-256 `927c07df315f64e1681d82f4d0a008ee2f50c4faf582a2c824ec07876778c220`。本轮已把 `v2.3.2` annotated tag（对象 `21007ebc…f96e`）迁移到修复提交 `fdf67fe` 并重发 GitHub Release id `487838044`（run `50291644380`，JDK17/21 gate + publish success）；Release 资产 JAR 5,606,596 字节 SHA-256 `927c07df…c220` 与本地逐字节一致、source zip 6,598,636 字节 SHA-256 `390fce60…5ea2`，下载后 `sha256sum -c` 两项 OK（证据 `verification/logs/github-actions-release-2.3.2-p1-01.txt`）。
 
 2026-12-18 第二轮针对独立评审 92.0/100 完成 P2/P3 收尾整改：P2-01 关服 IO 排空（非 daemon 线程 + 可观测 drain future + 关闭钩子）、P2-02 依赖锁改用 Maven 实际本地仓库并按 JDK/Paper 变体分组、P2-03 收费 RTP 持久化 WAL 与崩溃恢复、P3-01 `reloadAll()`/`AnimationRecovery.begin()` 兼容入口弃用并转异步守卫。新增 3 个测试类 8 项回归测试，默认测试 **129 项 / 56 个测试类**；JDK17/JDK21 clean verify、全新自定义仓库 verify、`-Psecurity verify`、Paper 26.4/Folia 26.3 矩阵与代理三节点均通过，证据见 `VERIFICATION.md` 第 0.0 节。该轮最终 JDK21 JAR（5,604,986 字节）SHA-256 `03717f1c788aa0bc78098da8261b3c5df4c28d3d08d63ddf4230955416fa6ff9`；本轮已将既有 `v2.3.2` tag 与 GitHub Release 同步迁移到第二轮整改提交并重新发布（发布提交 `6c69187`，作者 `X_Rui <3368488233@qq.com>`；tag 对象 `45ae1944…a942`，Release id `487730024`，run `50276386466`），Release 资产 JAR/source zip/SHA256SUMS 下载后 `sha256sum -c` 全部 OK，JAR 与本地最终 JAR 哈希完全一致（详见 `VERIFICATION.md` 第 0.0.2 节与 `verification/logs/github-actions-release-2.3.2-p2p3.txt`）。
@@ -24,7 +26,7 @@ XrWarp 是面向 Paper / Folia 的进服落点与随机传送插件：首次进�
 要求：Maven 3.9+；JDK 17 或 JDK 21。默认产出 `target/XrWarp-2.3.2.jar`（Java 17 字节码，约 5.6 MB）。
 
 ```bash
-# 默认完整构建（183 项测试、10 组 JaCoCo 门槛、许可证校验）
+# 默认完整构建（188 项测试、10 组 JaCoCo 门槛、许可证校验）
 mvn -B clean verify
 
 # JDK 21 交叉验证（--release 17，-Xlint:all -Werror）
@@ -40,7 +42,7 @@ mvn -o -B clean verify
 mvn -B -Psecurity clean verify
 ```
 
-可复现构建：`pom.xml` 固定 `<project.build.outputTimestamp>2026-12-17T00:00:00Z</project.build.outputTimestamp>`。同一 JDK 与独立干净源码/本地仓库下构建的 JAR 字节级一致；2.3.2 首轮发布实测：JDK17 JAR `7d318b4f…0263`（5,590,933 字节）、JDK21 Release 资产 `6271ee30…f03`（5,586,629 字节）；2026-12-18 P2/P3 第二轮整改后 JAR 为 `03717f1c788aa0bc78098da8261b3c5df4c28d3d08d63ddf4230955416fa6ff9`（5,604,986 字节）；第三轮 P1-01 整改后最终 JAR 为 `927c07df315f64e1681d82f4d0a008ee2f50c4faf582a2c824ec07876778c220`（5,606,596 字节，Java 17 字节码）；2026-12-19 第四轮功能增强后 JDK 17 最终 JAR 为 `1a680da78c634df3502b5fc3a08b7c02324f878be88902a2ffb4d802b2467d96`（5,649,843 字节），通过 172 项测试、安全门禁、Paper/Folia 矩阵与代理三节点；2026-12-19 第五轮 P1/P2 整改后 JDK21 最终 JAR 为 `bb7782165db9649822dbb57a6adaeeadf50877a9e8b9e1b54deaecd7a4ef0c4a`（5,653,957 字节），通过 183 项测试、安全门禁、Paper/Folia 矩阵与代理三节点。
+可复现构建：`pom.xml` 固定 `<project.build.outputTimestamp>2026-12-17T00:00:00Z</project.build.outputTimestamp>`。同一 JDK 与独立干净源码/本地仓库下构建的 JAR 字节级一致；2.3.2 首轮发布实测：JDK17 JAR `7d318b4f…0263`（5,590,933 字节）、JDK21 Release 资产 `6271ee30…f03`（5,586,629 字节）；2026-12-18 P2/P3 第二轮整改后 JAR 为 `03717f1c788aa0bc78098da8261b3c5df4c28d3d08d63ddf4230955416fa6ff9`（5,604,986 字节）；第三轮 P1-01 整改后最终 JAR 为 `927c07df315f64e1681d82f4d0a008ee2f50c4faf582a2c824ec07876778c220`（5,606,596 字节，Java 17 字节码）；2026-12-19 第四轮功能增强后 JDK 17 最终 JAR 为 `1a680da78c634df3502b5fc3a08b7c02324f878be88902a2ffb4d802b2467d96`（5,649,843 字节），通过 172 项测试、安全门禁、Paper/Folia 矩阵与代理三节点；2026-12-19 第五轮 P1/P2 整改后 JDK21 最终 JAR 为 `bb7782165db9649822dbb57a6adaeeadf50877a9e8b9e1b54deaecd7a4ef0c4a`（5,653,957 字节），通过 183 项测试、安全门禁、Paper/Folia 矩阵与代理三节点；第六轮异步就绪整改后 JDK21 JAR 为 `dd93beb4620ead8ed932023098277b13b6720cb661b117debbc46e4f37c58bb3`（5,678,794 字节），通过 188 项测试、JDK17/21 安全门禁、全新空仓库 verify、Paper 26.4/Folia 26.3 矩阵与代理三节点。
 
 依赖锁定：`verification/dependency-lock.properties` 记录编译/测试依赖坐标与 SHA-256（共 68 个 dep 条目）及 `variant.<paperVersion>` 变体分组（`1.20.4-R0.1-pinned176` 58 项、`1.20.6-R0.1-pinned127` 60 项）；surefire 将 Maven 实际 `settings.localRepository` 注入 `xrwarp.localRepo`，`DependencyLockTest` 按当前 JDK/Paper 变体校验真实本地仓库 JAR 哈希，不再硬编码 `~/.m2`。任何依赖变更必须显式运行 `bash verification/update-dependency-lock.sh` 并提交锁文件 diff。Paper API 使用本地固定别名 `1.20.4-R0.1-pinned176` / `1.20.6-R0.1-pinned127`，映射到上游 timestamped 快照并记录 JAR/POM 哈希；`pom.xml` 与依赖树中不存在 `SNAPSHOT`。本地预置仓库位于 `third_party/maven-repo`。
 
@@ -91,6 +93,14 @@ lp user <player> permission set xrwarp.admin true
 - 动画恢复表由专用异步 I/O 线程持久化，确认成功后再回调推进状态；删除同样异步并保证顺序；崩溃时可从最新已确认记录恢复。
 - `/xrwarpadmin reload` 在异步线程读取配置并完成网络/存储关闭与重建，再在主线程原子替换快照；命令/实体线程不执行配置读盘、`Files.write/move` 或网络线程 `join`/`awaitTermination`。关服回收采用有界交接，不阻塞事件循环。
 - 动画能力通过集中式版本适配器探测；不支持的环境关闭动画并回退普通传送，不改变既有传送语义。
+
+## 异步启动就绪契约与第三方 API
+
+- **启动阶段**：`onEnable` 只在服务器线程做纯内存初始化，按顺序设置 `startupState=STARTING`、创建 `whenReady()` 返回的 `CompletableFuture`、创建专用 IO 执行器与调度器、注册最早期 `StartupEventBuffer`（纯内存事件缓冲，不读盘）和 `StartupCommandGate`（非阻塞命令占位 + Paper 26.x 生命周期桥），随后把默认配置复制/旧段原子迁移、快照读取与数据库打开提交到 `XrWarp-IO` 线程。主线程不 sleep/join 磁盘；完成经调度器回主线程 `completeStartup`，在同一插件锁内发布不可变快照、注册全部运行时监听器、关闭缓冲并切到 `READY`。
+- **状态与可查询 Future**：`plugin.startupState()` 返回 `NEW / STARTING / READY / FAILED / DISABLED`；`plugin.isReady()` 仅在完整快照已发布且运行时服务接线完成后为 `true`；`plugin.whenReady()` 返回 `CompletableFuture<XrWarpPlugin>`，成功时完成当前插件实例，启动损坏或停用取消时以 `PluginNotReadyException` 异常完成。`whenReady()` 不阻塞调用线程；回调线程执行完 Future 通知，第三方插件可自行切换到主线程再访问 Bukkit 世界。
+- **公共 getter 规则**：`config()`、`claims()`、`pools()`、`engine()`、`safety()`、`ledger()`、`chunkLimiter()`、`diagnostics()`、`scheduler()`、`firstJoinStore()`、`legacyH2Report()`、`crossServer()`、`animationRecovery()`、`animation()`、`countdown()` 在 `isReady()` 为 false 时统一抛 `PluginNotReadyException`（含操作名与当前状态），绝不返回空配置或 null 冒充可用；已就绪但内部服务意外缺失时抛 `IllegalStateException`。第三方在 `onEnable` 之后应使用 `plugin.whenReady().thenAccept(...)` 或在确认 `isReady()` 后访问，并在调用线程遵守 Bukkit/Folia 线程归属。
+- **早登录事件补偿**：启动窗口内提前到达的 `AsyncPlayerPreLoginEvent`、`AsyncPlayerSpawnLocationEvent`（旧版回退 `PlayerSpawnLocationEvent`）、`PlayerJoinEvent`、`PlayerQuitEvent` 由最早期缓冲按玩家和到达顺序保存（每玩家上限 32 条）。`completeStartup` 在运行时监听器全部注册后于同一插件锁内 `finishAndDrain()`，之后的新事件直接走运行时监听器，不会重复。重放按原顺序执行：prelogin 在启动 IO 线程（位于首登存储加载之后）补跑，出生/进服回主线程；仅有出生/进服且 `isNewPlayer`/`hasPlayedBefore` 提示为新玩家时先补跑一次登录计划，保证首次进服落点与记录只处理一次，重进玩家不被重复随机。启动失败/停用取消会清空缓冲、关闭监听与 readyFuture（不保留半初始化服务或线程）。
+- **命令与补全**：未就绪时 `/xrwarp` 与 `/xrwarpadmin` 返回 `command.starting` 或 `command.config-failed` 明确提示，不执行依赖配置的逻辑；就绪后传统 `PluginCommand` 与 Paper 26.x 现代桥均转发真实执行器。现代桥注册稳定的 `PaperCommandBridge.dynamicTabCompleter`：未就绪返回空列表，就绪后动态委托真实玩家/管理员命令的 `onTabComplete`，子命令、world/区域、玩家、目标服建议与权限过滤同直接调用一致，权限不足不泄露候选。旧 Paper 版本完全走传统命令路径。
 
 ## 世界配置、传送等待与消息提示
 
@@ -224,6 +234,6 @@ mvn -B -Psecurity verify
 
 - `src/main/java/com/xrwarp/`：命令、模块编排、随机/点池、存储、网络、动画、领地 provider、调度适配。
 - `src/main/resources/`：`config.yml`、`worlds.yml`、`messages.yml`、`plugin.yml`、`LICENSE`、`THIRD_PARTY_NOTICES.txt`、`licenses/`。
-- `src/test/java/`：默认 surefire 65 个测试类 / 183 项测试（另有 `RedisBusRealServerTest` 由真实 Redis 矩阵脚本执行），覆盖线程/存储亲和、Folia 所有权、多服首登、跨服三节点、Redis 安全、最终授权、内存上界、许可证与依赖锁、现代领地插件 API 兼容、关服排空、收费 RTP 崩溃恢复、扣费异常未知状态、配置拆分与迁移、传送倒计时、时间/动画独立接管、消息位置与同步兼容入口守卫。
+- `src/test/java/`：默认 surefire 68 个测试类 / 188 项测试（另有 `RedisBusRealServerTest` 由真实 Redis 矩阵脚本执行），覆盖线程/存储亲和、Folia 所有权、多服首登、跨服三节点、Redis 安全、最终授权、内存上界、许可证与依赖锁、现代领地插件 API 兼容、关服排空、收费 RTP 崩溃恢复、扣费异常未知状态、配置拆分与迁移、传送倒计时、时间/动画独立接管、消息位置与同步兼容入口守卫。
 - `verification/`：许可证校验、安全扫描脚本、依赖锁更新、Paper/Folia 矩阵脚本、跨服矩阵脚本、真实代理三节点脚本 `run-proxy-e2e.sh`、测试权限桥 `matrix-test-plugin/`、日志归档。
 - `third_party/maven-repo/`：固定 Paper API 与构建所需离线依赖仓库。

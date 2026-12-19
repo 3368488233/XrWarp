@@ -1,5 +1,20 @@
 # 版本变更记录
 
+## 2.3.2 — 2026-12-19 第六轮独立评审 93.0/A P1/P2 整改
+
+### 修复
+
+- **P1-01 异步启动就绪契约与早登录补偿**：`XrWarpPlugin.onEnable` 在提交配置/数据库启动 IO 前先注册纯内存 `StartupEventBuffer`（`@EventHandler` prelogin/join/quit + 反射注册 `AsyncPlayerSpawnLocationEvent`/旧 `PlayerSpawnLocationEvent`），只按玩家原顺序缓存事件不读盘；`StartupCommandGate` 同时挂非阻塞命令占位与 Paper 26.x 生命周期桥。`completeStartup` 在插件锁内发布不可变快照、接线全部运行时服务并注册监听器，`finishAndDrain()` 关闭缓冲并取出快照，保证就绪边界不丢不重；`StartupReplayCoordinator` 按原顺序重放：prelogin 在启动 IO 线程（首登存储加载之后）补跑，spawn/join 回主线程，仅有 spawn/join 且提示新玩家时补跑一次登录计划，首次进服只处理一次；启动失败或 `onDisable` 取消时清空缓冲、注销全部监听并让 `whenReady()` 异常完成。新增 `isReady()`、`startupState()`（NEW/STARTING/READY/FAILED/DISABLED）、`whenReady()` 与 `PluginNotReadyException`；所有公共运行时 getter 在未就绪时抛 `PluginNotReadyException`，就绪后字段意外缺失抛 `IllegalStateException`，不返回空配置/null。
+- **P2-01 Paper 26.x 动态命令补全**：`PaperCommandBridge.dynamicTabCompleter` 提供稳定代理，未就绪返回空列表；就绪后每次动态委托真实 `XrWarpCommand`/`AdminCommand.onTabComplete`，保留权限过滤、子命令、world/区域、玩家与目标服建议；`StartupCommandGate` 在 onEnable 即把动态补全器交给现代桥，`activate()` 只更新真实执行器/传统补全器，不再让现代桥捕获永久 empty。
+- **P2-02 默认测试慢环境稳定性**：`PluginStartupLifecycleTest` 保留 `onEnable` 立即返回（<300ms）断言，完整启动观测改为 `CompletableFuture` 主线程回调入队事件驱动 + 30s 防挂死超时并打印 `onEnable/prepareBlocked/prepareAtomicWrite/writeDoneToMainCallback/releaseToMainCallback` 阶段耗时；损坏辅助配置启动等待同步改为 30s；测试桩 `getMinecraftVersion` 返回 null 避免污染 `NmsVersionAdapter` 全局探测缓存。默认测试 183 → **188 项 / 68 个测试类**（新增 `StartupReadinessRaceTest` 3 项、`PaperCommandBridgeTest` 2 项）。
+
+### 验证
+
+- 先失败证据：`r6-baseline-new-tests-fail.log`（新回归 5 tests 在未修复基线：4 failures + 1 测试桩装配 error，覆盖缺少 `whenReady`、onEnable 未早期注册缓冲、缺少动态补全工厂/现代桥接线）；修复测试桩后同批新 5 项全绿。`r6-baseline-p2-02-legacy-3s-fail.log` 记录临时注入 4s 慢准备时旧 3s 期限在第 193 行失败，随后正式改为事件驱动+30s 并重复验证。
+- JDK17/JDK21 `mvn -B clean verify` 均 BUILD SUCCESS，188 tests / 0 failures / 0 errors / 0 skipped，10 组 JaCoCo 与许可证通过；JDK17/JDK21 `-Psecurity verify` SpotBugs `BugInstance size is 0`、OSV 4 个运行时依赖 0 漏洞；全新空本地仓库 JDK17 verify 188 tests 通过；定向验收 8 个测试类 43 tests 通过；`PluginStartupLifecycleTest` 在 JDK17 连续 5 轮 + JDK21 连续 3 轮全部 3/3 通过（onEnable 62–89ms，各轮 3.2–3.7s）；`verify-license.sh` 退出 0。
+- 真实矩阵：Paper 26.4-53 + MC 26.4 与 Folia 26.3-8 + MC 26.3 全 PASS（首登、RTP、2s 延迟 RTP 实测等待 4s/31s、权限拒绝与授权 send、admin status/reload、重进、正常关服；首登 DONE=1；两份 server.log `ERROR|SEVERE|ThreadAccess` 0 命中）；Velocity 4.3.1 + 3×Folia 26.3 + MariaDB 10.11.20（utf8mb4）+ Redis 7.2.5 + MC 26.3 三节点 PASS，审计 `SUCCESS detail=目标服已接受传送`、UUID 保留、三后端错误关键词 0；跨服三节点/Redis 安全矩阵 PASS（三节点证据、弱密钥 4 例 fail-closed、HMAC/伪造/过期/重放拒绝、真实 Redis 回环）；默认权限值与 Redis 弱密钥 fail-closed 无回归。
+- 最终 JAR（JDK21 构建/矩阵使用）：`target/XrWarp-2.3.2.jar` 5,678,794 字节 SHA-256 `dd93beb4620ead8ed932023098277b13b6720cb661b117debbc46e4f37c58bb3`。
+
 ## 2.3.2 — 2026-12-19 第五轮独立评审 94.0/A P1/P2 整改
 
 ### 修复

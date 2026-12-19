@@ -32,7 +32,7 @@ import com.xrwarp.store.FirstJoinStore;
 import com.xrwarp.store.LegacyH2Migrator;
 import com.xrwarp.store.TransferRepository;
 import com.xrwarp.util.CombatTracker;
-import org.bukkit.command.PluginCommand;
+import org.bukkit.event.HandlerList;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
@@ -46,6 +46,11 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
+
+import static com.xrwarp.StartupErrors.closeQuietly;
+import static com.xrwarp.StartupErrors.configErrorMessage;
+import static com.xrwarp.StartupErrors.looksCorrupted;
+import static com.xrwarp.StartupErrors.rootMessage;
 
 /**
  * XrWarp 主类：装配首次进服、随机传送、跨服传送和存储。
@@ -86,8 +91,17 @@ public final class XrWarpPlugin extends JavaPlugin {
     private final AtomicBoolean enabled = new AtomicBoolean(false);
     private final AtomicBoolean disabling = new AtomicBoolean(false);
     private volatile String startupError;
-    private volatile XrWarpCommand runtimePlayerCommand;
-    private volatile AdminCommand runtimeAdminCommand;
+
+    /** 统一异步启动就绪状态：STARTING 期间公共 getter fail-closed，READY 才发布服务。 */
+    public enum StartupState {
+        NEW, STARTING, READY, FAILED, DISABLED
+    }
+
+    private volatile StartupState startupState = StartupState.NEW;
+    private volatile CompletableFuture<XrWarpPlugin> readyFuture = new CompletableFuture<>();
+    private volatile StartupEventBuffer startupEventBuffer;
+    private volatile StartupCommandGate commandGate;
+
     /** 测试注入点：默认 null 使用真实插件资源/文件系统；仅包内生命周期测试可替换。 */
     ConfigFilePreparer startupConfigPreparer;
 
@@ -100,12 +114,21 @@ public final class XrWarpPlugin extends JavaPlugin {
         disabling.set(false);
         enabled.set(false);
         startupError = null;
+        synchronized (this) {
+            startupState = StartupState.STARTING;
+            readyFuture = new CompletableFuture<>();
+        }
         ioExecutor = createIoExecutor();
         registerShutdownDrainHook();
         scheduler = SchedulerAdapter.create(this);
         config = XrConfig.deferred(this);
-        registerStartupGateCommands();
-        registerModernPaperCommands();
+        // P1-01：配置/数据库异步加载前先挂纯内存缓冲监听；早登录事件在 ready 后按序重放。
+        StartupEventBuffer buffer = new StartupEventBuffer(this);
+        startupEventBuffer = buffer;
+        buffer.register();
+        StartupCommandGate gate = new StartupCommandGate(this);
+        commandGate = gate;
+        gate.registerStartup();
         try {
             ioExecutor.execute(this::bootstrapConfigAsync);
         } catch (RejectedExecutionException e) {
@@ -141,8 +164,10 @@ public final class XrWarpPlugin extends JavaPlugin {
 
     private void handleStartupFailure(Throwable t) {
         if (disabling.get()) return;
-        startupError = configErrorMessage(t);
-        getLogger().severe("启动配置加载失败，插件不会用内置示例替换现有配置：" + startupError);
+        String message = configErrorMessage(t);
+        startupError = message;
+        getLogger().severe("启动配置加载失败，插件不会用内置示例替换现有配置：" + message);
+        failStartup(message, t);
         runMain(() -> {
             if (disabling.get()) return;
             try {
@@ -151,6 +176,31 @@ public final class XrWarpPlugin extends JavaPlugin {
                 getLogger().severe("配置损坏后停用插件失败，请手动停服修复配置：" + rootMessage(disableError));
             }
         });
+    }
+
+    /** 启动失败/取消统一收尾：关闭尚未发布的缓冲、注销早期监听并让 whenReady 明确异常完成。 */
+    private void failStartup(String message, Throwable cause) {
+        startupError = message;
+        StartupEventBuffer buffer;
+        synchronized (this) {
+            if (startupState != StartupState.DISABLED) {
+                startupState = StartupState.FAILED;
+            }
+            enabled.set(false);
+            buffer = startupEventBuffer;
+        }
+        if (buffer != null) buffer.shutdown();
+        try {
+            HandlerList.unregisterAll(this);
+        } catch (Throwable cleanupError) {
+            getLogger().log(java.util.logging.Level.FINE, "启动失败注销监听器失败", cleanupError);
+        }
+        CompletableFuture<XrWarpPlugin> future = readyFuture;
+        if (future != null && !future.isDone()) {
+            PluginNotReadyException failure = cause instanceof PluginNotReadyException pre
+                    ? pre : new PluginNotReadyException("XrWarp", "startup", startupStateName());
+            future.completeExceptionally(failure);
+        }
     }
 
     /** 旧 H2 改名腾位与数据库打开同属启动 IO；失败只降级存储，不阻断 RTP。 */
@@ -178,28 +228,72 @@ public final class XrWarpPlugin extends JavaPlugin {
     /** 主线程只发布已加载的不可变快照并完成内存服务接线，不再接触配置文件/数据库 IO。 */
     private void completeStartup(XrConfig.Snapshot snapshot, Database openedDatabase) {
         if (disabling.get()) {
-            if (openedDatabase != null) {
-                try {
-                    openedDatabase.close();
-                } catch (Throwable closeError) {
-                    getLogger().warning("主线程取消启动时关闭数据库失败：" + rootMessage(closeError));
-                }
-            }
+            closeQuietly(openedDatabase, getLogger());
             return;
         }
+        List<StartupEventBuffer.PlayerEvents> earlyEvents;
         try {
             config.applySnapshot(snapshot);
-            initializeRuntime(openedDatabase);
-            enabled.set(true);
+            synchronized (this) {
+                if (disabling.get() || startupState == StartupState.FAILED) {
+                    closeQuietly(openedDatabase, getLogger());
+                    return;
+                }
+                // 与早登录缓冲共用插件锁：运行时监听器注册期间事件只能被缓冲，
+                // 注册完成后同一临界区关闭缓冲并取出快照，保证不丢且不重复。
+                initializeRuntime(openedDatabase);
+                StartupEventBuffer buffer = startupEventBuffer;
+                earlyEvents = buffer == null ? List.of() : buffer.finishAndDrain();
+                startupState = StartupState.READY;
+                enabled.set(true);
+            }
         } catch (Throwable t) {
-            startupError = rootMessage(t);
-            getLogger().severe("XrWarp 启动初始化失败：" + startupError);
+            String message = rootMessage(t);
+            getLogger().severe("XrWarp 启动初始化失败：" + message);
+            failStartup(message, t);
             try {
                 getServer().getPluginManager().disablePlugin(this);
             } catch (Throwable disableError) {
                 getLogger().severe("启动失败后停用插件失败：" + rootMessage(disableError));
             }
+            return;
         }
+        CompletableFuture<XrWarpPlugin> future = readyFuture;
+        if (future != null) future.complete(this);
+        replayEarlyEvents(earlyEvents);
+    }
+
+    /** 按玩家原事件顺序重放启动窗口事件：委托给独立协调器，避免主类膨胀。 */
+    private void replayEarlyEvents(List<StartupEventBuffer.PlayerEvents> events) {
+        new StartupReplayCoordinator(this).replay(events);
+    }
+
+    boolean replayActive() {
+        return !disabling.get() && isReady();
+    }
+
+    FirstJoinService replayFirstJoin() {
+        return firstJoin;
+    }
+
+    AnimationRecovery replayAnimationRecovery() {
+        return animationRecovery;
+    }
+
+    ExecutorService replayIoExecutor() {
+        return ioExecutor;
+    }
+
+    SchedulerAdapter replayScheduler() {
+        return scheduler;
+    }
+
+    void replayRunMain(Runnable task) {
+        runMain(task);
+    }
+
+    String replayRootMessage(Throwable error) {
+        return rootMessage(error);
     }
 
     private void initializeRuntime(Database openedDatabase) {
@@ -278,9 +372,10 @@ public final class XrWarpPlugin extends JavaPlugin {
         firstJoin.register(this);
         crossServer.start();
 
-        runtimePlayerCommand = new XrWarpCommand(rtp, crossServer);
-        runtimeAdminCommand = new AdminCommand(this);
-        registerCommands();
+        XrWarpCommand playerCommand = new XrWarpCommand(rtp, crossServer);
+        AdminCommand adminCommand = new AdminCommand(this);
+        StartupCommandGate gate = commandGate;
+        if (gate != null) gate.activate(playerCommand, adminCommand);
 
         // 首个玩家可能在开服后几秒内登录；先提交一批 join 候选点，缩短登录阶段等待。
         if (config.joinEnabled()) {
@@ -298,104 +393,60 @@ public final class XrWarpPlugin extends JavaPlugin {
                 + "，可用领地 provider=" + claims.availableProviderCount());
     }
 
-    private boolean showStartupGate(org.bukkit.command.CommandSender sender) {
-        String error = startupError;
-        if (error != null) {
-            sender.sendMessage(com.xrwarp.util.Messages.msgKey("command.config-failed",
-                    "&cXrWarp 配置加载失败，插件未启用；请修复配置后重启或查看控制台", "error", error));
-        } else {
-            sender.sendMessage(com.xrwarp.util.Messages.msgKey("command.starting",
-                    "&eXrWarp 正在异步加载配置，请稍候再试"));
-        }
-        return true;
-    }
-
-    private boolean dispatchPlayerCommand(org.bukkit.command.CommandSender sender, String[] args) {
-        XrWarpCommand exec = runtimePlayerCommand;
-        if (enabled.get() && exec != null) return exec.run(sender, args);
-        return showStartupGate(sender);
-    }
-
-    private boolean dispatchAdminCommand(org.bukkit.command.CommandSender sender, String[] args) {
-        boolean console = sender instanceof org.bukkit.command.ConsoleCommandSender
-                || sender instanceof org.bukkit.command.RemoteConsoleCommandSender;
-        if (!console && !sender.hasPermission("xrwarp.admin")) {
-            com.xrwarp.util.Messages.sendError(sender, "command.no-permission", "你没有管理权限");
-            return true;
-        }
-        AdminCommand exec = runtimeAdminCommand;
-        if (enabled.get() && exec != null) return exec.run(sender, args);
-        return showStartupGate(sender);
-    }
-
-    private void registerStartupGateCommands() {
-        org.bukkit.command.CommandExecutor gate = (sender, command, label, args) -> showStartupGate(sender);
-        org.bukkit.command.TabCompleter empty = (sender, command, alias, args) -> List.of();
-        for (String name : new String[]{"xrwarp", "xrwarpadmin"}) {
-            try {
-                PluginCommand command = getCommand(name);
-                if (command != null) {
-                    command.setExecutor(gate);
-                    command.setTabCompleter(empty);
-                }
-            } catch (Throwable gateError) {
-                getLogger().fine("启动命令 gate 注册失败（不影响异步加载）：" + rootMessage(gateError));
-            }
-        }
-    }
-
     /** 启动配置异步加载完成前返回 false；命令 gate 据此非阻塞提示等待/失败。 */
     public boolean isReady() {
-        return enabled.get();
+        AtomicBoolean flag = enabled;
+        if (flag == null) return false;
+        StartupState state = startupState;
+        if (state == null) return flag.get();
+        return state == StartupState.READY && flag.get();
     }
 
-    private void registerCommands() {
-        XrWarpCommand playerExecutor = runtimePlayerCommand;
-        AdminCommand adminExecutor = runtimeAdminCommand;
-        PluginCommand playerCommand = getCommand("xrwarp");
-        if (playerCommand != null) {
-            playerCommand.setExecutor(playerExecutor);
-            playerCommand.setTabCompleter(playerExecutor);
-        }
-        PluginCommand adminCommand = getCommand("xrwarpadmin");
-        if (adminCommand != null) {
-            adminCommand.setExecutor(adminExecutor);
-            adminCommand.setTabCompleter(adminExecutor);
-        }
+    /** 当前启动生命周期状态，供第三方诊断日志使用。 */
+    public StartupState startupState() {
+        StartupState state = startupState;
+        return state == null ? StartupState.NEW : state;
     }
 
     /**
-     * Paper 26.4 起传统 plugin.yml 命令无法进入客户端命令树（string() 参数被新版协议拒绝），
-     * 必须在插件启用阶段额外用 Brigadier 注册一次。这里注册稳定的延迟转发器，启动 IO 完成后
-     * 动态转发到真实命令执行器；用反射加载桥接类，Spigot/旧 Paper 不会触碰 Paper 生命周期 API。
+     * 可查询的启动完成 future：正常完成值为当前插件实例；启动失败或被取消时异常完成
+     * （{@link PluginNotReadyException}）。onEnable 只创建 future，绝不阻塞主线程等待磁盘。
      */
-    private void registerModernPaperCommands() {
-        String minecraftVersion = getServer().getMinecraftVersion();
-        int major;
-        try {
-            String[] parts = minecraftVersion.split("\\.");
-            major = Integer.parseInt(parts[0]);
-        } catch (Throwable t) {
-            return;
+    public CompletableFuture<XrWarpPlugin> whenReady() {
+        CompletableFuture<XrWarpPlugin> future = readyFuture;
+        if (future == null) {
+            synchronized (this) {
+                if (readyFuture == null) readyFuture = new CompletableFuture<>();
+                future = readyFuture;
+            }
         }
-        if (major < 26) return;
-        org.bukkit.command.CommandExecutor playerGate =
-                (sender, command, label, args) -> dispatchPlayerCommand(sender, args);
-        org.bukkit.command.CommandExecutor adminGate =
-                (sender, command, label, args) -> dispatchAdminCommand(sender, args);
-        org.bukkit.command.TabCompleter empty = (sender, command, alias, args) -> List.of();
-        try {
-            Class<?> bridge = Class.forName("com.xrwarp.command.PaperCommandBridge");
-            bridge.getMethod("register", JavaPlugin.class,
-                            org.bukkit.command.CommandExecutor.class,
-                            org.bukkit.command.TabCompleter.class,
-                            org.bukkit.command.CommandExecutor.class,
-                            org.bukkit.command.TabCompleter.class)
-                    .invoke(null, this, playerGate, empty, adminGate, empty);
-        } catch (Throwable t) {
-            getLogger().warning("Paper 新版命令注册失败，玩家可能看不到 /xrwarp："
-                    + t.getClass().getSimpleName() + " " + t.getMessage());
+        if (isReady() && !future.isDone()) future.complete(this);
+        StartupState state = startupState;
+        if (!future.isDone() && (state == StartupState.FAILED || state == StartupState.DISABLED)) {
+            future.completeExceptionally(notReady("startup"));
         }
+        return future;
+    }
+
+    String startupErrorMessage() {
+        return startupError;
+    }
+
+    private String startupStateName() {
+        StartupState state = startupState;
+        return state == null ? StartupState.NEW.name() : state.name();
+    }
+
+    private PluginNotReadyException notReady(String operation) {
+        return new PluginNotReadyException("XrWarp", operation, startupStateName());
+    }
+
+    private <T> T requireReady(String operation, T value) {
+        if (!isReady()) throw notReady(operation);
+        if (value == null) {
+            throw new IllegalStateException("XrWarp 已就绪但 " + operation + "() 内部服务尚未装配");
+        }
+        return value;
     }
 
     /**
@@ -608,7 +659,23 @@ public final class XrWarpPlugin extends JavaPlugin {
     @Override
     public void onDisable() {
         if (!disabling.compareAndSet(false, true)) return;
-        enabled.set(false);
+        StartupEventBuffer buffer = startupEventBuffer;
+        if (buffer != null) buffer.shutdown();
+        try {
+            HandlerList.unregisterAll(this);
+        } catch (Throwable cleanupError) {
+            getLogger().log(java.util.logging.Level.FINE, "停用注销监听器失败", cleanupError);
+        }
+        synchronized (this) {
+            enabled.set(false);
+            if (startupState != StartupState.READY) {
+                startupState = StartupState.DISABLED;
+            } else {
+                startupState = StartupState.DISABLED;
+            }
+        }
+        CompletableFuture<XrWarpPlugin> ready = readyFuture;
+        if (ready != null && !ready.isDone()) ready.completeExceptionally(notReady("startup"));
         // 先停业务提交口；文件/数据库收尾交给专用 IO 线程顺序执行，停止阶段不阻塞主线程数秒。
         if (firstJoin != null) firstJoin.shutdown();
         if (countdown != null) countdown.shutdown();
@@ -666,53 +733,30 @@ public final class XrWarpPlugin extends JavaPlugin {
         }
     }
 
+    /** 以下公共 getter 仅在 {@link #isReady()} 为 true 时返回运行时服务；否则抛 NotReady 异常。 */
     public XrConfig config() {
-        return config;
+        return requireReady("config", config);
     }
 
-    public ClaimRegistry claims() {
-        return claims;
-    }
+    public ClaimRegistry claims() { return requireReady("claims", claims); }
+    public SpotPoolManager pools() { return requireReady("pools", pools); }
+    public RandomEngine engine() { return requireReady("engine", engine); }
+    public SafetyGate safety() { return requireReady("safety", safety); }
 
-    public SpotPoolManager pools() {
-        return pools;
-    }
-
-    public RandomEngine engine() {
-        return engine;
-    }
-
-    public SafetyGate safety() {
-        return safety;
-    }
-
-    public BadSpotLedger ledger() {
-        return ledger;
-    }
-
-    public ChunkLoadLimiter chunkLimiter() {
-        return chunkLimiter;
-    }
-
-    public SearchDiagnostics diagnostics() {
-        return diagnostics;
-    }
-
-    public SchedulerAdapter scheduler() {
-        return scheduler;
-    }
-
-    public FirstJoinStore firstJoinStore() {
-        return firstJoinStore;
-    }
+    public BadSpotLedger ledger() { return requireReady("ledger", ledger); }
+    public ChunkLoadLimiter chunkLimiter() { return requireReady("chunkLimiter", chunkLimiter); }
+    public SearchDiagnostics diagnostics() { return requireReady("diagnostics", diagnostics); }
+    public SchedulerAdapter scheduler() { return requireReady("scheduler", scheduler); }
+    public FirstJoinStore firstJoinStore() { return requireReady("firstJoinStore", firstJoinStore); }
 
     /** 最近一次旧 2.1 H2 自动迁移报告，供管理命令与诊断查看。 */
     public LegacyH2Migrator.Report legacyH2Report() {
-        return legacyH2Report;
+        return requireReady("legacyH2Report", legacyH2Report);
     }
 
     /** 管理命令按需再次扫描并迁移旧 H2 文件（新上传的旧库或修复后的坏库）。 */
     public LegacyH2Migrator.Report migrateLegacyH2Now() {
+        if (startupState != null && !isReady()) throw notReady("migrateLegacyH2Now");
         legacyH2Report = LegacyH2Migrator.migrateAll(getDataFolder().toPath(),
                 LegacyH2Migrator.targetFile(getDataFolder().toPath(), config.storage()),
                 firstJoinStore, getLogger());
@@ -720,55 +764,19 @@ public final class XrWarpPlugin extends JavaPlugin {
     }
 
     public CrossServerService crossServer() {
-        return crossServer;
+        return requireReady("crossServer", crossServer);
     }
 
     public AnimationRecovery animationRecovery() {
-        return animationRecovery;
+        return requireReady("animationRecovery", animationRecovery);
     }
 
     public RtpAnimationService animation() {
-        return animation;
+        return requireReady("animation", animation);
     }
 
     public TeleportCountdownService countdown() {
-        return countdown;
+        return requireReady("countdown", countdown);
     }
 
-    /** 取最内层异常的文案，避免 Hikari 的 “Failed to initialize pool” 外壳盖住真正的 H2 报错。 */
-    /** 配置错误优先保留最靠近顶层的带文件名消息（如 worlds.yml/messages.yml 格式无效）。 */
-    private static String configErrorMessage(Throwable error) {
-        for (Throwable current = error; current != null; current = current.getCause()) {
-            String text = current.getMessage();
-            if (text != null && text.contains(".yml")) {
-                int newline = text.indexOf('\n');
-                return newline > 0 ? text.substring(0, newline) : text;
-            }
-        }
-        return rootMessage(error);
-    }
-
-    private static String rootMessage(Throwable error) {
-        String message = null;
-        for (Throwable current = error; current != null; current = current.getCause()) {
-            String text = current.getMessage();
-            if (text != null && !text.isBlank()) message = text;
-        }
-        if (message == null) return error.getClass().getSimpleName();
-        int newline = message.indexOf('\n');
-        return newline > 0 ? message.substring(0, newline) : message;
-    }
-
-    /** H2 文件损坏时给出可执行的处置建议，而不是只丢一句 “连接失败”。 */
-    private static boolean looksCorrupted(Throwable error) {
-        for (Throwable current = error; current != null; current = current.getCause()) {
-            String text = current.getMessage();
-            if (text == null) continue;
-            if (text.contains("90030") || text.contains("File corrupted")
-                    || text.contains("文件损坏")) {
-                return true;
-            }
-        }
-        return false;
-    }
 }

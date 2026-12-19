@@ -19,10 +19,14 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Queue;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Handler;
@@ -34,7 +38,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 /**
  * P1-02 启动配置生命周期守卫：onEnable 只做内存初始化并提交启动 IO，不在服务器线程
@@ -87,12 +93,16 @@ public final class PluginStartupLifecycleTest {
         serverField.setAccessible(true);
         Object previousServer = serverField.get(null);
         Queue<Runnable> mainQueue = new ConcurrentLinkedQueue<>();
+        CompletableFuture<Void> mainCallbackQueued = new CompletableFuture<>();
+        AtomicReference<Long> mainCallbackQueuedAt = new AtomicReference<>(0L);
         AtomicBoolean disableCalled = new AtomicBoolean();
         BukkitScheduler schedulerProxy = (BukkitScheduler) Proxy.newProxyInstance(
                 BukkitScheduler.class.getClassLoader(), new Class<?>[]{BukkitScheduler.class},
                 (p, m, a) -> switch (m.getName()) {
                     case "runTask" -> {
                         mainQueue.add((Runnable) a[1]);
+                        mainCallbackQueuedAt.compareAndSet(0L, System.nanoTime());
+                        mainCallbackQueued.complete(null);
                         yield null;
                     }
                     case "runTaskLater", "runTaskAsynchronously" -> null;
@@ -127,8 +137,10 @@ public final class PluginStartupLifecycleTest {
         Logger logger = Logger.getLogger("XrWarpLifecycleTest-" + System.nanoTime());
         logger.setUseParentHandlers(false);
         AtomicBoolean severeLogged = new AtomicBoolean();
+        List<String> logLines = new CopyOnWriteArrayList<>();
         logger.addHandler(new Handler() {
             @Override public void publish(LogRecord record) {
+                logLines.add(record.getLevel() + " " + record.getMessage());
                 if (record.getLevel().intValue() >= Level.SEVERE.intValue()) severeLogged.set(true);
             }
             @Override public void flush() { }
@@ -137,6 +149,8 @@ public final class PluginStartupLifecycleTest {
         CountDownLatch entered = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         AtomicReference<String> prepareThread = new AtomicReference<>();
+        AtomicReference<Long> prepareEnteredAt = new AtomicReference<>(0L);
+        AtomicReference<Long> prepareFinishedAt = new AtomicReference<>(0L);
         XrWarpPlugin plugin = UnsafeAllocator.allocate(XrWarpPlugin.class);
         setField(plugin, "dataFolder", dir.toFile());
         setField(plugin, "logger", logger);
@@ -149,16 +163,19 @@ public final class PluginStartupLifecycleTest {
         plugin.startupConfigPreparer = new ConfigFilePreparer(plugin) {
             @Override boolean prepare() {
                 prepareThread.set(Thread.currentThread().getName());
+                prepareEnteredAt.set(System.nanoTime());
                 entered.countDown();
                 try {
-                    if (!release.await(5, TimeUnit.SECONDS)) {
+                    if (!release.await(30, TimeUnit.SECONDS)) {
                         throw new IllegalStateException("slow disk latch timeout");
                     }
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                     throw new IllegalStateException("interrupted", e);
                 }
-                return super.prepare();
+                boolean prepared = super.prepare();
+                prepareFinishedAt.set(System.nanoTime());
+                return prepared;
             }
         };
         try {
@@ -183,17 +200,57 @@ public final class PluginStartupLifecycleTest {
             assertTrue(tick.get(), "主线程必须仍能执行 tick");
             assertFalse(plugin.isReady(), "慢盘未完成前不得提前发布快照");
 
+            long releaseNanos = System.nanoTime();
             release.countDown();
-            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
-            while ((!Files.exists(dir.resolve("worlds.yml"))
-                    || !Files.exists(dir.resolve("messages.yml"))) && System.nanoTime() < deadline) {
-                Thread.sleep(10);
+            // 完整启动等待改为事件驱动（主线程回调入队 future）+ 30s 防挂死超时；
+            // 不再用固定 3s 假设慢环境/干净缓存下 H2 与文件迁移一定完成。
+            long callbackTimeoutMs = 30_000L;
+            try {
+                mainCallbackQueued.get(callbackTimeoutMs, TimeUnit.MILLISECONDS);
+            } catch (TimeoutException timeout) {
+                long waitedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - releaseNanos);
+                String tail = logLines.isEmpty() ? "[]" : logLines.subList(
+                        Math.max(0, logLines.size() - 12), logLines.size()).toString();
+                String reason = "完整启动在 " + callbackTimeoutMs + "ms 内未发布主线程回调：waited="
+                        + waitedMs + "ms, prepareFinished=" + (prepareFinishedAt.get() > 0)
+                        + ", worldsExists=" + Files.exists(dir.resolve("worlds.yml"))
+                        + ", messagesExists=" + Files.exists(dir.resolve("messages.yml"))
+                        + ", mainQueueSize=" + mainQueue.size()
+                        + ", ready=" + plugin.isReady()
+                        + ", severeLogged=" + severeLogged.get()
+                        + ", prepareThread=" + prepareThread.get()
+                        + ", logTail=" + tail;
+                logger.severe("PluginStartupLifecycleTest 超时诊断：" + reason);
+                fail(reason);
+                return;
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw interrupted;
             }
+            long callbackQueuedAt = mainCallbackQueuedAt.get();
+            long callbackWaitMs = TimeUnit.NANOSECONDS.toMillis(
+                    callbackQueuedAt > 0 ? callbackQueuedAt - releaseNanos : System.nanoTime() - releaseNanos);
+            long prepareMs = prepareEnteredAt.get() > 0 && prepareFinishedAt.get() > 0
+                    ? TimeUnit.NANOSECONDS.toMillis(prepareFinishedAt.get() - prepareEnteredAt.get()) : -1L;
+            long blockedMs = prepareEnteredAt.get() > 0
+                    ? TimeUnit.NANOSECONDS.toMillis(releaseNanos - prepareEnteredAt.get()) : -1L;
+            long writeMs = prepareFinishedAt.get() > 0
+                    ? TimeUnit.NANOSECONDS.toMillis(prepareFinishedAt.get() - releaseNanos) : -1L;
+            long callbackWaitAfterWriteMs = callbackQueuedAt > 0 && prepareFinishedAt.get() > 0
+                    ? TimeUnit.NANOSECONDS.toMillis(callbackQueuedAt - prepareFinishedAt.get()) : -1L;
+            long finalMainCallbackWaitMs = callbackWaitMs;
+            logger.info("PluginStartupLifecycleTest 阶段耗时：onEnable=" + elapsedMs
+                    + "ms, prepareBlocked=" + blockedMs + "ms, prepareAtomicWrite=" + writeMs
+                    + "ms, writeDone→mainCallback=" + callbackWaitAfterWriteMs
+                    + "ms, release→mainCallback=" + finalMainCallbackWaitMs + "ms");
+            System.out.println("[PluginStartupLifecycleTest] onEnable=" + elapsedMs
+                    + "ms prepareBlocked=" + blockedMs + "ms prepareAtomicWrite=" + writeMs
+                    + "ms writeDoneToMainCallback=" + callbackWaitAfterWriteMs
+                    + "ms releaseToMainCallback=" + finalMainCallbackWaitMs + "ms");
             assertTrue(Files.isRegularFile(dir.resolve("worlds.yml")), "IO 线程完成后才出现完整 worlds.yml");
             assertTrue(Files.isRegularFile(dir.resolve("messages.yml")), "IO 线程完成后才出现完整 messages.yml");
             assertNotNull(YamlConfiguration.loadConfiguration(dir.resolve("worlds.yml").toFile())
                     .getString("legacy.world"));
-            while (mainQueue.isEmpty() && System.nanoTime() < deadline) Thread.sleep(10);
             assertFalse(mainQueue.isEmpty(), "完整快照应通过 scheduler 回主线程待发布");
             assertFalse(plugin.isReady(), "主线程尚未处理发布回调前不得提前 ready");
             assertEquals("XrWarp-IO", prepareThread.get());
@@ -286,14 +343,16 @@ public final class PluginStartupLifecycleTest {
         setField(plugin, "enabled", new AtomicBoolean(false));
         try {
             plugin.onEnable();
-            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(4);
+            // 损坏配置失败回调同样使用宽裕的事件等待超时，避免慢环境固定 4s 抖动。
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
             while (mainQueue.isEmpty() && System.nanoTime() < deadline) Thread.sleep(10);
-            assertFalse(mainQueue.isEmpty(), "损坏辅助配置必须回主线程执行失败停用");
+            assertFalse(mainQueue.isEmpty(), "损坏辅助配置必须在 30s 内回主线程执行失败停用");
             assertTrue(severeLogged.get(), "启动日志必须明确告警损坏文件名");
             mainQueue.poll().run();
             assertTrue(disableCalled.get(), "启动损坏不得静默替换示例后继续启用，必须停用并告警");
             assertFalse(plugin.isReady(), "配置损坏时 ready 必须保持 false");
-            assertEquals(0, plugin.config().rtpRegions().size(), "不得把内置示例区域发布为有效配置");
+            assertThrows(IllegalStateException.class, plugin::config,
+                    "损坏配置失败后 config() 必须抛 NotReady，不得把内置示例发布为有效运行配置");
             assertEquals(brokenWorlds, Files.readString(dir.resolve("worlds.yml")),
                     "损坏 worlds.yml 原文不得被改写/删除");
             assertEquals(brokenMessages, Files.readString(dir.resolve("messages.yml")),

@@ -224,10 +224,35 @@ public final class FirstJoinService implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPreLogin(AsyncPlayerPreLoginEvent event) {
+        if (event == null) return;
         UUID uuid = event.getUniqueId();
         if (uuid == null) return;
         // 登录被拒/功能关闭/存储不可用时也要清掉上一轮失败登录留下的计划。
-        if (event.getLoginResult() != AsyncPlayerPreLoginEvent.Result.ALLOWED) {
+        handlePreLogin(uuid, event.getLoginResult() == AsyncPlayerPreLoginEvent.Result.ALLOWED);
+    }
+
+    /**
+     * 启动异步就绪补偿入口：早登录事件只捕获了连接资料、未注入原生 AsyncPlayerPreLoginEvent 时，
+     * 由启动缓冲按原顺序在非主线程补跑同一登录计划；保持与原 onPreLogin 完全一致的校验逻辑。
+     */
+    public void replayPreLoginForStartup(UUID uuid) {
+        if (uuid == null) return;
+        handlePreLogin(uuid, true);
+    }
+
+    /** 启动异步就绪补偿入口：重放早登录的 Paper 异步出生事件（不读盘、不阻塞同步事件线程）。 */
+    public void replayStartupSpawn(Event event) {
+        if (event == null) return;
+        if (event instanceof PlayerSpawnLocationEvent legacy) {
+            handleSpawn(legacy);
+        } else {
+            handleAsyncSpawn(event);
+        }
+    }
+
+    private void handlePreLogin(UUID uuid, boolean allowed) {
+        if (uuid == null) return;
+        if (!allowed) {
             clear(uuid);
             return;
         }
