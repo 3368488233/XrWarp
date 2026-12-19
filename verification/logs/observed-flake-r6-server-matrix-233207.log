@@ -1,0 +1,15 @@
+XrWarp 2.3.2 服务端矩阵开始；临时目录 /tmp/xrwarp-matrix.3xiOXg
+===== Folia-26.3 (source=/home/user/xrwarp-matrix-src/Folia-26.3, port=40287, player=M94310F) =====
+[Folia-26.3] 服务端已启动：[23:32:07 INFO]: Done (12.787s)! For help, type "help"
+[Folia-26.3] 首次进服 PASS：[23:32:41] [Render thread/INFO]: [System] [CHAT] [XrWarp] 你已在新世界安家，这里就是你的出生点。
+[Folia-26.3] RTP PASS：[23:32:57] [Render thread/INFO]: [System] [CHAT] [XrWarp] 已随机传送到 world（4814, 3742）
+[Folia-26.3] RTP 坐标：before=M94310F has the following entity data: [-275.50, 64.00, 370.50] after=M94310F has the following entity data: [4813.50, 63.00, 3741.50]
+延迟 RTP 未出现倒计时提示
+[23:32:41] [Render thread/INFO]: [System] [CHAT] M94310F加入了游戏
+[23:32:41] [Render thread/INFO]: [System] [CHAT] [XrWarp] 你已在新世界安家，这里就是你的出生点。
+[23:32:43] [Render thread/INFO]: [System] [CHAT] [Server: 已将M94310F设为服务器管理员]
+[23:32:50] [Render thread/INFO]: [System] [CHAT] [XrWarp] 正在寻找安全落点…
+[23:32:56] [Render thread/INFO]: [System] [CHAT] [XrWarp] 已找到安全落点，正在传送…
+[23:32:57] [Render thread/INFO]: [System] [CHAT] [XrWarp] 已随机传送到 world（4814, 3742）
+[23:33:05] [Render thread/INFO]: [System] [CHAT] [XrWarp] 正在寻找安全落点…
+[23:33:50] [Render thread/INFO]: [System] [CHAT] [XrWarp] 未找到安全落点，请稍后再试

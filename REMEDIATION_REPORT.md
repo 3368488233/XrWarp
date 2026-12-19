@@ -35,21 +35,25 @@
 | 命令/项目 | 真实结果 | 证据 |
 |---|---|---|
 | JDK17 `mvn -B clean verify` | BUILD SUCCESS；188 tests / 0 failures / 0 errors / 0 skipped；JaCoCo 10 组通过；许可证通过；01:01 min | `r6-jdk17-clean-verify.log` |
-| JDK21 `mvn -B clean verify` | BUILD SUCCESS；188 tests / 0 skipped；01:02 min；JAR 5,678,794 字节 SHA-256 `dd93beb4620ead8ed932023098277b13b6720cb661b117debbc46e4f37c58bb3` | `r6-jdk21-clean-verify.log` |
+| JDK21 `mvn -B clean verify` | BUILD SUCCESS；188 tests / 0 skipped；01:02 min；JAR 5,673,139 字节 SHA-256 `fcba67965c436e761651cf0fe7eefe5f94beade4d8ffeda2414c629dfb0649a8` | `r6-jdk21-clean-verify.log` |
 | 全新空本地仓库 JDK17 `mvn -B -Dmaven.repo.local=/tmp/xrwarp-m2-r6-* clean verify` | BUILD SUCCESS；188 tests / 0 failures/errors/skips；`DependencyLockTest` 通过；07:18 min | `r6-customrepo-jdk17.log` |
 | JDK17/JDK21 `mvn -B -Psecurity verify` | 均 BUILD SUCCESS；188 tests；SpotBugs `BugInstance size is 0`；OSV 4 个运行时依赖 0 漏洞；许可证通过 | `r6-security-jdk17.log`、`r6-security-jdk21.log` |
 | 定向 8 测试类 | 43 tests / 0 failures / 0 errors / 0 skipped | `r6-acceptance-targeted-jdk17.log` |
 | `PluginStartupLifecycleTest` 重复 8 轮 | JDK17×5 + JDK21×3 全绿 3/3，阶段耗时见日志 | `r6-lifecycle-repeat.log` |
 | `bash verification/verify-license.sh target/XrWarp-2.3.2.jar` | 退出 0；JAR 根 GPLv3、第三方声明/许可/配置模板齐全 | `r6-license.log` |
 | 权限默认值 | `xrwarp.rtp=true`、`crossserver=false`、`admin=false`、三个 bypass 均 false；`version: 2.3.2` | `r6-permission-defaults.log` |
-| Paper 26.4-53 + MC 26.4 实机矩阵 | PASS：首登/RTP/2s 延迟 RTP（实测 4s）/权限拒绝与授权 send/admin status+reload/重进/关服；首登 DONE=1；H2 28672；`ERROR|SEVERE|ThreadAccess` 0 | `server-matrix-20261219-230719-Paper-26.4--*`、`server-matrix-r6-console.log` |
-| Folia 26.3-8 + MC 26.3 实机矩阵 | PASS：同上含 2s 延迟 RTP（实测 31s）；首登 DONE=1；H2 24576；错误关键词 0 | `server-matrix-20261219-230719-Folia-26.3--*` |
+| Paper 26.4-53 + MC 26.4 实机矩阵 | PASS：首登/RTP/2s 延迟 RTP（实测 5s）/权限拒绝与授权 send/admin status+reload/重进/关服；首登 DONE=1；H2 36864；`ERROR|SEVERE|ThreadAccess` 0 | `server-matrix-20261219-232749-Paper-26.4--*`、`server-matrix-r6-paper-final-console.log` |
+| Folia 26.3-8 + MC 26.3 实机矩阵 | PASS：同上含 2s 延迟 RTP（实测 35s）；首登 DONE=1；H2 24576；错误关键词 0 | `server-matrix-20261219-233434-Folia-26.3--*` |
 | `bash verification/run-proxy-e2e.sh` | PASS：Velocity 4.3.1 + 3×Folia 26.3 + MariaDB 10.11.20（utf8mb4）+ Redis 7.2.5 + MC 26.3；b 离开/c 加入；审计 `SUCCESS detail=目标服已接受传送`、UUID `6a8802cd-4587-3b93-920f-cf1cad7bba11`；三后端错误关键词 0 | `proxy-e2e-2.3.2-r6-summary.log`、`-a/b/c-server.log`、`-client.log`、`-velocity.log`、`-db-query.txt` |
 | `bash verification/run-cross-server-matrix.sh` | PASS：三节点 RESP2、弱密钥 4 例 fail-closed、HMAC/伪造/过期/重放拒绝、真实 Redis 回环 2 项全部通过 | `cross-server-matrix-20261219-231526.log`、`cross-server-r6-console.log` |
 
-### 0.00000.5 剩余风险、回滚方案与满分清单
+### 0.00000.5 发布记录
 
-- **剩余风险**：Folia 冷启动首次实时搜索耗时固有抖动（本轮延迟 RTP 等待 31s 后成功且零错误）；`whenReady()` 回调在服务器线程完成，第三方重任务需自行异步；启动窗口事件缓冲有每玩家 32 条上限；Velocity 4.3.1 协议上限保持 Minecraft 26.3；上游环境离线/警告非插件错误。
+- 提交 `17768c437ca965140457fba2e5156237d9050966` 已推送 `origin/main`，CI run `50503951490` completed/success；annotated tag `v2.3.2` 对象 `5d03125fc8e357f946d6432b9a48a719c2848253`；Release run `50504183303` completed/success；新 Release id `489196357`（`2026-12-19T15:22:24Z`）；`XrWarp-2.3.2.jar` 5,673,139 字节 SHA-256 `fcba67965c436e761651cf0fe7eefe5f94beade4d8ffeda2414c629dfb0649a8`（与本地干净 JDK21 构建 `cmp IDENTICAL`，最终矩阵/代理即用该 JAR）、`XrWarp-source-2.3.2.zip` 7,077,811 字节 SHA-256 `88c06ec0ea8181e82755cad07b4aa77c58d9105939ce96837593052f77a4e80d`，下载 `sha256sum -c` 两项 OK 且下载 JAR 通过 `verify-license.sh`；记录见 `verification/logs/github-actions-release-2.3.2-r6.txt`。中间 flake 现场 `observed-flake-r6-server-matrix-*.log` 保留未计入通过证据。
+
+### 0.00000.6 剩余风险、回滚方案与满分清单
+
+- **剩余风险**：Folia 冷启动首次实时搜索耗时固有抖动（本轮延迟 RTP 等待 35s 后成功且零错误）；`whenReady()` 回调在服务器线程完成，第三方重任务需自行异步；启动窗口事件缓冲有每玩家 32 条上限；Velocity 4.3.1 协议上限保持 Minecraft 26.3；上游环境离线/警告非插件错误。
 - **回滚方案**：回退本轮提交回基线 `6216a58`（代码基线 `e629b07` 保留上一轮修复）；无数据格式/schema/配置键变化，`whenReady`/`startupState`/`PluginNotReadyException` 为兼容增量，已有 `messages.yml`/`worlds.yml` 不覆盖、默认值/旧段兼容不变。
 - **逐项满分清单证据**：
   1. JDK17/JDK21 clean verify ≥183：均 188 tests / 0 skipped，`r6-jdk17-clean-verify.log`、`r6-jdk21-clean-verify.log`。
@@ -57,7 +61,7 @@
   3. 定向 8 类与连续稳定：43 tests 全绿，`r6-acceptance-targeted-jdk17.log`；生命周期 8 轮全绿，`r6-lifecycle-repeat.log`。
   4. 慢 IO>5s 早登录补偿/API fail-closed/命令 gate/无泄漏：`StartupReadinessRaceTest` 3/3；Paper 26.4 现代补全/权限：`PaperCommandBridgeTest` 2/2 + 实机矩阵。
   5. 延迟 RTP 安全、配置原子迁移/损坏保留旧快照、收费 WAL/FirstJoin/Folia/关服排空：188 项全量中 `DelayedRtpLandingRecheckTest` 5、`RtpFinalAuthorizationTest` 3、`TeleportCountdownServiceTest` 10、`TeleportTakeoverTest` 11、`PluginConfigFilesTest` 3、`WorldConfigSplitTest` 8、`ConfigReloadFailureTest` 1、`PluginStartupLifecycleTest` 3 全绿；实机矩阵与代理矩阵通过。
-  6. 许可证/默认权限/Redis fail-closed/真实矩阵零错误：`r6-license.log`、`r6-permission-defaults.log`、`server-matrix-20261219-230719-*`、`proxy-e2e-2.3.2-r6-*`、`cross-server-matrix-20261219-231526.log`。
+  6. 许可证/默认权限/Redis fail-closed/真实矩阵零错误：`r6-license.log`、`r6-permission-defaults.log`、`server-matrix-20261219-232749-Paper-26.4--*` / `server-matrix-20261219-233434-Folia-26.3--*`、`proxy-e2e-2.3.2-r6-*`、`cross-server-matrix-20261219-231526.log`。
 
 ## 0.0000 第五轮独立评审 94.0/A P1/P2 整改交付（2026-12-19）
 

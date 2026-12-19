@@ -1,0 +1,29 @@
+XrWarp 2.3.2 服务端矩阵开始；临时目录 /tmp/xrwarp-matrix.VKUPUa
+===== Paper-26.4 (source=/home/user/xrwarp-matrix-src/Paper-26.4, port=45119, player=M93825P) =====
+[Paper-26.4] 服务端已启动：[23:24:08 INFO]: Done (15.082s)! For help, type "help"
+[Paper-26.4] 首次进服 PASS：[23:24:33] [Render thread/INFO]: [System] [CHAT] [XrWarp] 你已在新世界安家，这里就是你的出生点。
+[Paper-26.4] RTP PASS：[23:24:38] [Render thread/INFO]: [System] [CHAT] [XrWarp] 已随机传送到 world（5320, 2016）
+[Paper-26.4] RTP 坐标：before=[23:24:35 INFO]: System chat: M93825P has the following entity data: [923.5d, -60.0d, 329.5d] after=[23:24:38 INFO]: System chat: M93825P has the following entity data: [5319.5d, -60.0d, 2015.5d]
+[Paper-26.4] 延迟 RTP PASS（2s 倒计时，实测等待 5s）：[23:24:44] [Render thread/INFO]: [System] [CHAT] [XrWarp] 已随机传送到 world（6938, 156）
+[Paper-26.4] 未显式授权 OP 的 send 拒绝 PASS
+[Paper-26.4] 显式授权后 send PASS：[23:24:50] [Render thread/INFO]: [System] [CHAT] [XrWarp] 已把 M93825P 提交传送到 server-2
+[Paper-26.4] admin status/reload PASS
+[Paper-26.4] 退服重进 PASS（无重复首次落点提示）
+[Paper-26.4] 正常退服 PASS；首登 DONE 行数=1；H2=36864 字节
+===== Folia-26.3 (source=/home/user/xrwarp-matrix-src/Folia-26.3, port=37343, player=M93919F) =====
+[Folia-26.3] 服务端已启动：[23:25:36 INFO]: Done (12.621s)! For help, type "help"
+[Folia-26.3] 首次进服 PASS：[23:26:09] [Render thread/INFO]: [System] [CHAT] [XrWarp] 你已在新世界安家，这里就是你的出生点。
+[Folia-26.3] RTP PASS：[23:26:26] [Render thread/INFO]: [System] [CHAT] [XrWarp] 已随机传送到 world（230, -2659）
+[Folia-26.3] RTP 坐标：before=M93919F has the following entity data: [7.50, 119.00, 847.50] after=M93919F has the following entity data: [229.50, 63.00, -2659.50]
+延迟 RTP 未在 60 秒内完成
+[23:26:09] [Render thread/INFO]: [System] [CHAT] M93919F加入了游戏
+[23:26:09] [Render thread/INFO]: [System] [CHAT] [XrWarp] 你已在新世界安家，这里就是你的出生点。
+[23:26:11] [Render thread/INFO]: [System] [CHAT] [Server: 已将M93919F设为服务器管理员]
+[23:26:18] [Render thread/INFO]: [System] [CHAT] [XrWarp] 正在寻找安全落点…
+[23:26:26] [Render thread/INFO]: [System] [CHAT] [XrWarp] 已找到安全落点，正在传送…
+[23:26:26] [Render thread/INFO]: [System] [CHAT] [XrWarp] 已随机传送到 world（230, -2659）
+[23:26:34] [Render thread/INFO]: [System] [CHAT] [XrWarp] 正在寻找安全落点…
+[23:26:43] [Render thread/INFO]: [System] [CHAT] [XrWarp] 已找到安全落点，正在传送…
+[23:26:43] [Render thread/INFO]: [System] [CHAT] [XrWarp] 随机传送将在 2 秒后开始，请保持不动…
+[23:26:43] [Render thread/INFO]: [System] [CHAT] [XrWarp] 你移动了，传送已取消
+[23:26:45] [Render thread/INFO]: [System] [CHAT] M93919F被北极熊杀死了

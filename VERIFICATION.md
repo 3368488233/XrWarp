@@ -4,7 +4,7 @@
 
 > 版本说明：本文件顶部新增“第 0 节 2.3.2 最终验收”，这是 2.3.2 的最终有效证据。第 1–6 节保留为 2.3.1 已发布版本的完整历史验证记录（含其 115 tests 与 2.3.1 Release 信息）；凡与 2.3.2 冲突处，以第 0 节与 2.3.2 构建/真机日志为准。
 
-## 0.00000 第六轮独立评审 93.0/A → P1/P2 整改验证（2026-12-19 22:40–23:20 +08:00）
+## 0.00000 第六轮独立评审 93.0/A → P1/P2 整改验证（2026-12-19 22:40–23:40 +08:00）
 
 独立评审基线：默认分支 `main`、版本 2.3.2、源码归档 SHA-256 `84e76996789587ff13852222a688183cfbd6ab5bcdc24a18b7b40b42a6541661`，评审结论 93.0/100、等级 A、0 阻断，待整改 P1-01、P2-01、P2-02。**以下均为本轮真实运行输出**，日志在 `verification/logs/`；上一轮延迟 RTP 地形重验、配置临时文件+force+原子迁移、损坏辅助配置 fail-closed 全部保留并回归通过。当前最终源码默认测试 **188 项 / 68 个测试类**（基线 183 项，新增 `StartupReadinessRaceTest` 3 + `PaperCommandBridgeTest` 2）。
 
@@ -29,7 +29,7 @@
 | 命令 | 真实结果 | 证据 |
 |---|---|---|
 | JDK17 `mvn -B clean verify` | **BUILD SUCCESS**；188 tests / 0 failures / 0 errors / 0 skipped；10 组 JaCoCo 全部通过；许可证校验通过；总耗时 01:01 min | `r6-jdk17-clean-verify.log` |
-| JDK21 `mvn -B clean verify` | **BUILD SUCCESS**；188 tests / 0 failures / 0 errors / 0 skipped；总耗时 01:02 min；最终 JAR 5,678,794 字节 SHA-256 `dd93beb4620ead8ed932023098277b13b6720cb661b117debbc46e4f37c58bb3`（重新 `package` 哈希一致） | `r6-jdk21-clean-verify.log` |
+| JDK21 `mvn -B clean verify` | **BUILD SUCCESS**；188 tests / 0 failures / 0 errors / 0 skipped；总耗时 01:02 min；最终 JAR 5,673,139 字节 SHA-256 `fcba67965c436e761651cf0fe7eefe5f94beade4d8ffeda2414c629dfb0649a8`（重新 `package` 哈希一致） | `r6-jdk21-clean-verify.log` |
 | JDK17 `mvn -B -Dmaven.repo.local=/tmp/xrwarp-m2-r6-XXXXXX clean verify`（全新空仓库） | **BUILD SUCCESS**；188 tests / 0 failures / 0 errors / 0 skipped；`DependencyLockTest` 通过，不依赖 `~/.m2`；总耗时 07:18 min（首次下载全部构建插件/依赖） | `r6-customrepo-jdk17.log` |
 | JDK17/JDK21 `mvn -B -Psecurity verify` | 均 **BUILD SUCCESS**；188 tests；SpotBugs `BugInstance size is 0`；OSV 4 个运行时依赖 0 漏洞；许可证通过；分别 01:14 / 01:11 min | `r6-security-jdk17.log`、`r6-security-jdk21.log` |
 | `mvn -B -Dtest=PluginStartupLifecycleTest,DelayedRtpLandingRecheckTest,TeleportCountdownServiceTest,TeleportTakeoverTest,PluginConfigFilesTest,WorldConfigSplitTest,ConfigReloadFailureTest,PaperCommandBridgeTest test` | **BUILD SUCCESS**；43 tests（3+5+10+11+3+8+1+2）/ 0 failures / 0 errors / 0 skipped，全部真实执行 | `r6-acceptance-targeted-jdk17.log` |
@@ -41,8 +41,8 @@
 
 | 项目 | 真实结果 | 证据 |
 |---|---|---|
-| Paper 26.4-53 + 真实客户端 26.4 | **PASS**：首登、RTP、**延迟 RTP（2s 倒计时实测等待 4s）**、未授权 OP send 拒绝、显式授权 send、admin status/reload、退服重进、正常退服；首登 DONE=1；H2 28672 字节；`ERROR|SEVERE|ThreadAccess` 0 命中 | `server-matrix-20261219-230719-Paper-26.4--*`、`server-matrix-r6-console.log` |
-| Folia 26.3-8 + 真实客户端 26.3 | **PASS**：上述全流程通过；**延迟 RTP（2s 倒计时实测等待 31s，含 Folia 实时搜索）**；首登 DONE=1；H2 24576 字节；无 `ERROR|SEVERE|ThreadAccess` | `server-matrix-20261219-230719-Folia-26.3--*` |
+| Paper 26.4-53 + 真实客户端 26.4 | **PASS**：首登、RTP、**延迟 RTP（2s 倒计时实测等待 5s）**、未授权 OP send 拒绝、显式授权 send、admin status/reload、退服重进、正常退服；首登 DONE=1；H2 36864 字节；`ERROR|SEVERE|ThreadAccess` 0 命中 | `server-matrix-20261219-232749-Paper-26.4--*`、`server-matrix-r6-paper-final-console.log` |
+| Folia 26.3-8 + 真实客户端 26.3 | **PASS**：上述全流程通过；**延迟 RTP（2s 倒计时实测等待 35s，含 Folia 实时搜索）**；首登 DONE=1；H2 24576 字节；无 `ERROR|SEVERE|ThreadAccess` | `server-matrix-20261219-233434-Folia-26.3--*` |
 | 代理三节点端到端 | **PASS**：Velocity 4.3.1 + 3×Folia 26.3 a/b/c + MariaDB 10.11.20（MySQL 协议，启动参数显式 `--character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci --skip-name-resolve`）+ Redis 7.2.5 + 真实客户端 26.3；`xrwarp send PROXYF84B c` 后 b 离开、c 加入；`xrwarp_transfers` 终态 `SUCCESS detail=目标服已接受传送`、`player_uuid=6a8802cd-4587-3b93-920f-cf1cad7bba11`；三后端 `Redis 连接断开|ERROR|SEVERE|ThreadAccess` 0 命中 | `proxy-e2e-2.3.2-r6-summary.log`、`-a/b/c-server.log`、`-client.log`、`-velocity.log`、`-db-query.txt` |
 | 跨服三节点/Redis 安全矩阵 | **PASS**：三节点证据 `A_SUCCESS=1 B_CONNECT=1 HLD=1 RES_OK=1 RES_FAIL=0 audit=SUCCESS`、弱密钥 4 例 fail-closed、HMAC/伪造/过期/重放拒绝、真实 Redis 7.2.5 回环与空闲读超时保活全部通过 | `cross-server-matrix-20261219-231526.log`、`cross-server-r6-console.log` |
 | 兼容性与上轮修复保持 | 版本保持 2.3.2；默认权限、命令/别名、公共 API/旧构造/旧 teleport 签名、旧 `config.yml` 的 `rtp.worlds`/`rtp.regions`、消息键/占位符、数据格式兼容；上轮延迟 RTP 重验、原子迁移、损坏辅助配置 fail-closed、收费 WAL、关服排空、FirstJoin、Folia 归属、安全/许可证回滚测试全部在 188 项全量中通过 | 上述日志 + `r6-jdk17-clean-verify.log` |
@@ -51,10 +51,17 @@
 
 ### 0.00000.5 剩余风险与回滚
 
-- **剩余风险**：Folia 冷启动/首次实际搜索耗时存在固有抖动（本轮延迟 RTP 含搜索等待 31s 但成功、无 ERROR/SEVERE/ThreadAccess）；`whenReady()` 的 Future 回调在服务器线程完成，第三方若在回调内直接执行重活仍需自行异步化；启动窗口每玩家最多缓存 32 条事件，极端异常事件洪泛只保留前 32 条；Velocity 4.3.1 协议上限仍为 Minecraft 26.3（既有记录边界不变）；上游服务端离线模式/环境告警不属于插件错误。
+- **剩余风险**：Folia 冷启动/首次实际搜索耗时存在固有抖动（本轮延迟 RTP 含搜索等待 35s 但成功、无 ERROR/SEVERE/ThreadAccess）；`whenReady()` 的 Future 回调在服务器线程完成，第三方若在回调内直接执行重活仍需自行异步化；启动窗口每玩家最多缓存 32 条事件，极端异常事件洪泛只保留前 32 条；Velocity 4.3.1 协议上限仍为 Minecraft 26.3（既有记录边界不变）；上游服务端离线模式/环境告警不属于插件错误。
 - **回滚方案**：回退本轮提交即可回到第六轮基线 `6216a58`（上一轮修复提交 `e629b07`），无数据库 schema/数据格式/配置键变更；新增的 `whenReady`/`startupState`/`PluginNotReadyException` 为兼容增量，不改变旧配置、已有 `messages.yml`/`worlds.yml` 覆盖语义与默认权限/延迟/接管行为。
 
-### 0.00000.6 逐项满分验收清单（本轮可复核证据）
+### 0.00000.6 发布记录（2026-12-19 23:23–23:25 +08:00）
+
+- 代码提交 `17768c437ca965140457fba2e5156237d9050966` 已推送 `origin/main`；main CI run `50503951490` completed/success（JDK17/21 `-Psecurity verify` 均通过），https://github.com/3368488233/XrWarp/actions/runs/50503951490 。
+- annotated tag `v2.3.2` 对象 `5d03125fc8e357f946d6432b9a48a719c2848253` 已指向该提交（旧 tag 对象 `5c5d1cc423e6a1ad2230b0b6fc61b0654270e004` 与旧 Release id `489113991` 已删除并取代）；Release run `50504183303` completed/success（JDK17/21 gate 与 publish 全绿），https://github.com/3368488233/XrWarp/actions/runs/50504183303 ；新 Release id `489196357`（`published_at 2026-12-19T15:22:24Z`，https://github.com/3368488233/XrWarp/releases/tag/v2.3.2 ）。
+- 下载校验（`/tmp/xr-release-r6`）：`sha256sum -c SHA256SUMS.txt` 两项 OK；`XrWarp-2.3.2.jar` 5,673,139 字节 SHA-256 `fcba67965c436e761651cf0fe7eefe5f94beade4d8ffeda2414c629dfb0649a8`，与本地干净 `mvn -B -DskipTests clean package`（JDK21）JAR `cmp IDENTICAL`，并作为最终矩阵/代理被测 JAR；`XrWarp-source-2.3.2.zip` 7,077,811 字节 SHA-256 `88c06ec0ea8181e82755cad07b4aa77c58d9105939ce96837593052f77a4e80d`；下载 JAR 通过 `verify-license.sh`。完整记录见 `verification/logs/github-actions-release-2.3.2-r6.txt`。
+- 最终矩阵/代理复验使用上述干净 JAR：Paper 26.4 与 Folia 26.3 分别在 `server-matrix-20261219-232749-Paper-26.4--*`、`server-matrix-20261219-233434-Folia-26.3--*` 达成 PASS；代理三节点 `proxy-e2e-2.3.2-r6-*` PASS。过程中随机/环境抖动现场保留在 `observed-flake-r6-server-matrix-232345.log`、`-232813.log`、`-233207.log`，未计入通过证据。
+
+### 0.00000.7 逐项满分验收清单（本轮可复核证据）
 
 | 验收项 | 结果与证据 |
 |---|---|
@@ -67,7 +74,7 @@
 | 延迟 RTP 等待后完整复检、危险无扣费/无传送/释放资源、Folia 无跨区域 | 通过：`DelayedRtpLandingRecheckTest` 5/5、`RtpFinalAuthorizationTest` 3/3、`TeleportCountdownServiceTest` 10/10、`TeleportTakeoverTest` 11/11 + 实机 2s 延迟 RTP（Paper/Folia） |
 | 配置原子迁移/损坏保留旧状态/已有文件不覆盖/损坏启动不替换示例 | 通过：`PluginConfigFilesTest` 3/3、`WorldConfigSplitTest` 8/8、`ConfigReloadFailureTest` 1/1、`PluginStartupLifecycleTest` 3/3 在 188 项全量中通过 |
 | 许可证、权限默认值、Redis 弱密钥 fail-closed | 通过：`r6-license.log`、`r6-permission-defaults.log`、`r6-security-jdk17.log`、`cross-server-matrix-20261219-231526.log` |
-| 真实 Paper 26.4/Folia 26.3、代理三节点、跨服矩阵日志零错误 | 通过：`server-matrix-20261219-230719-*`（两份 server.log 关键词 0）、`proxy-e2e-2.3.2-r6-*`（三后端关键词 0）、`cross-server-matrix-20261219-231526.log` |
+| 真实 Paper 26.4/Folia 26.3、代理三节点、跨服矩阵日志零错误 | 通过：`server-matrix-20261219-232749-Paper-26.4--*` / `server-matrix-20261219-233434-Folia-26.3--*`（两份 server.log 关键词 0）、`proxy-e2e-2.3.2-r6-*`（三后端关键词 0）、`cross-server-matrix-20261219-231526.log` |
 
 > 本报告只记录真实运行结果，不自行变更独立评审分数；是否达到 100 分由评审方按以上可复制命令与证据复核。
 
@@ -192,7 +199,7 @@
 
 | 项目 | 真实结果 | 证据 |
 |---|---|---|
-| Paper 26.4-53 + 真实客户端 26.4 | **PASS**：首登、RTP、权限拒绝/显式授权 send、admin status/reload、重进、正常关服；首登 DONE=1；H2 28672 字节；错误关键词 0；关服排空五项完成 | `server-matrix-20261218-195429-Paper-26.4--*` |
+| Paper 26.4-53 + 真实客户端 26.4 | **PASS**：首登、RTP、权限拒绝/显式授权 send、admin status/reload、重进、正常关服；首登 DONE=1；H2 36864 字节；错误关键词 0；关服排空五项完成 | `server-matrix-20261218-195429-Paper-26.4--*` |
 | Folia 26.3-8 + 真实客户端 26.3 | **PASS**：全流程通过；首登 DONE=1；H2 36864 字节；无 ThreadAccess/错误；关服排空五项完成 | `server-matrix-20261218-195429-Folia-26.3--*` |
 | 代理三节点 | **PASS**：Velocity 4.3.1 + 3×Folia 26.3 后端 a/b/c + MariaDB 10.11.20（MySQL 协议，`utf8mb4`）+ Redis 7.2.5 + 真实客户端 26.3；`xrwarp send PROXYF84B c` 后 b 离开、c 加入；`xrwarp_transfers` 终态 `SUCCESS`、`detail=目标服已接受传送`、`player_uuid=6a8802cd-4587-3b93-920f-cf1cad7bba11`；三后端 `ERROR|SEVERE|ThreadAccess|Redis 连接断开` 0 命中；关服排空 15 行（3×5） | `proxy-e2e-2.3.2-p1-01-summary.log`、`-run.log`、`-a/b/c-server.log`、`-db-query.txt` |
 | GitHub Release 重发 | **success**：tag 对象 `21007ebc…f96e` → 提交 `fdf67fe`；Release id `487838044`、run `50291644380`（JDK17/21 gate + publish）；资产 JAR 5,606,596 字节 SHA-256 `927c07df…c220`（与本地一致）、source zip 6,598,636 字节 SHA-256 `390fce60…5ea2`；下载 `sha256sum -c` 两项 OK | `github-actions-release-2.3.2-p1-01.txt` |

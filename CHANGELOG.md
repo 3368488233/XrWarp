@@ -12,8 +12,8 @@
 
 - 先失败证据：`r6-baseline-new-tests-fail.log`（新回归 5 tests 在未修复基线：4 failures + 1 测试桩装配 error，覆盖缺少 `whenReady`、onEnable 未早期注册缓冲、缺少动态补全工厂/现代桥接线）；修复测试桩后同批新 5 项全绿。`r6-baseline-p2-02-legacy-3s-fail.log` 记录临时注入 4s 慢准备时旧 3s 期限在第 193 行失败，随后正式改为事件驱动+30s 并重复验证。
 - JDK17/JDK21 `mvn -B clean verify` 均 BUILD SUCCESS，188 tests / 0 failures / 0 errors / 0 skipped，10 组 JaCoCo 与许可证通过；JDK17/JDK21 `-Psecurity verify` SpotBugs `BugInstance size is 0`、OSV 4 个运行时依赖 0 漏洞；全新空本地仓库 JDK17 verify 188 tests 通过；定向验收 8 个测试类 43 tests 通过；`PluginStartupLifecycleTest` 在 JDK17 连续 5 轮 + JDK21 连续 3 轮全部 3/3 通过（onEnable 62–89ms，各轮 3.2–3.7s）；`verify-license.sh` 退出 0。
-- 真实矩阵：Paper 26.4-53 + MC 26.4 与 Folia 26.3-8 + MC 26.3 全 PASS（首登、RTP、2s 延迟 RTP 实测等待 4s/31s、权限拒绝与授权 send、admin status/reload、重进、正常关服；首登 DONE=1；两份 server.log `ERROR|SEVERE|ThreadAccess` 0 命中）；Velocity 4.3.1 + 3×Folia 26.3 + MariaDB 10.11.20（utf8mb4）+ Redis 7.2.5 + MC 26.3 三节点 PASS，审计 `SUCCESS detail=目标服已接受传送`、UUID 保留、三后端错误关键词 0；跨服三节点/Redis 安全矩阵 PASS（三节点证据、弱密钥 4 例 fail-closed、HMAC/伪造/过期/重放拒绝、真实 Redis 回环）；默认权限值与 Redis 弱密钥 fail-closed 无回归。
-- 最终 JAR（JDK21 构建/矩阵使用）：`target/XrWarp-2.3.2.jar` 5,678,794 字节 SHA-256 `dd93beb4620ead8ed932023098277b13b6720cb661b117debbc46e4f37c58bb3`。
+- 真实矩阵：Paper 26.4-53 + MC 26.4 与 Folia 26.3-8 + MC 26.3 全 PASS（首登、RTP、2s 延迟 RTP 实测等待 5s/35s、权限拒绝与授权 send、admin status/reload、重进、正常关服；首登 DONE=1；两份 server.log `ERROR|SEVERE|ThreadAccess` 0 命中）；Velocity 4.3.1 + 3×Folia 26.3 + MariaDB 10.11.20（utf8mb4）+ Redis 7.2.5 + MC 26.3 三节点 PASS，审计 `SUCCESS detail=目标服已接受传送`、UUID 保留、三后端错误关键词 0；跨服三节点/Redis 安全矩阵 PASS（三节点证据、弱密钥 4 例 fail-closed、HMAC/伪造/过期/重放拒绝、真实 Redis 回环）；默认权限值与 Redis 弱密钥 fail-closed 无回归。
+- 最终 JAR（JDK21 构建/矩阵使用）：`target/XrWarp-2.3.2.jar` 5,673,139 字节 SHA-256 `fcba67965c436e761651cf0fe7eefe5f94beade4d8ffeda2414c629dfb0649a8`。
 
 ## 2.3.2 — 2026-12-19 第五轮独立评审 94.0/A P1/P2 整改
 
