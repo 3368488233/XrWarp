@@ -17,7 +17,8 @@
 - JDK17 `mvn -B clean verify`：172 tests / 0 failures / 0 errors / 0 skipped，10 组 JaCoCo 门槛与许可证通过，BUILD SUCCESS；JDK21 同样 172 tests BUILD SUCCESS；JDK17 全新自定义仓库 `mvn -B -Dmaven.repo.local=/tmp/xrwarp-features-m2 clean verify` 172 tests BUILD SUCCESS（`DependencyLockTest` 不依赖 `~/.m2`）；JDK17/JDK21 `mvn -B -Psecurity verify` 均 BUILD SUCCESS（SpotBugs 0、OSV 4 个运行时依赖 0 漏洞、许可证通过）。
 - 定向回归：`PaidRtpCrashRecoveryTest,PaidRtpWithdrawUnknownTest` 9 tests 通过；功能/安全定向 42 tests 通过；`bash verification/verify-license.sh target/XrWarp-2.3.2.jar` 退出码 0；权限默认值与弱密钥断言记录于 `permission-defaults-2.3.2-features.log`。
 - 真实矩阵：Paper 26.4 + Folia 26.3 真实服务端与客户端全部 PASS（首登、RTP、权限拒绝/授权 send、admin status/reload、重进、正常关服，日志无 ERROR/SEVERE/ThreadAccess）；代理三节点（Velocity 4.3.1 + 3×Folia 26.3 + MariaDB 10.11.20 utf8mb4 + Redis 7.2.5 + 客户端 26.3）PASS，审计 `SUCCESS detail=目标服已接受传送`，三后端错误关键词 0、关服排空 15 行。矩阵脚本因默认提示位置改为 actionbar，在临时测试配置中显式切到 chat 以采集聊天日志。
-- 最终 JDK17 JAR 5,649,843 字节 SHA-256 `1a680da78c634df3502b5fc3a08b7c02324f878be88902a2ffb4d802b2467d96`；证据见 `VERIFICATION.md` 第 0.00 节与 `verification/logs/verify-2.3.2-features-*`、`server-matrix-20261219-193845-*`、`proxy-e2e-2.3.2-features-*`。
+- 最终 JDK17 本地构建 JAR 5,649,843 字节 SHA-256 `1a680da78c634df3502b5fc3a08b7c02324f878be88902a2ffb4d802b2467d96`；证据见 `VERIFICATION.md` 第 0.00 节与 `verification/logs/verify-2.3.2-features-*`、`server-matrix-20261219-193845-*`、`proxy-e2e-2.3.2-features-*`。
+- 发布同步：提交 `d2aa01c` 已推送 main；`v2.3.2` annotated tag 对象 `accf3c25…3ea7` 指向该提交；main CI run `50483816905`（JDK17/21 均 success）与 Release run `50483966573`（gate JDK17/21 + publish 均 success；Release id `489045672`）通过；Release 资产 JAR 5,644,156 字节 SHA-256 `f1e40455…9fb3`（与本地 JDK21 构建一致）、source zip 6,762,773 字节 SHA-256 `5680c4cd…6881`，下载 `sha256sum -c` 两项 OK，详见 `verification/logs/github-actions-release-2.3.2-features.txt`。
 
 ## 2.3.2 — 2026-12-18 第三轮 97.0 → 100 分 P1-01 扣费未知状态
 

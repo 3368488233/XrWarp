@@ -39,6 +39,7 @@
 | 6a | `XRS_MATRIX="Paper-26.4\|/home/user/xrwarp-matrix-src/Paper-26.4\|26.4;Folia-26.3\|/home/user/xrwarp-matrix-src/Folia-26.3\|26.3" bash verification/run-server-matrix.sh` | **全部 PASS**；Paper 26.4 首登 DONE=1/H2 40960 字节，Folia 26.3 首登 DONE=1/H2 36864 字节；首登、RTP、权限拒绝/授权 send、admin status/reload、重进、正常关服；两端 `ERROR/SEVERE/ThreadAccess` 0 命中、关服排空 5 项齐全 | `verification/logs/server-matrix-20261219-193845-*`、`server-matrix-2.3.2-features-run.log` |
 | 6b | `bash verification/run-proxy-e2e.sh` | **PASS**；Velocity 4.3.1 + 3×Folia 26.3 + MariaDB 10.11.20（utf8mb4）+ Redis 7.2.5 + 客户端 26.3；b 离开/c 加入；`xrwarp_transfers` 终态 `SUCCESS detail=目标服已接受传送`、UUID `6a8802cd-4587-3b93-920f-cf1cad7bba11`；三后端错误关键词 0、关服排空 15 行 | `verification/logs/proxy-e2e-2.3.2-features-*` |
 | 7 | 权限/Redis 断言 + 定向功能测试 | `xrwarp.rtp=true`、`xrwarp.crossserver=false`、`xrwarp.admin=false`、`xrwarp.rtp.animation.bypass=false`、`xrwarp.animation.bypass=false`、`xrwarp.delay.bypass=false`；`messages.position=actionbar`；`RedisAuthHardeningTest` 2/2 通过；定向功能 42 tests 通过 | `verification/logs/permission-defaults-2.3.2-features.log`、`verify-2.3.2-features-targeted.log` |
+| 8 | GitHub CI / Release 同步 | main 提交 `d2aa01c` 推送成功；CI run `50483816905`（JDK17/21 `Verify & Security` 均 success）；`v2.3.2` annotated tag 对象 `accf3c25…3ea7` → `d2aa01c`；Release run `50483966573`（gate JDK17/21 + publish 均 success，Release id `489045672`）；资产 JAR SHA-256 `f1e40455…9fb3`（与本地 JDK21 一致）、source zip SHA-256 `5680c4cd…6881`，下载 `sha256sum -c` 两项 OK | `verification/logs/github-actions-release-2.3.2-features.txt` |
 
 说明：真实客户端日志只固化聊天栏，矩阵脚本生成临时测试配置时显式将 `messages.position` 切到 `chat` 以沿用既有文案断言；插件默认值保持 `actionbar`，位置切换由 `MessagesDisplayTest`（7 项）与 `PluginConfigFilesTest`（2 项）覆盖。代理脚本首次因本机 MariaDB 默认 latin1 导致客户端查询显示 `????`（底层 HEX 已是 UTF-8），以 `--character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci` 重启同一数据目录后重跑通过，非插件回归。
 
@@ -63,7 +64,7 @@
 | 验收项 | 结论 | 证据 |
 |---|---|---|
 | JDK17/21 clean verify ≥129 tests、0 failures/errors/skips、JaCoCo 门槛 | 通过（172/172） | `verify-2.3.2-features-jdk17.log`、`-jdk21.log` |
-| 自定义 Linux 临时仓库 verify，DependencyLockTest 不再依赖 `~/.m2` | 通过（172/172，DependencyLockTest 1/1） | `verify-2.3.2-features-custom-repo.log` |
+| 自定义 Maven 本地仓库（全新空目录）verify，DependencyLockTest 不再依赖 `~/.m2` | 通过（172/172，DependencyLockTest 1/1） | `verify-2.3.2-features-custom-repo.log` |
 | `-Psecurity verify` SpotBugs/OSV/许可证/测试通过；工作流 Action 固定 SHA、CI 只读、Release publish 依赖 gate | 通过 | `verify-2.3.2-features-security-jdk17.log`、`-jdk21.log`；`.github/workflows/*` 未改，沿用已验证的 `05e289e`/`d665f37` 与 `verification/workflows/` 逐字节一致 |
 | `PaidRtpCrashRecoveryTest,PaidRtpWithdrawUnknownTest` 全场景通过 | 通过（9/9） | `verify-2.3.2-features-paidrtp.log` |
 | `verify-license.sh` 退出 0，JAR 根 GPLv3、第三方声明与许可齐全 | 通过 | `verify-2.3.2-features-license.log`、`unzip -l target/XrWarp-2.3.2.jar` |

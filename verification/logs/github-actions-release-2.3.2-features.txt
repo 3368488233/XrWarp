@@ -1,0 +1,22 @@
+XrWarp 2.3.2 第四轮功能增强 GitHub Actions / Release 记录（2026-12-19 19:49–19:54 +08:00）
+
+提交: d2aa01cd82c482a60866b75879fa790d7a78fdc1（作者/提交者 X_Rui <3368488233@qq.com>）
+标签: v2.3.2（annotated tag 对象 accf3c259c096adbd99708cfdbe8ee6159163ea7 -> 提交 d2aa01cd82c482a60866b75879fa790d7a78fdc1；旧 tag 对象 21007ebcd7d9170ae1ca42987b2046304c4bf96e 已由新 tag 取代）
+main CI run: 50483816905 completed/success，https://github.com/3368488233/XrWarp/actions/runs/50483816905
+  - Verify & Security (JDK 17): completed/success（实际执行 mvn -B -Psecurity verify：172 tests、SpotBugs 0、OSV 4 依赖 0 漏洞、许可证）
+  - Verify & Security (JDK 21): completed/success
+Release run: 50483966573 completed/success，https://github.com/3368488233/XrWarp/actions/runs/50483966573
+  - Tests / Security / License gate (JDK 17): completed/success
+  - Tests / Security / License gate (JDK 21): completed/success
+  - Build and publish release: completed/success
+Release id: 489045672；tag v2.3.2；target_commitish main；published_at 2026-12-19T11:54:08Z（19:54:08 +08:00）
+旧 Release id 487838044 已删除并由本次 Release 取代。
+
+资产下载目录 /tmp/xr-release-features：
+  - XrWarp-2.3.2.jar: 5,644,156 字节；SHA-256 f1e404553f6e134f22965916a0fb81a513302ef94c67b7fe6942c61225af9fb3（与本地 JDK21 构建 JAR 一致）
+  - XrWarp-source-2.3.2.zip: 6,762,773 字节；SHA-256 5680c4cd7d19fbba650e5ccc77ae99c5ba3d5fbf1730345189eaaf0d75106881
+  - SHA256SUMS.txt: 173 字节；内容为以上两项 SHA-256
+校验：cd /tmp/xr-release-features && sha256sum -c SHA256SUMS.txt
+  XrWarp-2.3.2.jar: OK
+  XrWarp-source-2.3.2.zip: OK
+JAR 检查：根 LICENSE 35,147 字节（GPLv3），THIRD_PARTY_NOTICES.txt 3,855 字节，licenses/ 完整，messages.yml 6,684 字节，worlds.yml 2,731 字节，config.yml 26,046 字节，plugin.yml version: 2.3.2；JAR 权限默认值与本地源码一致。
