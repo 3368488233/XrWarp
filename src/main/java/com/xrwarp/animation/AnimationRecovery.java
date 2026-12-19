@@ -233,9 +233,13 @@ public final class AnimationRecovery implements Listener {
             if (!mayFly) {
                 player.setFlying(false);
             }
-            player.sendMessage(Messages.error(world == null
-                    ? "上次随机传送被服务器中断，已恢复你的状态"
-                    : "上次随机传送被服务器中断，已把你送回出发点"));
+            if (world == null) {
+                Messages.notifyError(player, "animation.interrupted-restore",
+                        "上次随机传送被服务器中断，已恢复你的状态");
+            } else {
+                Messages.notifyError(player, "animation.interrupted-return",
+                        "上次随机传送被服务器中断，已把你送回出发点");
+            }
             removeAsyncInternal(player.getUniqueId());
             logger.info("已恢复动画被中断的玩家：" + player.getName()
                     + "（游戏模式=" + entry.gameMode() + "）");

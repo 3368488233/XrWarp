@@ -39,24 +39,25 @@ public final class XrWarpCommand implements CommandExecutor, TabCompleter {
     /** 供 Paper Brigadier 命令桥复用；不依赖 Bukkit 的 Command 对象。 */
     public boolean run(CommandSender sender, String[] args) {
         if (args.length == 0) {
-            sender.sendMessage(Messages.msg("&b/xrwarp rtp [世界] &7- 随机传送；"
-                    + "&b/xrwarp send <玩家> <目标服> &7- 跨服传送"));
+            Messages.sendMsg(sender, "command.rtp-usage",
+                    "&b/xrwarp rtp [世界] &7- 随机传送；&b/xrwarp send <玩家> <目标服> &7- 跨服传送");
             return true;
         }
         if (args[0].equalsIgnoreCase("send")) {
             if (args.length != 3) {
-                sender.sendMessage(Messages.error("用法：/xrwarp send <玩家> <目标服>"));
+                Messages.sendError(sender, "command.send-usage", "用法：/xrwarp send <玩家> <目标服>");
                 return true;
             }
             crossServer.send(sender, args[1], args[2]);
             return true;
         }
         if (!(sender instanceof Player player)) {
-            sender.sendMessage(Messages.error("随机传送命令只能由玩家执行"));
+            Messages.sendError(sender, "command.player-only", "随机传送命令只能由玩家执行");
             return true;
         }
         if (!args[0].equalsIgnoreCase("rtp")) {
-            player.sendMessage(Messages.error("未知子命令；支持 /xrwarp rtp 或 /xrwarp send"));
+            Messages.notifyError(player, "command.unknown-player-subcommand",
+                    "未知子命令；支持 /xrwarp rtp 或 /xrwarp send");
             return true;
         }
         String world = args.length >= 2 ? args[1] : "";

@@ -36,13 +36,11 @@ import java.util.logging.Logger;
  * 不会重复扣费或退款。</p>
  */
 public final class TeleportService {
-
     private static final long COOLDOWN_RETENTION_MS = 7L * 24L * 60L * 60L * 1000L;
     private static final long TELEPORT_WATCHDOG_TICKS = 20L * 20L;
     private static final long TELEPORT_TIMEOUT_SECONDS = 15L;
     private static final long RECOVERY_RETRY_TICKS = 400L;
     private static final double BALANCE_EPSILON = 1e-4;
-
     private final XrConfig config;
     private final SchedulerAdapter scheduler;
     private final EconomyBridge economy;
@@ -50,7 +48,6 @@ public final class TeleportService {
     private final RtpAnimationService animation;
     private final PaidRtpJournal paidJournal;
     private final Logger logger;
-
     private final Map<UUID, Long> rtpCooldown = new ConcurrentHashMap<>();
     private final Map<UUID, Object> teleporting = new ConcurrentHashMap<>();
     /** 每次在途传送的结算器；关服时按真实结果结算，避免成功传送被误退款。 */
@@ -59,7 +56,6 @@ public final class TeleportService {
     private final AtomicBoolean recoveryRetryScheduled = new AtomicBoolean();
     private volatile long nextCooldownPruneAt;
     private volatile boolean shuttingDown;
-
     private record Failure(Object token, Runnable success, Runnable failure,
                            AtomicBoolean succeeded) {
     }
@@ -98,37 +94,52 @@ public final class TeleportService {
     /** 前置校验：不扣费、不写冷却；真正传送前还会再复核一次。 */
     public CheckResult precheck(Player player, double cost, int cooldownSeconds) {
         UUID uuid = player.getUniqueId();
-        if (!player.isOnline()) return CheckResult.failure("玩家不在线");
-        if (player.isDead()) return CheckResult.failure("死亡状态不能传送");
-        if (teleporting.containsKey(uuid)) return CheckResult.failure("正在传送，请稍候");
-        if (combat.isTagged(uuid)) {
-            return CheckResult.failure("请先脱离战斗（剩余 " + combat.remainingSeconds(uuid) + " 秒）");
+        if (!player.isOnline()) {
+            return CheckResult.failure(Messages.body("teleport.player-offline", "玩家不在线"));
         }
-        if (player.isInsideVehicle()) return CheckResult.failure("请先下坐骑");
+        if (player.isDead()) {
+            return CheckResult.failure(Messages.body("teleport.dead", "死亡状态不能传送"));
+        }
+        if (teleporting.containsKey(uuid)) {
+            return CheckResult.failure(Messages.body("teleport.busy", "正在传送，请稍候"));
+        }
+        if (combat.isTagged(uuid)) {
+            return CheckResult.failure(Messages.body("teleport.combat-remaining",
+                    "请先脱离战斗（剩余 {seconds} 秒）",
+                    "seconds", combat.remainingSeconds(uuid)));
+        }
+        if (player.isInsideVehicle()) {
+            return CheckResult.failure(Messages.body("teleport.vehicle", "请先下坐骑"));
+        }
         if (cooldownSeconds > 0) {
             Long last = rtpCooldown.get(uuid);
             if (last != null) {
                 long remain = cooldownSeconds * 1000L - (System.currentTimeMillis() - last);
                 if (remain > 0) {
-                    return CheckResult.failure("冷却中，还需 " + ((remain + 999) / 1000) + " 秒");
+                    return CheckResult.failure(Messages.body("teleport.cooldown",
+                            "冷却中，还需 {seconds} 秒", "seconds", (remain + 999) / 1000));
                 }
             }
         }
         if (cost > 0 && !paidJournal.available()) {
-            return CheckResult.failure("收费记录存储不可用，收费传送已暂停");
+            return CheckResult.failure(Messages.body("teleport.paid-journal",
+                    "收费记录存储不可用，收费传送已暂停"));
         }
         if (cost > 0 && !economy.hasEconomy()) {
-            return CheckResult.failure("服务器未启用经济服务，无法支付 "
-                    + (long) cost + " " + config.currencyName());
+            return CheckResult.failure(Messages.body("teleport.no-economy",
+                    "服务器未启用经济服务，无法支付 {cost} {currency}",
+                    "cost", (long) cost, "currency", config.currencyName()));
         }
         if (cost > 0) {
             try {
                 if (economy.balance(player) < cost) {
-                    return CheckResult.failure("余额不足，需要 " + (long) cost + " " + config.currencyName());
+                    return CheckResult.failure(Messages.body("teleport.balance",
+                            "余额不足，需要 {cost} {currency}",
+                            "cost", (long) cost, "currency", config.currencyName()));
                 }
             } catch (Throwable t) {
                 // 经济插件异常时不能放行扣费传送，也不能让命令线程抛异常。
-                return CheckResult.failure("经济服务异常，请稍后再试");
+                return CheckResult.failure(Messages.body("teleport.economy-error", "经济服务异常，请稍后再试"));
             }
         }
         return CheckResult.success();
@@ -140,7 +151,7 @@ public final class TeleportService {
      */
     public void teleport(Player player, Location target, double cost,
                          Runnable onSuccess, Runnable onFailure) {
-        teleport(player, target, cost, 0, onSuccess, onFailure);
+        teleport(player, target, cost, 0, true, onSuccess, onFailure);
     }
 
     /**
@@ -149,6 +160,15 @@ public final class TeleportService {
      */
     public void teleport(Player player, Location target, double cost, int cooldownSeconds,
                          Runnable onSuccess, Runnable onFailure) {
+        teleport(player, target, cost, cooldownSeconds, true, onSuccess, onFailure);
+    }
+
+    /**
+     * 最终授权版传送，并允许调用方按世界配置关闭本次动画（{@code animationAllowed=false}
+     * 时仍正常扣费/直传，只是不播放升空/下降过场）。
+     */
+    public void teleport(Player player, Location target, double cost, int cooldownSeconds,
+                         boolean animationAllowed, Runnable onSuccess, Runnable onFailure) {
         if (shuttingDown) {
             runQuietly(onFailure);
             return;
@@ -156,7 +176,7 @@ public final class TeleportService {
         CheckResult finalCheck = precheck(player, cost, cooldownSeconds);
         if (!finalCheck.ok()) {
             if (player != null && player.isOnline() && finalCheck.reason() != null) {
-                player.sendMessage(Messages.error(finalCheck.reason()));
+                Messages.notify(player, Messages.error(finalCheck.reason()));
             }
             runQuietly(onFailure);
             return;
@@ -171,31 +191,33 @@ public final class TeleportService {
             return;
         }
         if (player.isInsideVehicle()) {
-            player.sendMessage(Messages.error("请先下坐骑"));
+            Messages.notifyError(player, "teleport.vehicle", "请先下坐骑");
             runQuietly(onFailure);
             return;
         }
         if (cost > 0 && !paidJournal.available()) {
-            player.sendMessage(Messages.error("收费记录存储不可用，收费传送已暂停"));
+            Messages.notifyError(player, "teleport.paid-journal", "收费记录存储不可用，收费传送已暂停");
             runQuietly(onFailure);
             return;
         }
         if (cost > 0 && !economy.hasEconomy()) {
             // 最后一道闸：即使调用方绕过 precheck，也不能把收费入口变成免费传送。
-            player.sendMessage(Messages.error("服务器未启用经济服务，无法支付 "
-                    + (long) cost + " " + config.currencyName()));
+            Messages.notifyError(player, "teleport.no-economy",
+                    "服务器未启用经济服务，无法支付 {cost} {currency}",
+                    "cost", (long) cost, "currency", config.currencyName());
             runQuietly(onFailure);
             return;
         }
         // 预检与实际传送之间可能隔着随机搜索；搜索途中进入战斗不能再放行。
         if (combat.isTagged(uuid)) {
-            player.sendMessage(Messages.error("请先脱离战斗（剩余 " + combat.remainingSeconds(uuid) + " 秒）"));
+            Messages.notifyError(player, "teleport.combat-remaining",
+                    "请先脱离战斗（剩余 {seconds} 秒）", "seconds", combat.remainingSeconds(uuid));
             runQuietly(onFailure);
             return;
         }
         Object token = new Object();
         if (teleporting.putIfAbsent(uuid, token) != null) {
-            player.sendMessage(Messages.error("正在传送，请稍候"));
+            Messages.notifyError(player, "teleport.busy", "正在传送，请稍候");
             runQuietly(onFailure);
             return;
         }
@@ -258,7 +280,7 @@ public final class TeleportService {
             }
             if (balanceBefore == null) {
                 if (player.isOnline()) {
-                    player.sendMessage(Messages.error("经济服务异常，请稍后再试"));
+                    Messages.notifyError(player, "teleport.economy-error", "经济服务异常，请稍后再试");
                 }
                 failed.run();
                 return;
@@ -270,25 +292,26 @@ public final class TeleportService {
             paidJournal.begin(begin).whenComplete((ignored, error) -> {
                 if (error != null) {
                     if (player.isOnline()) {
-                        player.sendMessage(Messages.error("收费记录写入失败，传送未开始"));
+                        Messages.notifyError(player, "teleport.paid-journal-write-failed", "收费记录写入失败，传送未开始");
                     }
                     failed.run();
                     return;
                 }
                 runOnEntity(player, () -> continuePaidTeleport(
                         player, target, cost, uuid, token, operationId, paid, withdrawUnknown,
-                        done, failed, directStarted, teleportSucceeded, settled));
+                        done, failed, directStarted, teleportSucceeded, settled, animationAllowed));
             });
             return;
         }
-        startAfterPayment(player, target, uuid, token, done, failed, directStarted, teleportSucceeded);
+        startAfterPayment(player, target, uuid, token, done, failed, directStarted,
+                teleportSucceeded, animationAllowed);
     }
-
     private void continuePaidTeleport(Player player, Location target, double cost, UUID uuid,
                                       Object token, String operationId, AtomicBoolean paid,
                                       AtomicBoolean withdrawUnknown,
                                       Runnable done, Runnable failed, AtomicBoolean directStarted,
-                                      AtomicBoolean teleportSucceeded, AtomicBoolean settled) {
+                                      AtomicBoolean teleportSucceeded, AtomicBoolean settled,
+                                      boolean animationAllowed) {
         if (settled.get()) return;
         if (shuttingDown || !player.isOnline()) {
             failed.run();
@@ -306,14 +329,14 @@ public final class TeleportService {
             // 不能把“未知”写成终态 FAILED 导致玩家被扣的钱永远不退。
             withdrawUnknown.set(true);
             if (player.isOnline()) {
-                player.sendMessage(Messages.error("扣费状态未确认，费用将在核对后自动退回"));
+                Messages.notifyError(player, "teleport.withdraw-unknown", "扣费状态未确认，费用将在核对后自动退回");
             }
             failed.run();
             return;
         }
         if (outcome == EconomyBridge.WithdrawOutcome.REJECTED) {
             if (player.isOnline()) {
-                player.sendMessage(Messages.error("扣费失败，传送未开始"));
+                Messages.notifyError(player, "teleport.withdraw-failed", "扣费失败，传送未开始");
             }
             failed.run();
             return;
@@ -333,15 +356,14 @@ public final class TeleportService {
                     return;
                 }
                 startAfterPayment(player, target, uuid, token, done, failed,
-                        directStarted, teleportSucceeded);
+                        directStarted, teleportSucceeded, animationAllowed);
             });
         });
     }
-
     private void startAfterPayment(Player player, Location target, UUID uuid, Object token,
                                    Runnable done, Runnable failed,
                                    AtomicBoolean directStarted,
-                                   AtomicBoolean teleportSucceeded) {
+                                   AtomicBoolean teleportSucceeded, boolean animationAllowed) {
         Runnable startDirect = () -> {
             if (directStarted.compareAndSet(false, true)) {
                 beginDirectTeleport(player, target, uuid, done, failed, teleportSucceeded);
@@ -371,7 +393,7 @@ public final class TeleportService {
 
         boolean animated;
         try {
-            animated = animation != null && animation.play(player, target, callback);
+            animated = animationAllowed && animation != null && animation.play(player, target, callback);
         } catch (Throwable t) {
             // 动画层异常不能吞掉传送：回退到原来的 teleportAsync 路径。
             animated = false;
@@ -416,7 +438,7 @@ public final class TeleportService {
                                     done.run();
                                 } else {
                                     if (player.isOnline()) {
-                                        player.sendMessage(Messages.error("目标点暂不可用"));
+                                        Messages.notifyError(player, "teleport.target-unavailable", "目标点暂不可用");
                                     }
                                     failed.run();
                                 }
@@ -436,12 +458,11 @@ public final class TeleportService {
                     });
         } catch (Throwable t) {
             if (player.isOnline()) {
-                player.sendMessage(Messages.error("传送启动失败，费用已退回"));
+                Messages.notifyError(player, "teleport.start-failed-refunded", "传送启动失败，费用已退回");
             }
             failed.run();
         }
     }
-
     private void finishSettlement(Player player, UUID uuid, Object token,
                                   AtomicBoolean notified, Runnable callback) {
         failures.computeIfPresent(uuid, (key, current) -> current.token() == token ? null : current);
@@ -470,7 +491,6 @@ public final class TeleportService {
         } catch (RuntimeException | LinkageError suppressedError) { com.xrwarp.util.CatchLog.suppressed("TeleportService", "可选兼容或清理路径", suppressedError);// 插件关闭阶段调度器拒绝任务；shutdown() 会统一结算。
         }
     }
-
     private boolean validTarget(Player player, Location target) {
         if (target == null || target.getWorld() == null
                 || !Double.isFinite(target.getX()) || !Double.isFinite(target.getY())
@@ -478,16 +498,16 @@ public final class TeleportService {
                 || !Double.isFinite(target.getPitch())
                 || Math.abs(target.getYaw()) > 360.0
                 || target.getPitch() < -90.0 || target.getPitch() > 90.0) {
-            player.sendMessage(Messages.error("目标点无效或世界未加载"));
+            Messages.notifyError(player, "teleport.invalid-target", "目标点无效或世界未加载");
             return false;
         }
         // 配置/数据库里的 Y 可能超出当前世界高度；teleportAsync 可能把玩家卡进方块或甩出世界。
         if (!SafetyGate.fitsWorldFeet(target.getWorld(), target.getY())) {
-            player.sendMessage(Messages.error("目标点高度超出世界范围"));
+            Messages.notifyError(player, "teleport.target-height", "目标点高度超出世界范围");
             return false;
         }
         if (!SafetyGate.insideBorder(target.getWorld(), target.getX(), target.getZ(), 0)) {
-            player.sendMessage(Messages.error("目标点超出世界边界"));
+            Messages.notifyError(player, "teleport.target-border", "目标点超出世界边界");
             return false;
         }
         return true;
@@ -557,7 +577,6 @@ public final class TeleportService {
             if (retry && !paidJournal.pending().isEmpty()) scheduleRecoveryRetry();
         }
     }
-
     private boolean recoverOne(PaidRtpJournal.Operation operation) {
         return switch (operation.state()) {
             case BEGIN -> recoverBegin(operation);

@@ -43,3 +43,9 @@ permissions:
   xrwarp.rtp.animation.bypass:
     description: 跳过随机传送动画，直接传送到落点
     default: false
+  xrwarp.animation.bypass:
+    description: 跳过第三方插件传送动画接管，保留原插件传送
+    default: false
+  xrwarp.delay.bypass:
+    description: 跳过第三方插件传送等待倒计时接管
+    default: false

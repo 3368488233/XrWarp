@@ -541,9 +541,11 @@ public final class FirstJoinService implements Listener {
         store.putAsync(doneRecord(player.getUniqueId(), chosen, System.currentTimeMillis()));
         if (config.join().sendMessage()) {
             // 被 CMI 等插件改写到别处时，重生点仍记录的是安全计划点，不能对玩家说“这里就是出生点”。
-            player.sendMessage(Messages.ok(matched
-                    ? "你已在新世界安家，这里就是你的出生点。"
-                    : "你已在新世界安家，重生点已设置为安全位置。"));
+            if (matched) {
+                Messages.notifyOk(player, "join.success", "你已在新世界安家，这里就是你的出生点。");
+            } else {
+                Messages.notifyOk(player, "join.success-respawn", "你已在新世界安家，重生点已设置为安全位置。");
+            }
         }
     }
 

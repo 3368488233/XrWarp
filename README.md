@@ -8,12 +8,21 @@ XrWarp 是面向 Paper / Folia 的进服落点与随机传送插件：首次进�
 
 2026-12-18 第二轮针对独立评审 92.0/100 完成 P2/P3 收尾整改：P2-01 关服 IO 排空（非 daemon 线程 + 可观测 drain future + 关闭钩子）、P2-02 依赖锁改用 Maven 实际本地仓库并按 JDK/Paper 变体分组、P2-03 收费 RTP 持久化 WAL 与崩溃恢复、P3-01 `reloadAll()`/`AnimationRecovery.begin()` 兼容入口弃用并转异步守卫。新增 3 个测试类 8 项回归测试，默认测试 **129 项 / 56 个测试类**；JDK17/JDK21 clean verify、全新自定义仓库 verify、`-Psecurity verify`、Paper 26.4/Folia 26.3 矩阵与代理三节点均通过，证据见 `VERIFICATION.md` 第 0.0 节。该轮最终 JDK21 JAR（5,604,986 字节）SHA-256 `03717f1c788aa0bc78098da8261b3c5df4c28d3d08d63ddf4230955416fa6ff9`；本轮已将既有 `v2.3.2` tag 与 GitHub Release 同步迁移到第二轮整改提交并重新发布（发布提交 `6c69187`，作者 `X_Rui <3368488233@qq.com>`；tag 对象 `45ae1944…a942`，Release id `487730024`，run `50276386466`），Release 资产 JAR/source zip/SHA256SUMS 下载后 `sha256sum -c` 全部 OK，JAR 与本地最终 JAR 哈希完全一致（详见 `VERIFICATION.md` 第 0.0.2 节与 `verification/logs/github-actions-release-2.3.2-p2p3.txt`）。
 
+
+2026-12-19 第四轮功能增强（版本保持 2.3.2）：
+
+- 配置拆分为主配置 `config.yml`、世界配置 `worlds.yml`（按世界一段，类似 Multiverse）与消息配置 `messages.yml`；旧 `config.yml` 的 `rtp.worlds` / `rtp.regions` 保持读取，首次生成 `worlds.yml` 时自动迁移（排除 `join` 段、去重并记录迁移数量），不覆盖已有文件。
+- 每个世界可单独设置传送前等待秒数（`worlds.yml` 的 `teleport-delay-seconds`，`0` 立即传送），未写时继承 `config.yml` 的 `teleport-delay.default-seconds`；倒计时按秒显示，支持移动、受伤、外部传送、退出与死亡取消策略，以及独立 `teleport-delay.cooldown-seconds` 冷却。
+- 第三方接管拆分为**时间接管**（`teleport-delay.takeover.*`，仅负责倒计时）与**动画接管**（`integrations.*`，仅负责过场动画），可独立开关、独立冷却与独立命令归因窗口；覆盖 CMI、Multiverse 与通用插件传送事件，并保留 `xrwarp.animation.bypass` / `xrwarp.delay.bypass` 权限绕过。
+- 玩家提示可按 `messages.position` 选择 `actionbar`（默认，物品栏上方）、`chat`（聊天栏）或 `title`（屏幕中央）；`messages.yml` 外部化全部玩家/管理文案，支持颜色码与既有占位符，缺失键回退内置中文默认。默认权限值保持不变：`xrwarp.rtp: true`、`xrwarp.crossserver: false`、`xrwarp.admin: false`；Redis 空/弱密钥仍 fail-closed。
+- 默认测试增至 **172 项 / 62 个测试类**（含 `WorldConfigSplitTest`、`TeleportCountdownServiceTest`、`TeleportTakeoverTest`、`MessagesDisplayTest`、`PluginConfigFilesTest` 等）；2026-12-19 在 JDK 17/21 执行 `mvn -B clean verify`、全新自定义 Maven 仓库 verify、JDK 17/21 `-Psecurity verify`、定向收费 RTP 回归、许可证校验、Paper 26.4 + Folia 26.3 真实服务端矩阵与 Velocity 三节点代理端到端全部通过，证据见 `VERIFICATION.md` 第 0.00 节与 `verification/logs/verify-2.3.2-features-*`、`server-matrix-20261219-193845-*`、`proxy-e2e-2.3.2-features-*`。最终 JDK 17 JAR 5,649,843 字节 SHA-256 `1a680da78c634df3502b5fc3a08b7c02324f878be88902a2ffb4d802b2467d96`。
+
 ## 构建
 
 要求：Maven 3.9+；JDK 17 或 JDK 21。默认产出 `target/XrWarp-2.3.2.jar`（Java 17 字节码，约 5.6 MB）。
 
 ```bash
-# 默认完整构建（133 项测试、10 组 JaCoCo 门槛、许可证校验）
+# 默认完整构建（172 项测试、10 组 JaCoCo 门槛、许可证校验）
 mvn -B clean verify
 
 # JDK 21 交叉验证（--release 17，-Xlint:all -Werror）
@@ -29,13 +38,13 @@ mvn -o -B clean verify
 mvn -B -Psecurity clean verify
 ```
 
-可复现构建：`pom.xml` 固定 `<project.build.outputTimestamp>2026-12-17T00:00:00Z</project.build.outputTimestamp>`。同一 JDK 与独立干净源码/本地仓库下构建的 JAR 字节级一致；2.3.2 首轮发布实测：JDK17 JAR `7d318b4f…0263`（5,590,933 字节）、JDK21 Release 资产 `6271ee30…f03`（5,586,629 字节）；2026-12-18 P2/P3 第二轮整改后 JAR 为 `03717f1c788aa0bc78098da8261b3c5df4c28d3d08d63ddf4230955416fa6ff9`（5,604,986 字节）；第三轮 P1-01 整改后最终 JAR 为 `927c07df315f64e1681d82f4d0a008ee2f50c4faf582a2c824ec07876778c220`（5,606,596 字节，Java 17 字节码），通过 133 项测试、安全门禁、Paper/Folia 矩阵与代理三节点。
+可复现构建：`pom.xml` 固定 `<project.build.outputTimestamp>2026-12-17T00:00:00Z</project.build.outputTimestamp>`。同一 JDK 与独立干净源码/本地仓库下构建的 JAR 字节级一致；2.3.2 首轮发布实测：JDK17 JAR `7d318b4f…0263`（5,590,933 字节）、JDK21 Release 资产 `6271ee30…f03`（5,586,629 字节）；2026-12-18 P2/P3 第二轮整改后 JAR 为 `03717f1c788aa0bc78098da8261b3c5df4c28d3d08d63ddf4230955416fa6ff9`（5,604,986 字节）；第三轮 P1-01 整改后最终 JAR 为 `927c07df315f64e1681d82f4d0a008ee2f50c4faf582a2c824ec07876778c220`（5,606,596 字节，Java 17 字节码）；2026-12-19 第四轮功能增强后 JDK 17 最终 JAR 为 `1a680da78c634df3502b5fc3a08b7c02324f878be88902a2ffb4d802b2467d96`（5,649,843 字节），通过 172 项测试、安全门禁、Paper/Folia 矩阵与代理三节点。
 
 依赖锁定：`verification/dependency-lock.properties` 记录编译/测试依赖坐标与 SHA-256（共 68 个 dep 条目）及 `variant.<paperVersion>` 变体分组（`1.20.4-R0.1-pinned176` 58 项、`1.20.6-R0.1-pinned127` 60 项）；surefire 将 Maven 实际 `settings.localRepository` 注入 `xrwarp.localRepo`，`DependencyLockTest` 按当前 JDK/Paper 变体校验真实本地仓库 JAR 哈希，不再硬编码 `~/.m2`。任何依赖变更必须显式运行 `bash verification/update-dependency-lock.sh` 并提交锁文件 diff。Paper API 使用本地固定别名 `1.20.4-R0.1-pinned176` / `1.20.6-R0.1-pinned127`，映射到上游 timestamped 快照并记录 JAR/POM 哈希；`pom.xml` 与依赖树中不存在 `SNAPSHOT`。本地预置仓库位于 `third_party/maven-repo`。
 
 ## 安装
 
-1. 将 `target/XrWarp-2.3.2.jar` 放入服务端 `plugins/`，启动一次生成 `plugins/XrWarp/config.yml`。
+1. 将 `target/XrWarp-2.3.2.jar` 放入服务端 `plugins/`，启动一次生成 `plugins/XrWarp/config.yml`、`worlds.yml` 与 `messages.yml`（已有文件不会被覆盖）。
 2. 默认存储为本地 H2；多服部署请把所有节点切换到同一 MySQL/MariaDB 数据库。
 3. 按需开启 `modules.rtp` / `modules.join`、`rtp.animation`、`cross-server` 与 `redis`。
 4. 如需跨服，必须同时安装兼容代理（BungeeCord/Velocity 兼容插件消息通道，默认 `BungeeCord`）并配置 Redis；所有节点必须使用相同的 `redis.channel` 与 32 字节以上随机 `redis.shared-secret`。
@@ -49,6 +58,9 @@ mvn -B -Psecurity clean verify
 | `xrwarp.rtp` | `true` | 允许 `/xrwarp rtp` |
 | `xrwarp.crossserver` | `false` | 允许 `/xrwarp send`；玩家（含 OP）必须由权限插件显式授予 |
 | `xrwarp.admin` | `false` | 允许 `/xrwarpadmin`；玩家（含 OP）必须由权限插件显式授予 |
+| `xrwarp.rtp.animation.bypass` | `false` | 跳过 XrWarp 自身 RTP 动画，直接传送 |
+| `xrwarp.animation.bypass` | `false` | 跳过第三方插件传送的动画接管，保留原插件传送 |
+| `xrwarp.delay.bypass` | `false` | 跳过第三方插件传送的等待倒计时接管 |
 
 控制台/RCON 保留管理语义：控制台和远程控制台无需权限节点即可执行 `/xrwarpadmin` 与 `/xrwarp send`。普通 OP 不再默认拥有管理与跨服权限。示例（LuckPerms 语法）：
 
@@ -77,6 +89,51 @@ lp user <player> permission set xrwarp.admin true
 - 动画恢复表由专用异步 I/O 线程持久化，确认成功后再回调推进状态；删除同样异步并保证顺序；崩溃时可从最新已确认记录恢复。
 - `/xrwarpadmin reload` 在异步线程读取配置并完成网络/存储关闭与重建，再在主线程原子替换快照；命令/实体线程不执行配置读盘、`Files.write/move` 或网络线程 `join`/`awaitTermination`。关服回收采用有界交接，不阻塞事件循环。
 - 动画能力通过集中式版本适配器探测；不支持的环境关闭动画并回退普通传送，不改变既有传送语义。
+
+## 世界配置、传送等待与消息提示
+
+`config.yml` 保留模块、存储、跨服、随机传送、搜索、安全、动画与接管公共选项；`worlds.yml` 按顶层世界/区域 id 分段，保存各世界采样范围、形状、群系、`teleport-delay-seconds` 与 `animation` 开关；`messages.yml` 保存所有可编辑文案和占位符。
+
+```yaml
+# config.yml
+messages:
+  position: actionbar # actionbar（默认）/ chat / title
+  prefix: "&b[XrWarp] &r"
+teleport-delay:
+  default-seconds: 0
+  cancel-on-move: true
+  cancel-on-damage: true
+  command-window-ms: 3000
+  cooldown-seconds: 3
+  takeover:
+    cmi:
+      enabled: false # 时间接管：仅倒计时，不接管动画
+    multiverse:
+      enabled: false
+    other:
+      enabled: false
+rtp:
+  animation:
+    enabled: true # 动画接管总闸在 integrations.*，与时间接管独立
+```
+
+```yaml
+# worlds.yml（示例）
+world:
+  world: world
+  enabled: true
+  center-x: 0
+  center-z: 0
+  min-distance: 1000
+  max-distance: 7000
+  teleport-delay-seconds: 0 # 0 立即传送；不写继承全局默认
+  animation: true           # false 单独关闭该世界动画；不写/true 跟随全局总闸
+```
+
+- **倒计时规则**：RTP 最终准入通过后，命中正延时才启动倒计时；倒计时中重复触发会提示“你正在传送中，请稍候”并拒绝；移动（超过半格）、受伤、外部传送默认取消，退出与死亡静默释放点池票据并提供相应消息文案；`xrwarp.delay.bypass` 可跳过等待。
+- **接管边界**：`integrations.*` 只控制动画接管，`teleport-delay.takeover.*` 只控制时间接管，两者独立冷却、独立命令归因窗口、可任意组合。Folia 只允许时间接管（不同区域线程无法安全介入动画），该世界 `animation: false` 时即使开启动画接管也不会播放。
+- **兼容迁移**：启动时若存在旧 `rtp.worlds` / `rtp.regions` 且缺少 `worlds.yml`，自动生成迁移文件；同名 id 解析优先级为 `worlds.yml` > 旧 `rtp.regions` > 旧 `rtp.worlds` > 按世界名匹配 > 全局默认。旧配置键、命令、别名、消息占位符与数据格式保持兼容。
+- **消息位置**：玩家提示默认 `actionbar`（类似 CMI 随机传送提示位置），可改为 `chat`（聊天栏）或 `title`（屏幕中央）；命令与后台管理输出始终走聊天栏/控制台。`messages.yml` 缺失键回退内置中文文本，支持 `&` 颜色码与既有占位符。
 
 ## 跨服传送与 Redis 安全
 
@@ -141,6 +198,9 @@ XrWarp 以 **GNU General Public License v3.0** 发布，完整正文见根目录
 完整命令、输出摘要与环境指纹见 [VERIFICATION.md](VERIFICATION.md)；以下为常用入口：
 
 ```bash
+# 功能增强与收费 RTP 定向回归
+mvn -B -Dtest=WorldConfigSplitTest,TeleportCountdownServiceTest,TeleportTakeoverTest,MessagesDisplayTest,PluginConfigFilesTest,PaidRtpCrashRecoveryTest,PaidRtpWithdrawUnknownTest test
+
 # 8 个新增/重点回归测试
 mvn -B -Dtest=MainThreadStorageAffinityTest,MainThreadIoAffinityTest,FoliaRegionOwnershipTest,MultiServerFirstJoinStoreTest,CrossServerThreeNodeTest,RedisAuthHardeningTest,RtpFinalAuthorizationTest,FirstJoinStoreMemoryTest test
 
@@ -161,7 +221,7 @@ mvn -B -Psecurity verify
 ## 目录结构
 
 - `src/main/java/com/xrwarp/`：命令、模块编排、随机/点池、存储、网络、动画、领地 provider、调度适配。
-- `src/main/resources/`：`config.yml`、`plugin.yml`、`LICENSE`、`THIRD_PARTY_NOTICES.txt`、`licenses/`。
-- `src/test/java/`：57 个测试类 / 133 项测试，覆盖线程/存储亲和、Folia 所有权、多服首登、跨服三节点、Redis 安全、最终授权、内存上界、许可证与依赖锁、现代领地插件 API 兼容、关服排空、收费 RTP 崩溃恢复、扣费异常未知状态与同步兼容入口守卫。
+- `src/main/resources/`：`config.yml`、`worlds.yml`、`messages.yml`、`plugin.yml`、`LICENSE`、`THIRD_PARTY_NOTICES.txt`、`licenses/`。
+- `src/test/java/`：默认 surefire 62 个测试类 / 172 项测试（另有 `RedisBusRealServerTest` 由真实 Redis 矩阵脚本执行），覆盖线程/存储亲和、Folia 所有权、多服首登、跨服三节点、Redis 安全、最终授权、内存上界、许可证与依赖锁、现代领地插件 API 兼容、关服排空、收费 RTP 崩溃恢复、扣费异常未知状态、配置拆分与迁移、传送倒计时、时间/动画独立接管、消息位置与同步兼容入口守卫。
 - `verification/`：许可证校验、安全扫描脚本、依赖锁更新、Paper/Folia 矩阵脚本、跨服矩阵脚本、真实代理三节点脚本 `run-proxy-e2e.sh`、测试权限桥 `matrix-test-plugin/`、日志归档。
 - `third_party/maven-repo/`：固定 Paper API 与构建所需离线依赖仓库。

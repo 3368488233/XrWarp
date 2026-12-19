@@ -39,12 +39,15 @@ final class TeleportSettingsLoader {
     private volatile Boolean solidGroundCache;
     private volatile XrConfig.EnvironmentBounds environmentBoundsCache;
     private volatile Map<String, RegionSpec> regionCache;
-    private volatile Map<String, RegionSpec> rtpRegionCache;
-    private final Map<String, BiomeRules> biomeRuleCache = new ConcurrentHashMap<>();
+    private volatile XrConfig.TeleportDelaySettings teleportDelayCache;
+    private final WorldSettingsLoader worldLoader;
 
-    TeleportSettingsLoader(Plugin plugin, FileConfiguration cfg) {
+    TeleportSettingsLoader(Plugin plugin, FileConfiguration cfg, FileConfiguration worldsCfg) {
         this.plugin = plugin;
         this.cfg = cfg;
+        FileConfiguration effectiveWorlds = worldsCfg == null
+                ? new org.bukkit.configuration.file.YamlConfiguration() : worldsCfg;
+        this.worldLoader = new WorldSettingsLoader(plugin, cfg, effectiveWorlds);
     }
 
     // ---------- 首次进服 ----------
@@ -213,31 +216,38 @@ final class TeleportSettingsLoader {
         return built;
     }
 
+    // ---------- 传送等待与时间接管 ----------
+
+    XrConfig.TeleportDelaySettings teleportDelay() {
+        XrConfig.TeleportDelaySettings cached = teleportDelayCache;
+        if (cached != null) return cached;
+        XrConfig.TimingTakeoverSettings takeover = new XrConfig.TimingTakeoverSettings(
+                cfg.getBoolean("teleport-delay.takeover.cmi.enabled", false),
+                cfg.getBoolean("teleport-delay.takeover.cmi.commands", true),
+                cfg.getBoolean("teleport-delay.takeover.cmi.portals", true),
+                cfg.getBoolean("teleport-delay.takeover.multiverse.enabled", false),
+                cfg.getBoolean("teleport-delay.takeover.multiverse.commands", true),
+                cfg.getBoolean("teleport-delay.takeover.multiverse.portals", true),
+                cfg.getBoolean("teleport-delay.takeover.other.enabled", false)
+        );
+        XrConfig.TeleportDelaySettings built = new XrConfig.TeleportDelaySettings(
+                clamp(cfg.getInt("teleport-delay.default-seconds", 0), 0, 3600),
+                cfg.getBoolean("teleport-delay.cancel-on-move", true),
+                cfg.getBoolean("teleport-delay.cancel-on-damage", true),
+                takeover,
+                clamp(cfg.getInt("teleport-delay.command-window-ms", 3000), 200, 10_000),
+                clamp(cfg.getInt("teleport-delay.cooldown-seconds", 3), 0, 600)
+        );
+        teleportDelayCache = built;
+        return built;
+    }
+
     // ---------- RTP ----------
 
     XrConfig.RtpSettings rtp() {
         XrConfig.RtpSettings cached = rtpCache;
         if (cached != null) return cached;
-        Map<String, XrConfig.RtpWorld> worlds = new LinkedHashMap<>();
-        ConfigurationSection section = cfg.getConfigurationSection("rtp.worlds");
-        if (section != null) {
-            for (String name : section.getKeys(false)) {
-                ConfigurationSection worldSection = section.getConfigurationSection(name);
-                if (worldSection == null) continue;
-                int min = clamp(worldSection.getInt("min-distance", 1000), 0, 30_000_000);
-                int max = clamp(worldSection.getInt("max-distance", 7000), 0, 30_000_000);
-                if (max <= min) max = min == 30_000_000 ? 30_000_000 : min + 1;
-                String actualWorld = trimWorld(worldSection.getString("world", name));
-                if (actualWorld.isEmpty()) actualWorld = name;
-                worlds.put(name.toLowerCase(Locale.ROOT), new XrConfig.RtpWorld(
-                        actualWorld,
-                        clamp(worldSection.getInt("center-x", 0), -30_000_000, 30_000_000),
-                        clamp(worldSection.getInt("center-z", 0), -30_000_000, 30_000_000),
-                        min, max,
-                        worldSection.getBoolean("enabled", true)
-                ));
-            }
-        }
+        Map<String, XrConfig.RtpWorld> worlds = new LinkedHashMap<>(worldLoader.worldsMap());
         double cost = cfg.getDouble("rtp.cost", 0);
         if (!Double.isFinite(cost) || cost < 0) cost = 0;
         String defaultWorld = trimWorld(cfg.getString("rtp.default-world", ""));
@@ -280,6 +290,14 @@ final class TeleportSettingsLoader {
         );
         rtpCache = built;
         return built;
+    }
+
+    int teleportDelaySeconds(String regionId, String worldName) {
+        return worldLoader.teleportDelaySeconds(regionId, worldName, teleportDelay().defaultSeconds());
+    }
+
+    Boolean animationOverride(String regionId, String worldName) {
+        return worldLoader.animationOverride(regionId, worldName);
     }
 
     // ---------- RTP 传送动画 ----------
@@ -440,121 +458,13 @@ final class TeleportSettingsLoader {
         return immutable;
     }
 
-    /** RTP 可使用的区域；永远不包含 join，避免 RTP 抽干首次进服库存。 */
     Map<String, RegionSpec> rtpRegions() {
-        Map<String, RegionSpec> cached = rtpRegionCache;
-        if (cached != null) return cached;
-        Map<String, RegionSpec> out = new LinkedHashMap<>();
-        XrConfig.PoolSettings pool = pool();
-        int defaultMinY = search().minY();
-        int defaultMaxY = search().maxY();
-
-        ConfigurationSection section = cfg.getConfigurationSection("rtp.regions");
-        if (section != null) {
-            for (String id : section.getKeys(false)) {
-                if ("join".equalsIgnoreCase(id)) {
-                    plugin.getLogger().warning("rtp.regions.join 是保留区域，已忽略；首次进服请配置 join 段");
-                    continue;
-                }
-                ConfigurationSection region = section.getConfigurationSection(id);
-                if (region == null) continue;
-                out.put(id, buildRegion(id, region, pool, defaultMinY, defaultMaxY));
-            }
-        }
-
-        for (Map.Entry<String, XrConfig.RtpWorld> entry : rtp().worlds().entrySet()) {
-            String id = entry.getKey();
-            if ("join".equalsIgnoreCase(id)) {
-                plugin.getLogger().warning("rtp.worlds.join 是保留区域，已忽略");
-                continue;
-            }
-            if (out.containsKey(id) || !entry.getValue().enabled()) continue;
-            XrConfig.RtpWorld world = entry.getValue();
-            out.put(id, RegionSpec.builder(id, world.worldName())
-                    .shape(RegionSpec.Shape.CIRCLE)
-                    .spread(RegionSpec.Spread.UNIFORM)
-                    .center(world.centerX(), world.centerZ())
-                    .radius(world.minDistance(), world.maxDistance())
-                    .pool(pool.targetSize(), pool.batchSize(), pool.maxInFlight())
-                    .height(defaultMinY, defaultMaxY)
-                    .build());
-        }
-        Map<String, RegionSpec> immutable = Collections.unmodifiableMap(out);
-        rtpRegionCache = immutable;
-        return immutable;
+        XrConfig.SearchSettings search = search();
+        return worldLoader.rtpRegions(pool(), search.minY(), search.maxY());
     }
 
-    private RegionSpec buildRegion(String id, ConfigurationSection section,
-                                   XrConfig.PoolSettings pool,
-                                   int defaultMinY, int defaultMaxY) {
-        String world = trimWorld(section.getString("world", id));
-        if (world.isEmpty()) world = id;
-        RegionSpec.Shape shape = shapeOf(section.getString("shape", "circle"));
-        RegionSpec.Spread spread = spreadOf(section.getString("spread", "uniform"));
-        int minY = section.getInt("min-y", defaultMinY);
-        int maxY = section.getInt("max-y", defaultMaxY);
-        int poolSize = section.getInt("pool-size", pool.targetSize());
-
-        List<Double> polygonX = new ArrayList<>();
-        List<Double> polygonZ = new ArrayList<>();
-        for (String raw : section.getStringList("polygon")) {
-            String[] parts = raw == null ? new String[0] : raw.split(",");
-            if (parts.length != 2) continue;
-            try {
-                double x = Double.parseDouble(parts[0].trim());
-                double z = Double.parseDouble(parts[1].trim());
-                if (Double.isFinite(x) && Double.isFinite(z)) {
-                    polygonX.add(x);
-                    polygonZ.add(z);
-                }
-            } catch (NumberFormatException ignored) {
-                // 单个坏点跳过，不影响其余顶点
-            }
-        }
-        double[] xs = new double[polygonX.size()];
-        double[] zs = new double[polygonZ.size()];
-        for (int i = 0; i < xs.length; i++) {
-            xs[i] = polygonX.get(i);
-            zs[i] = polygonZ.get(i);
-        }
-        return RegionSpec.builder(id, world)
-                .shape(shape)
-                .spread(spread)
-                .center(section.getInt("center-x", 0), section.getInt("center-z", 0))
-                .radius(section.getInt("min-radius", 1000), section.getInt("max-radius", 7000))
-                .rect(section.getInt("min-x", -7000), section.getInt("min-z", -7000),
-                        section.getInt("max-x", 7000), section.getInt("max-z", 7000))
-                .polygon(xs, zs)
-                .pool(poolSize, pool.batchSize(), pool.maxInFlight())
-                .height(minY, maxY)
-                .build();
-    }
-
-    /** 某个区域的群系规则；区域没有单独配置时返回空规则（全放行）。 */
     BiomeRules biomeRules(String regionId) {
-        return biomeRuleCache.computeIfAbsent(regionId == null ? "" : regionId, this::buildBiomeRules);
-    }
-
-    private BiomeRules buildBiomeRules(String regionId) {
-        // 高级区域 rtp.regions.<id> 优先；简易世界列表 rtp.worlds.<id> 的 biomes /
-        // biome-weights 同样生效，否则示例配置里写的群系筛选会被静默忽略。
-        ConfigurationSection section = cfg.getConfigurationSection("rtp.regions." + regionId);
-        if (section == null) {
-            section = cfg.getConfigurationSection("rtp.worlds." + regionId);
-        }
-        if (section == null) {
-            return new BiomeRules(Set.of(), Map.of());
-        }
-        Set<String> biomes = new LinkedHashSet<>(section.getStringList("biomes"));
-        Map<String, Double> weights = new LinkedHashMap<>();
-        ConfigurationSection weightSection = section.getConfigurationSection("biome-weights");
-        if (weightSection != null) {
-            for (String key : weightSection.getKeys(false)) {
-                double weight = weightSection.getDouble(key, 1.0);
-                if (Double.isFinite(weight) && weight >= 0) weights.put(key, weight);
-            }
-        }
-        return new BiomeRules(biomes, weights);
+        return worldLoader.biomeRules(regionId);
     }
 
     // ---------- 领地 / 经济 ----------
@@ -589,24 +499,6 @@ final class TeleportSettingsLoader {
 
     private static String trimWorld(String value) {
         return value == null ? "" : value.trim();
-    }
-
-    private static RegionSpec.Shape shapeOf(String value) {
-        try {
-            return RegionSpec.Shape.valueOf(value == null ? "CIRCLE"
-                    : value.trim().toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException e) {
-            return RegionSpec.Shape.CIRCLE;
-        }
-    }
-
-    private static RegionSpec.Spread spreadOf(String value) {
-        try {
-            return RegionSpec.Spread.valueOf(value == null ? "UNIFORM"
-                    : value.trim().toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException e) {
-            return RegionSpec.Spread.UNIFORM;
-        }
     }
 
     private static XrConfig.RtpAnimationSettings.Easing easingOf(String value) {

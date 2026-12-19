@@ -45,7 +45,6 @@ import java.util.logging.Logger;
  * 非持有玩家服收到请求不会回失败结果，避免目标服无玩家时提前把请求结算为 FAILED。</p>
  */
 public final class CrossServerService {
-
     private static final String PROTOCOL = "XRW2";
     private static final String LEGACY_PROTOCOL = "XRW1";
     private static final String TYPE_REQUEST = "REQ";
@@ -57,7 +56,6 @@ public final class CrossServerService {
     /** 请求去重表的硬上限；超出后按时间淘汰，绝不让 Redis 洪泛把内存撑爆。 */
     private static final int MAX_SEEN_REQUESTS = 4096;
     private static final int MAX_SEEN_NONCES = 8192;
-
     private final Plugin plugin;
     private final SchedulerAdapter scheduler;
     private final XrConfig config;
@@ -76,7 +74,6 @@ public final class CrossServerService {
     private final AtomicLong legacyRejectedCount = new AtomicLong();
     private final AtomicLong nonHolderResultRejectedCount = new AtomicLong();
     private final AtomicLong weakSecretRejectedCount = new AtomicLong();
-
     private volatile XrConfig.CrossServerSettings settings;
     private volatile XrConfig.RedisSettings redisSettings;
     private volatile RedisBus redis;
@@ -258,28 +255,29 @@ public final class CrossServerService {
      */
     public void send(CommandSender sender, String playerName, String targetServer) {
         if (!active) {
-            sender.sendMessage(Messages.error("跨服传送未启用"));
+            Messages.sendError(sender, "crossserver.disabled", "跨服传送未启用");
             return;
         }
         if (!hasCrossServerAccess(sender)) {
-            sender.sendMessage(Messages.error("你没有跨服传送权限"));
+            Messages.sendError(sender, "crossserver.no-permission", "你没有跨服传送权限");
             return;
         }
         if (!validPlayerName(playerName)) {
-            sender.sendMessage(Messages.error("玩家名不合法"));
+            Messages.sendError(sender, "crossserver.invalid-player", "玩家名不合法");
             return;
         }
         if (!validId(targetServer)) {
-            sender.sendMessage(Messages.error("目标服名不合法"));
+            Messages.sendError(sender, "crossserver.invalid-server", "目标服名不合法");
             return;
         }
         if (targetServer.equalsIgnoreCase(settings.serverId())) {
-            sender.sendMessage(Messages.error("目标服不能是本服"));
+            Messages.sendError(sender, "crossserver.same-server", "目标服不能是本服");
             return;
         }
         if (!settings.allowedServers().isEmpty()
                 && settings.allowedServers().stream().noneMatch(targetServer::equalsIgnoreCase)) {
-            sender.sendMessage(Messages.error("目标服不在 cross-server.allowed-servers 中"));
+            Messages.sendError(sender, "crossserver.server-not-allowed",
+                    "目标服不在 cross-server.allowed-servers 中");
             return;
         }
         String requester = requesterKey(sender);
@@ -287,7 +285,8 @@ public final class CrossServerService {
         long last = lastRequestAt.getOrDefault(requester, 0L);
         if (settings.cooldownSeconds() > 0 && now - last < settings.cooldownSeconds() * 1000L) {
             long wait = settings.cooldownSeconds() - Math.max(0, (now - last) / 1000L);
-            sender.sendMessage(Messages.error("跨服请求冷却中，还需 " + wait + " 秒"));
+            Messages.sendError(sender, "crossserver.cooldown",
+                    "跨服请求冷却中，还需 {seconds} 秒", "seconds", wait);
             return;
         }
         lastRequestAt.put(requester, now);
@@ -306,7 +305,8 @@ public final class CrossServerService {
         if (!redisConnected() || redis == null) {
             // 本地找不到玩家且没有 Redis 时，这次请求根本没有发出；不能白占冷却。
             lastRequestAt.remove(requester, now);
-            sender.sendMessage(Messages.error("玩家不在本服；跨服请求需要启用 Redis 并让各服连接同一个 Redis"));
+            Messages.sendError(sender, "crossserver.player-not-online",
+                    "玩家不在本服；跨服请求需要启用 Redis 并让各服连接同一个 Redis");
             return;
         }
         String requestId = UUID.randomUUID().toString();
@@ -317,7 +317,8 @@ public final class CrossServerService {
                 settings.serverId(), targetServer, TransferRecord.State.REQUESTED,
                 "等待玩家所在服响应", now, now));
         publishSigned(CrossServerCrypto.requestPayload(requestId, settings.serverId(), targetServer, playerName, now));
-        sender.sendMessage(Messages.msg("已向 " + targetServer + " 发送跨服请求，等待玩家所在服响应"));
+        Messages.sendMsg(sender, "crossserver.request-sent",
+                "已向 {server} 发送跨服请求，等待玩家所在服响应", "server", targetServer);
         long timeoutTicks = Math.max(20L, settings.requestTimeoutMs() / 50L);
         try {
             scheduler.runLater(() -> timeout(requestId), timeoutTicks);
@@ -325,7 +326,6 @@ public final class CrossServerService {
             timeout(requestId);
         }
     }
-
     private void transferLocal(Player player, String targetServer, String requestId,
                                String requesterName, UUID requesterUuid, boolean remoteRequest,
                                String requesterServer) {
@@ -334,7 +334,8 @@ public final class CrossServerService {
                 long now = System.currentTimeMillis();
                 if (!player.isOnline()) {
                     failTransfer(requestId, player, targetServer, requesterName, requesterUuid,
-                            remoteRequest, requesterServer, "玩家已离线", now);
+                            remoteRequest, requesterServer,
+                            Messages.body("crossserver.player-offline", "玩家已离线"), now);
                     return;
                 }
                 try {
@@ -351,21 +352,26 @@ public final class CrossServerService {
                                 player.getName(), true, now);
                     } else {
                         notifyRequester(requesterName, requesterUuid, true,
-                                "已把 " + player.getName() + " 提交传送到 " + targetServer);
+                                Messages.body("crossserver.submitted",
+                                        "已把 {player} 提交传送到 {server}",
+                                        "player", player.getName(), "server", targetServer));
                     }
                 } catch (Throwable t) {
                     failTransfer(requestId, player, targetServer, requesterName, requesterUuid,
-                            remoteRequest, requesterServer, "代理通道发送失败：" + t.getMessage(), now);
+                            remoteRequest, requesterServer,
+                            Messages.body("crossserver.proxy-failed",
+                                    "代理通道发送失败：{reason}", "reason", t.getMessage()), now);
                 }
             });
         } catch (Throwable t) {
             // 玩家退出/服务端关闭时调度器可能拒绝任务；必须结算这次请求，不能只占冷却。
             failTransfer(requestId, player, targetServer, requesterName, requesterUuid,
-                    remoteRequest, requesterServer, "传送调度失败：" + t.getMessage(),
+                    remoteRequest, requesterServer,
+                    Messages.body("crossserver.schedule-failed",
+                            "传送调度失败：{reason}", "reason", t.getMessage()),
                     System.currentTimeMillis());
         }
     }
-
     private void failTransfer(String requestId, Player player, String targetServer,
                               String requesterName, UUID requesterUuid, boolean remoteRequest,
                               String requesterServer, String detail, long now) {
@@ -378,7 +384,6 @@ public final class CrossServerService {
             notifyRequester(requesterName, requesterUuid, false, detail);
         }
     }
-
     private void timeout(String requestId) {
         Pending wait = pending.remove(requestId);
         if (wait == null) return;
@@ -389,9 +394,8 @@ public final class CrossServerService {
                 settings.serverId(), wait.targetServer(), TransferRecord.State.TIMEOUT,
                 "等待玩家所在服响应超时", wait.createdAt(), now));
         notifyRequester(wait.requesterName(), wait.requesterUuid(), false,
-                "跨服请求超时，玩家所在服没有响应");
+                Messages.body("crossserver.timeout", "跨服请求超时，玩家所在服没有响应"));
     }
-
     private void onRedisMessage(String channel, String message) {
         if (message == null || message.length() > MAX_MESSAGE) {
             authFailureCount.incrementAndGet();
@@ -544,9 +548,16 @@ public final class CrossServerService {
                 settings.serverId(), wait.targetServer(),
                 success ? TransferRecord.State.SUCCESS : TransferRecord.State.FAILED,
                 success ? "目标服已接受传送" : "目标服执行失败", wait.createdAt(), now));
-        notifyRequester(wait.requesterName(), wait.requesterUuid(), success,
-                success ? "已把 " + wait.playerName() + " 提交传送到 " + wait.targetServer()
-                        : "跨服传送失败：目标服执行失败");
+        if (success) {
+            notifyRequester(wait.requesterName(), wait.requesterUuid(), true,
+                    Messages.body("crossserver.submitted",
+                            "已把 {player} 提交传送到 {server}",
+                            "player", wait.playerName(), "server", wait.targetServer()));
+        } else {
+            notifyRequester(wait.requesterName(), wait.requesterUuid(), false,
+                    Messages.body("crossserver.failed", "跨服传送失败：{reason}",
+                            "reason", Messages.body("crossserver.target-failed", "目标服执行失败")));
+        }
     }
 
     private void publishHeartbeat() {
@@ -642,25 +653,18 @@ public final class CrossServerService {
     }
 
     public List<String> networkLines() {
-        List<String> lines = new ArrayList<>();
-        lines.add("本服 id=" + serverId()
-                + "，状态=" + (enabled() ? "启用" : "关闭")
-                + "，Redis=" + (redisConnected() ? "已连接"
-                : (redis == null ? "未启用/连接失败" : "重连中"))
-                + "，等待结果=" + pending.size());
+        List<String> lines = new ArrayList<>(List.of("本服 id=" + serverId()
+                + "，状态=" + (enabled() ? "启用" : "关闭") + "，Redis=" + (redisConnected() ? "已连接"
+                : (redis == null ? "未启用/连接失败" : "重连中")) + "，等待结果=" + pending.size()));
         long now = System.currentTimeMillis();
-        servers.entrySet().stream()
-                .sorted(Map.Entry.<String, Long>comparingByValue(Comparator.reverseOrder()))
-                .limit(32)
-                .forEach(entry -> lines.add("§8 - " + entry.getKey()
+        servers.entrySet().stream().sorted(Map.Entry.<String, Long>comparingByValue(Comparator.reverseOrder()))
+                .limit(32).forEach(entry -> lines.add("§8 - " + entry.getKey()
                         + " 最后心跳 " + Math.max(0, (now - entry.getValue()) / 1000) + "s 前"));
         return lines;
     }
-
     private static String requesterKey(CommandSender sender) {
         return sender instanceof Player player ? player.getUniqueId().toString() : "CONSOLE";
     }
-
     private static UUID requesterUuid(CommandSender sender) {
         return sender instanceof Player player ? player.getUniqueId() : null;
     }
@@ -677,7 +681,7 @@ public final class CrossServerService {
         Player target = player;
         try {
             scheduler.runAtEntity(target, () -> {
-                if (target.isOnline()) target.sendMessage(text);
+                if (target.isOnline()) Messages.notify(target, text);
             });
         } catch (Throwable t) {
             logger.log(Level.FINE, "跨服结果消息发送失败：" + t.getMessage(), t);
@@ -761,11 +765,9 @@ public final class CrossServerService {
         if (distinct < 8) return null;
         return value;
     }
-
     private static boolean validId(String value) {
         return CrossServerCrypto.validId(value);
     }
-
     private static boolean validChannel(String value) {
         return CrossServerCrypto.validChannel(value);
     }

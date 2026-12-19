@@ -1,0 +1,62 @@
+# ============================================================
+# XrWarp 世界配置（类似 Multiverse 的 worlds.yml）
+# ------------------------------------------------------------
+# 每个顶层 key 就是一个 RTP 目标 / 区域 id，也是 /xrwarp rtp <id> 的参数。
+# 一个世界单独一段，可分别设置采样范围、区域形状、传送等待秒数和动画开关。
+#
+# 兼容说明：
+#   - 旧版 config.yml 里的 rtp.worlds / rtp.regions 仍会被读取；
+#     同名 id 以本文件为准，升级时旧内容会自动迁移到这里。
+#   - 未写 teleport-delay-seconds 时，使用 config.yml 的
+#     teleport-delay.default-seconds；0 表示立即传送。
+#   - animation: false 可单独关闭该世界的传送动画；未写或 true 时跟随
+#     config.yml 的 rtp.animation.enabled（全局总闸关闭时不播放）。
+#
+# 常用字段：
+#   world: 实际世界名（key 与世界名不同时填写）
+#   enabled: 是否启用该目标
+#   center-x / center-z: 采样圆心
+#   min-distance / max-distance: 圆形范围（等同于 min-radius / max-radius）
+#   min-y / max-y: 允许落点高度；不写跟随 search.min-y / search.max-y
+#   pool-size: 该区域点池目标库存；不写跟随 rtp.pool.target-size
+#   teleport-delay-seconds: 传送前等待秒数（0..3600，0 表示立即）
+#   animation: 该世界是否播放传送动画（true / false；不写跟随全局）
+#
+# 高级形状（默认 circle，需要时取消注释对应字段）：
+#   shape: circle | square | rectangle | polygon
+#   spread: uniform | center | ring
+#   min-radius / max-radius: 圆形半径范围
+#   min-x / min-z / max-x / max-z: 方形/矩形边界
+#   polygon: 仅 shape=polygon 使用，每行 "x,z"
+#   biomes: 只允许这些群系；留空表示不筛选
+#   biome-weights: 群系权重，未列出的群系按 1.0 处理
+# ============================================================
+
+world:
+  # 实际世界名。key 与真实世界名不同时，用这里指定真实世界。
+  world: world
+  # 是否启用这个 RTP 目标。
+  enabled: true
+  # 采样圆心 X。
+  center-x: 0
+  # 采样圆心 Z。
+  center-z: 0
+  # 距圆心最小距离（方块）。
+  min-distance: 1000
+  # 距圆心最大距离（方块）。
+  max-distance: 7000
+  # 该世界传送前等待秒数；不写则使用 config.yml 的 teleport-delay.default-seconds。
+  teleport-delay-seconds: 0
+  # 该世界是否播放传送动画；false 单独关闭，true 跟随 rtp.animation.enabled 总闸。
+  animation: true
+  # min-y: 30
+  # max-y: 200
+  # pool-size: 4
+  # shape: circle
+  # spread: uniform
+  # biomes:
+  #   - plains
+  #   - forest
+  # biome-weights:
+  #   plains: 3
+  #   forest: 1

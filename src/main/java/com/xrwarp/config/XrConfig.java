@@ -2,19 +2,26 @@ package com.xrwarp.config;
 
 import com.xrwarp.random.BiomeRules;
 import com.xrwarp.random.RegionSpec;
+import com.xrwarp.util.Messages;
 import org.bukkit.Material;
+import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.Plugin;
 
 import java.io.File;
 import java.io.IOException;
-import java.util.concurrent.atomic.AtomicLong;
-
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * 配置只读视图。所有业务模块通过本类读取配置，禁止直接调用 saveConfig()。
@@ -34,10 +41,13 @@ public final class XrConfig {
     private volatile FileConfiguration cfg;
     private volatile NetworkSettingsLoader networkLoader;
     private volatile TeleportSettingsLoader teleportLoader;
+    private volatile Messages.Settings messageSettings = Messages.Settings.defaults();
+    private volatile Map<String, String> messageTemplates = Map.of();
 
     /** 已构建但尚未发布的完整配置快照；可在异步线程准备，主线程只做原子替换。 */
     public record Snapshot(FileConfiguration cfg, NetworkSettingsLoader network,
-                           TeleportSettingsLoader teleport) {
+                           TeleportSettingsLoader teleport, Messages.Settings messages,
+                           Map<String, String> messageTemplates) {
     }
 
     public XrConfig(Plugin plugin) {
@@ -48,42 +58,151 @@ public final class XrConfig {
     public void reload() {
         plugin.reloadConfig();
         FileConfiguration next = plugin.getConfig();
-        applySnapshot(prepareSnapshot(next));
+        FileConfiguration worlds = loadAuxFromDiskOrDefaults("worlds.yml", next);
+        FileConfiguration messages = loadAuxFromDiskOrDefaults("messages.yml", next);
+        applySnapshot(prepareSnapshot(next, worlds, messages));
     }
 
     /** 在任意线程构建不可变配置快照；不修改当前生效配置。 */
     public Snapshot prepareSnapshot(FileConfiguration next) {
         if (next == null) throw new IllegalArgumentException("配置为空");
-        return new Snapshot(next, new NetworkSettingsLoader(plugin, next),
-                new TeleportSettingsLoader(plugin, next));
+        FileConfiguration worlds = loadAuxFromDiskOrDefaults("worlds.yml", next);
+        FileConfiguration messages = loadAuxFromDiskOrDefaults("messages.yml", next);
+        return prepareSnapshot(next, worlds, messages);
     }
 
-    /** 从磁盘读取 config.yml 并构建快照；只应在异步线程调用。 */
+    /** 使用显式 worlds.yml / messages.yml 构建快照，便于测试与磁盘重载复用。 */
+    public Snapshot prepareSnapshot(FileConfiguration next, FileConfiguration worlds,
+                                    FileConfiguration messageYaml) {
+        if (next == null) throw new IllegalArgumentException("配置为空");
+        FileConfiguration worldCfg = worlds == null ? new YamlConfiguration() : worlds;
+        FileConfiguration messageCfg = messageYaml == null ? new YamlConfiguration() : messageYaml;
+        Messages.Settings settings = buildMessageSettings(next);
+        Map<String, String> templates = Collections.unmodifiableMap(
+                new LinkedHashMap<>(Messages.flatten(messageCfg)));
+        return new Snapshot(next, new NetworkSettingsLoader(plugin, next),
+                new TeleportSettingsLoader(plugin, next, worldCfg), settings, templates);
+    }
+
+    /** 从磁盘读取 config.yml / worlds.yml / messages.yml 并构建快照；只应在异步线程调用。 */
     @SuppressWarnings("deprecation")
     public Snapshot loadSnapshotFromDisk() throws IOException {
-        File file = new File(plugin.getDataFolder(), "config.yml");
+        File dataFolder = plugin.getDataFolder();
+        File file = new File(dataFolder, "config.yml");
         YamlConfiguration yaml = new YamlConfiguration();
         if (file.isFile()) {
             try {
                 yaml.load(file);
-            } catch (org.bukkit.configuration.InvalidConfigurationException e) {
+            } catch (InvalidConfigurationException e) {
                 throw new IOException("config.yml 格式无效：" + e.getMessage(), e);
             }
         } else {
             // 首次启动/测试桩没有落盘文件时退回当前内存配置快照。
-            FileConfiguration current = plugin.getConfig();
-            return prepareSnapshot(current);
+            return prepareSnapshot(plugin.getConfig());
         }
-        return prepareSnapshot(yaml);
+        return prepareSnapshot(yaml,
+                loadAuxFromDiskOrDefaults("worlds.yml", yaml),
+                loadAuxFromDiskOrDefaults("messages.yml", yaml));
+    }
+
+    private FileConfiguration loadAuxFromDiskOrDefaults(String name, FileConfiguration mainCfg) {
+        File dataFolder = plugin.getDataFolder();
+        File file = dataFolder == null ? new File(name) : new File(dataFolder, name);
+        if (file.isFile()) {
+            try {
+                return loadYamlFile(file, name);
+            } catch (IOException e) {
+                plugin.getLogger().warning(name + " 读取失败，已回退内置默认值：" + e.getMessage());
+            }
+        }
+        // 没有 worlds.yml 且用户仍使用旧版 rtp.worlds / rtp.regions 时，只加载旧段，
+        // 不混入内置示例世界，避免升级瞬间凭空多出一个 world 目标。
+        if ("worlds.yml".equals(name) && hasLegacyWorldSections(mainCfg)) {
+            return new YamlConfiguration();
+        }
+        return loadBundled(name);
+    }
+
+    private static boolean hasLegacyWorldSections(FileConfiguration cfg) {
+        if (cfg == null) return false;
+        ConfigurationSection worlds = cfg.getConfigurationSection("rtp.worlds");
+        ConfigurationSection regions = cfg.getConfigurationSection("rtp.regions");
+        return (worlds != null && !worlds.getKeys(false).isEmpty())
+                || (regions != null && !regions.getKeys(false).isEmpty());
+    }
+
+    private FileConfiguration loadBundled(String name) {
+        FileConfiguration out = new YamlConfiguration();
+        try (InputStream stream = plugin.getResource(name)) {
+            if (stream != null) {
+                out.load(new InputStreamReader(stream, StandardCharsets.UTF_8));
+                return out;
+            }
+        } catch (IOException | InvalidConfigurationException | RuntimeException ignored) {
+            // 资源不可读时再尝试类加载器（单元测试没有插件实例资源）。
+        }
+        try (InputStream stream = XrConfig.class.getClassLoader().getResourceAsStream(name)) {
+            if (stream != null) {
+                out.load(new InputStreamReader(stream, StandardCharsets.UTF_8));
+                return out;
+            }
+        } catch (IOException | InvalidConfigurationException ignored) {
+            // 回退空配置；调用方仍可通过旧版 config.yml 段工作。
+        }
+        return out;
+    }
+
+    private static YamlConfiguration loadYamlFile(File file, String label) throws IOException {
+        YamlConfiguration yaml = new YamlConfiguration();
+        try {
+            yaml.load(file);
+        } catch (InvalidConfigurationException e) {
+            throw new IOException(label + " 格式无效：" + e.getMessage(), e);
+        }
+        return yaml;
+    }
+
+    private Messages.Settings buildMessageSettings(FileConfiguration next) {
+        String rawPosition = next.getString("messages.position", "actionbar");
+        Messages.DisplayPosition position = Messages.parsePosition(rawPosition);
+        if (rawPosition != null && !rawPosition.isBlank()) {
+            String normalized = rawPosition.trim().toLowerCase(Locale.ROOT);
+            if (!normalized.equals("chat") && !normalized.equals("actionbar")
+                    && !normalized.equals("action-bar") && !normalized.equals("action_bar")
+                    && !normalized.equals("title")) {
+                plugin.getLogger().warning("messages.position 非法，已回退 actionbar：" + rawPosition);
+            }
+        }
+        String prefix = next.getString("messages.prefix", "&b[XrWarp] &r");
+        if (prefix == null) prefix = "&b[XrWarp] &r";
+        int fadeIn = clampInt(next.getInt("messages.title.fade-in-ms", 0), 0, 10_000);
+        int stay = clampInt(next.getInt("messages.title.stay-ms", 1500), 100, 60_000);
+        int fadeOut = clampInt(next.getInt("messages.title.fade-out-ms", 300), 0, 10_000);
+        return new Messages.Settings(position, prefix, fadeIn, stay, fadeOut);
+    }
+
+    private static int clampInt(int value, int lo, int hi) {
+        return Math.max(lo, Math.min(hi, value));
     }
 
     /** 主线程原子替换整个快照；并发读取不会看到“新 cfg + 旧加载器”的混合状态。 */
     public void applySnapshot(Snapshot next) {
         if (next == null) throw new IllegalArgumentException("配置快照为空");
+        this.messageSettings = next.messages() == null ? Messages.Settings.defaults() : next.messages();
+        this.messageTemplates = next.messageTemplates() == null ? Map.of() : next.messageTemplates();
+        Messages.configure(this.messageSettings, this.messageTemplates);
         this.cfg = next.cfg();
         this.networkLoader = next.network();
         this.teleportLoader = next.teleport();
         reloadEpoch.incrementAndGet();
+    }
+
+    public Messages.Settings messageSettings() {
+        return messageSettings;
+    }
+
+    public Map<String, String> messageTemplates() {
+        return messageTemplates;
     }
 
     /** 配置代次：每次原子替换递增，异步搜索提交前捕获、最终传送前比对。 */
@@ -173,6 +292,29 @@ public final class XrConfig {
         return teleportLoader.rtp();
     }
 
+    /** 传送前等待时间与第三方时间接管配置。 */
+    public TeleportDelaySettings teleportDelay() {
+        return teleportLoader.teleportDelay();
+    }
+
+    /**
+     * 解析某个 RTP 区域或目标世界实际生效的等待秒数：
+     * worlds.yml 对应世界/区域 > 世界名匹配项 > config.yml 的 teleport-delay.default-seconds。
+     */
+    public int teleportDelaySeconds(String regionId, String worldName) {
+        return teleportLoader.teleportDelaySeconds(regionId, worldName);
+    }
+
+    /** 解析某世界的动画开关覆盖：null 表示跟随 rtp.animation.enabled。 */
+    public Boolean animationOverride(String regionId, String worldName) {
+        return teleportLoader.animationOverride(regionId, worldName);
+    }
+
+    /** 世界配置是否单独禁用了动画（true 表示明确关闭，会压过全局动画总闸）。 */
+    public boolean animationDisabledForWorld(String regionId, String worldName) {
+        return Boolean.FALSE.equals(animationOverride(regionId, worldName));
+    }
+
     // ---------- RTP 传送动画 ----------
 
     /**
@@ -257,7 +399,35 @@ public final class XrConfig {
     }
 
     public record RtpWorld(String worldName, int centerX, int centerZ, int minDistance,
-                           int maxDistance, boolean enabled) {
+                           int maxDistance, boolean enabled, int teleportDelaySeconds,
+                           Boolean animationEnabled) {
+        /** 旧签名兼容：未写等待时间（继承全局），动画跟随全局。 */
+        public RtpWorld(String worldName, int centerX, int centerZ, int minDistance,
+                        int maxDistance, boolean enabled) {
+            this(worldName, centerX, centerZ, minDistance, maxDistance, enabled, -1, null);
+        }
+    }
+
+    /** 第三方插件传送的“时间接管”开关；与动画接管 integrations 完全独立。 */
+    public record TimingTakeoverSettings(boolean cmiEnabled, boolean cmiCommands, boolean cmiPortals,
+                                         boolean multiverseEnabled, boolean multiverseCommands,
+                                         boolean multiversePortals, boolean otherEnabled) {
+        public boolean anyEnabled() {
+            return (cmiEnabled && (cmiCommands || cmiPortals))
+                    || (multiverseEnabled && (multiverseCommands || multiversePortals))
+                    || otherEnabled;
+        }
+    }
+
+    public record TeleportDelaySettings(int defaultSeconds, boolean cancelOnMove,
+                                        boolean cancelOnDamage, TimingTakeoverSettings takeover,
+                                        int commandWindowMs, int cooldownSeconds) {
+        /** 旧签名兼容：未配置时使用 3 秒默认间隔。 */
+        public TeleportDelaySettings(int defaultSeconds, boolean cancelOnMove,
+                                     boolean cancelOnDamage, TimingTakeoverSettings takeover,
+                                     int commandWindowMs) {
+            this(defaultSeconds, cancelOnMove, cancelOnDamage, takeover, commandWindowMs, 3);
+        }
     }
 
     public record RtpSettings(String defaultWorld, int cooldownSeconds, double cost,

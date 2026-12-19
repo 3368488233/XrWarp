@@ -1,5 +1,24 @@
 # 版本变更记录
 
+## 2.3.2 — 2026-12-19 第四轮 每世界传送等待、独立接管与配置/消息外部化
+
+### 新增与改进
+
+- **配置拆分与自动迁移**：新增 `worlds.yml`（类似 Multiverse，每个世界/区域一段：采样范围、形状、群系、`teleport-delay-seconds`、`animation`）与 `messages.yml`（全部可编辑文案与占位符）；`config.yml` 保留主配置（`messages`、`teleport-delay`、`integrations` 公共项等）。旧 `config.yml` 中 `rtp.worlds` / `rtp.regions` 保持读取；缺少 `worlds.yml` 时首次启动自动迁移（排除 `join`、去重、日志记录条数），已有 `worlds.yml`/`messages.yml` 永不覆盖。优先级：`worlds.yml` 同名 > 旧 `rtp.regions` 同名 > 旧 `rtp.worlds` 同名 > 按世界名匹配 > 全局默认。
+- **每世界传送倒计时**：全局 `teleport-delay.default-seconds` + 世界覆盖 `teleport-delay-seconds`（`0` 立即传送）；最终准入通过后按秒倒计时，移动超半格/受伤/外部传送可配置取消，退出/死亡静默取消并释放点池票据；倒计时中重复 RTP 直接提示“你正在传送中，请稍候”；独立 `teleport-delay.cooldown-seconds` 冷却；新增 `TeleportCountdownService` 与 `xrwarp.delay.bypass`（默认 false）。
+- **时间接管与动画接管完全独立**：`teleport-delay.takeover.{cmi,multiverse,other}` 只接管第三方传送等待倒计时（取消原事件并按延时结束直传/可选动画），`integrations.*` 只接管动画过场；独立开关、独立冷却、独立命令归因窗口，可任意组合。Folia 仅允许时间接管；世界 `animation: false` 覆盖动画接管；新增 `xrwarp.animation.bypass`（默认 false）。
+- **玩家提示位置与文案外置**：`messages.position` 支持 `actionbar`（默认，类似 CMI 随机传送提示位置）、`chat`（聊天栏）、`title`（屏幕中央，可配 fade/stay 毫秒）；`Messages` 新增 `DisplayPosition`/`Settings`/`notify*`，命令与后台输出仍走聊天栏；错误/成功提示保留红/绿语义并避免颜色码重复叠加；`messages.yml` 缺失键回退内置中文默认。
+- **审计与性能**：修复倒计时启动/重调度失败遗留僵尸会话与资源不释放；修复时间/动画归因窗口互相污染；倒计时逐秒更新复用占位符数组与对象；分离 `RtpModule` 错误/成功消息键；显式保留 `TeleportService` 旧构造/旧签名与收费未知扣费语义。
+- **兼容性**：版本保持 2.3.2；公共 API、现有配置键、命令名称/别名、消息占位符、数据格式兼容；默认权限值 `xrwarp.rtp=true`、`xrwarp.crossserver=false`、`xrwarp.admin=false` 不变；Redis 空/弱密钥继续 fail-closed。
+- **测试**：默认测试 133 → **172 项 / 62 个测试类**；新增 `WorldConfigSplitTest`（7）、`TeleportCountdownServiceTest`（10）、`TeleportTakeoverTest`（11）、`MessagesDisplayTest`（7）、`PluginConfigFilesTest`（2）与 CMI/MV/通用假插件夹具，并扩展 `RtpFinalAuthorizationTest`（3）；修复 `TeleportCountdownServiceTest` 在 JDK21 API 下的 `PlayerDeathEvent` 构造兼容。
+
+### 验证
+
+- JDK17 `mvn -B clean verify`：172 tests / 0 failures / 0 errors / 0 skipped，10 组 JaCoCo 门槛与许可证通过，BUILD SUCCESS；JDK21 同样 172 tests BUILD SUCCESS；JDK17 全新自定义仓库 `mvn -B -Dmaven.repo.local=/tmp/xrwarp-features-m2 clean verify` 172 tests BUILD SUCCESS（`DependencyLockTest` 不依赖 `~/.m2`）；JDK17/JDK21 `mvn -B -Psecurity verify` 均 BUILD SUCCESS（SpotBugs 0、OSV 4 个运行时依赖 0 漏洞、许可证通过）。
+- 定向回归：`PaidRtpCrashRecoveryTest,PaidRtpWithdrawUnknownTest` 9 tests 通过；功能/安全定向 42 tests 通过；`bash verification/verify-license.sh target/XrWarp-2.3.2.jar` 退出码 0；权限默认值与弱密钥断言记录于 `permission-defaults-2.3.2-features.log`。
+- 真实矩阵：Paper 26.4 + Folia 26.3 真实服务端与客户端全部 PASS（首登、RTP、权限拒绝/授权 send、admin status/reload、重进、正常关服，日志无 ERROR/SEVERE/ThreadAccess）；代理三节点（Velocity 4.3.1 + 3×Folia 26.3 + MariaDB 10.11.20 utf8mb4 + Redis 7.2.5 + 客户端 26.3）PASS，审计 `SUCCESS detail=目标服已接受传送`，三后端错误关键词 0、关服排空 15 行。矩阵脚本因默认提示位置改为 actionbar，在临时测试配置中显式切到 chat 以采集聊天日志。
+- 最终 JDK17 JAR 5,649,843 字节 SHA-256 `1a680da78c634df3502b5fc3a08b7c02324f878be88902a2ffb4d802b2467d96`；证据见 `VERIFICATION.md` 第 0.00 节与 `verification/logs/verify-2.3.2-features-*`、`server-matrix-20261219-193845-*`、`proxy-e2e-2.3.2-features-*`。
+
 ## 2.3.2 — 2026-12-18 第三轮 97.0 → 100 分 P1-01 扣费未知状态
 
 ### 修复

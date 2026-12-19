@@ -48,18 +48,19 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
     /** 供 Paper Brigadier 命令桥复用；不依赖 Bukkit 的 Command 对象。 */
     public boolean run(CommandSender sender, String[] args) {
         if (!hasAdminAccess(sender)) {
-            sender.sendMessage(Messages.error("你没有管理权限"));
+            Messages.sendError(sender, "command.no-permission", "你没有管理权限");
             return true;
         }
         if (args.length == 0) {
-            sender.sendMessage(Messages.msg("&b/xrwarpadmin reload|status|providers|pool|network|clear <玩家>"
-                    + "|doctor|rtpstats|check <世界> <x> <z> [minY maxY]|migrate"));
+            Messages.sendMsg(sender, "command.admin-usage",
+                    "&b/xrwarpadmin reload|status|providers|pool|network|clear <玩家>"
+                            + "|doctor|rtpstats|check <世界> <x> <z> [minY maxY]|migrate");
             return true;
         }
         switch (args[0].toLowerCase(Locale.ROOT)) {
             case "reload" -> plugin.reloadAllAsync(
-                    () -> sender.sendMessage(Messages.ok("配置、点池、领地 provider、跨服通道已重载；"
-                            + "storage 段修改需要重启")),
+                    () -> Messages.sendOk(sender, "command.reload-success",
+                            "配置、点池、领地 provider、跨服通道已重载；storage 段修改需要重启"),
                     error -> sender.sendMessage(Messages.error(error)));
             case "status" -> status(sender);
             case "providers" -> providers(sender);
@@ -70,16 +71,18 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
             case "rtpstats" -> rtpStats(sender);
             case "check" -> check(sender, args);
             case "migrate" -> migrateLegacyH2(sender);
-            default -> sender.sendMessage(Messages.error("未知子命令"));
+            default -> Messages.sendError(sender, "command.unknown-subcommand", "未知子命令");
         }
         return true;
     }
 
     /** 再次扫描插件目录内的旧 2.1 H2 文件；磁盘与数据库操作在后台线程执行后回调主线程。 */
     private void migrateLegacyH2(CommandSender sender) {
-        sender.sendMessage("§7正在后台扫描并迁移旧 H2 数据，请稍候…");
+        Messages.sendMsg(sender, "admin.migrate-scanning", "&7正在后台扫描并迁移旧 H2 数据，请稍候…");
         plugin.migrateLegacyH2Async(report -> {
-            String prefix = report.clean() ? Messages.ok("旧 H2 迁移完成：") : Messages.error("旧 H2 迁移未完全成功：");
+            String prefix = report.clean()
+                    ? Messages.okKey("admin.migrate-done", "旧 H2 迁移完成：")
+                    : Messages.errorKey("admin.migrate-incomplete", "旧 H2 迁移未完全成功：");
             sender.sendMessage(prefix + report.summary());
             for (String error : report.errors()) {
                 sender.sendMessage("§7- " + error);
@@ -113,6 +116,19 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
                 + "，MV=" + state(integration.multiverseEnabled(), mvInstalled)
                 + "，其他插件=" + (integration.otherEnabled() ? "开" : "关")
                 + "，跨世界=" + (integration.crossWorldArrival() ? "到达下降" : "不播"));
+        XrConfig.TeleportDelaySettings delay = plugin.config().teleportDelay();
+        XrConfig.TimingTakeoverSettings timing = delay.takeover();
+        sender.sendMessage("§7第三方时间接管：CMI=" + state(timing.cmiEnabled(), cmiInstalled)
+                + "，MV=" + state(timing.multiverseEnabled(), mvInstalled)
+                + "，其他插件=" + (timing.otherEnabled() ? "开" : "关")
+                + "，等待冷却=" + delay.cooldownSeconds() + "秒");
+        sender.sendMessage("§7传送等待：默认=" + delay.defaultSeconds() + "秒，移动取消="
+                + (delay.cancelOnMove() ? "开" : "关") + "，受伤取消="
+                + (delay.cancelOnDamage() ? "开" : "关") + "，倒计时中="
+                + plugin.countdown().activeCount());
+        sender.sendMessage("§7玩家提示位置："
+                + plugin.config().messageSettings().position().name().toLowerCase(Locale.ROOT)
+                + "，RTP 区域/世界=" + plugin.config().rtpRegions().size() + " 个");
         sender.sendMessage("§7可用领地 provider：" + plugin.claims().availableProviderCount()
                 + " / " + plugin.claims().diagnostics().size());
         String poolState;
@@ -157,15 +173,16 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
     private void pool(CommandSender sender, String[] args) {
         if (args.length >= 2 && args[1].equalsIgnoreCase("scan")) {
             if (args.length < 4) {
-                sender.sendMessage(Messages.error("用法：/xrwarpadmin pool scan <区域> <数量>"));
+                Messages.sendError(sender, "admin.pool-usage", "用法：/xrwarpadmin pool scan <区域> <数量>");
                 return;
             }
             try {
                 int count = Integer.parseInt(args[3]);
                 int submitted = plugin.pools().scan(args[2], count);
-                sender.sendMessage(Messages.ok("已提交 " + submitted + " 个候选点，后台陆续进池"));
+                Messages.sendOk(sender, "admin.pool-submitted", "已提交 {count} 个候选点，后台陆续进池",
+                        "count", submitted);
             } catch (NumberFormatException e) {
-                sender.sendMessage(Messages.error("数量必须是整数"));
+                Messages.sendError(sender, "admin.pool-count-invalid", "数量必须是整数");
             }
             return;
         }
@@ -177,24 +194,25 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
 
     private void clear(CommandSender sender, String[] args) {
         if (args.length < 2) {
-            sender.sendMessage(Messages.error("用法：/xrwarpadmin clear <玩家>"));
+            Messages.sendError(sender, "admin.clear-usage", "用法：/xrwarpadmin clear <玩家>");
             return;
         }
         OfflinePlayer target = Bukkit.getOfflinePlayer(args[1]);
         if (target.getUniqueId() == null) {
-            sender.sendMessage(Messages.error("找不到该玩家"));
+            Messages.sendError(sender, "admin.player-not-found", "找不到该玩家");
             return;
         }
         // 从未进服的名字也会被 Bukkit 造出一个离线档案；这种“清除成功”是假象，直接说明。
         if (!target.hasPlayedBefore() && !target.isOnline()) {
-            sender.sendMessage(Messages.error("找不到该玩家（服务器里没有进服记录）"));
+            Messages.sendError(sender, "admin.player-no-record", "找不到该玩家（服务器里没有进服记录）");
             return;
         }
         // 共享库删除与动画恢复清理全部在后台 IO 线程完成，回调主线程回复；
         // 中断恢复记录一起清：管理员既然要求重置这个人，就不该下次上线又被送回旧出发点。
         plugin.clearPlayerDataAsync(target.getUniqueId(), args[1],
-                () -> sender.sendMessage(Messages.ok("已清除 " + args[1] + " 的首次进服记录与动画中断记录；"
-                        + "仅从未进服的新玩家会在首次登录时随机落点")),
+                () -> Messages.sendOk(sender, "admin.clear-success",
+                        "已清除 {player} 的首次进服记录与动画中断记录；"
+                                + "仅从未进服的新玩家会在首次登录时随机落点", "player", args[1]),
                 error -> sender.sendMessage(Messages.error(error)));
     }
 
@@ -261,8 +279,12 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
                         + Math.min(bounds.maxY(), world.getMaxHeight() - 1));
             }
         }
-        if (issues == 0) sender.sendMessage(Messages.ok("未发现配置或运行异常"));
-        else sender.sendMessage(Messages.error("发现 " + issues + " 项需要处理，请按上面警告修改配置或加载世界"));
+        if (issues == 0) {
+            Messages.sendOk(sender, "admin.doctor-no-issues", "未发现配置或运行异常");
+        } else {
+            Messages.sendError(sender, "admin.doctor-issues",
+                    "发现 {count} 项需要处理，请按上面警告修改配置或加载世界", "count", issues);
+        }
     }
 
     /** 运行统计只读快照，用于观察搜索成功率、耗时与背压；不包含任何玩家标识。 */
@@ -295,12 +317,14 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
     /** 管理员检查单个坐标为何能或不能落点；只读取区块，不做领地查询。 */
     private void check(CommandSender sender, String[] args) {
         if (args.length < 4 || args.length > 6) {
-            sender.sendMessage(Messages.error("用法：/xrwarpadmin check <世界> <x> <z> [minY maxY]"));
+            Messages.sendError(sender, "admin.check-usage",
+                    "用法：/xrwarpadmin check <世界> <x> <z> [minY maxY]");
             return;
         }
         World world = Bukkit.getWorld(args[1]);
         if (world == null) {
-            sender.sendMessage(Messages.error("世界未加载：" + args[1]));
+            Messages.sendError(sender, "admin.world-not-loaded", "世界未加载：{world}",
+                    "world", args[1]);
             return;
         }
         double px;
@@ -309,12 +333,12 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
             px = Double.parseDouble(args[2]);
             pz = Double.parseDouble(args[3]);
         } catch (NumberFormatException e) {
-            sender.sendMessage(Messages.error("x/z 必须是数字"));
+            Messages.sendError(sender, "admin.check-number", "x/z 必须是数字");
             return;
         }
         if (!Double.isFinite(px) || !Double.isFinite(pz)
                 || Math.abs(px) > 30_000_000 || Math.abs(pz) > 30_000_000) {
-            sender.sendMessage(Messages.error("x/z 超出有限坐标范围"));
+            Messages.sendError(sender, "admin.check-range", "x/z 超出有限坐标范围");
             return;
         }
         int minY = plugin.config().search().minY();
@@ -324,12 +348,12 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
                 minY = Integer.parseInt(args[4]);
                 if (args.length == 6) maxY = Integer.parseInt(args[5]);
             } catch (NumberFormatException e) {
-                sender.sendMessage(Messages.error("minY/maxY 必须是整数"));
+                Messages.sendError(sender, "admin.check-y-integer", "minY/maxY 必须是整数");
                 return;
             }
         }
         if (maxY <= minY) {
-            sender.sendMessage(Messages.error("maxY 必须大于 minY"));
+            Messages.sendError(sender, "admin.check-y-order", "maxY 必须大于 minY");
             return;
         }
         final int x = (int) Math.floor(px);
@@ -342,16 +366,17 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
         try {
             load = world.getChunkAtAsync(chunkX, chunkZ, true);
         } catch (Throwable t) {
-            sender.sendMessage(Messages.error("当前服务端不支持异步区块加载，无法安全检查"));
+            Messages.sendError(sender, "admin.check-async-unsupported",
+                    "当前服务端不支持异步区块加载，无法安全检查");
             return;
         }
         if (load == null) {
-            sender.sendMessage(Messages.error("区块加载任务提交失败"));
+            Messages.sendError(sender, "admin.check-submit-failed", "区块加载任务提交失败");
             return;
         }
         load.orTimeout(8, TimeUnit.SECONDS).whenComplete((chunk, error) -> {
             if (error != null || chunk == null) {
-                reply(sender, Messages.error("区块加载失败或超时，请稍后再试"));
+                reply(sender, Messages.errorKey("admin.check-load-failed", "区块加载失败或超时，请稍后再试"));
                 return;
             }
             try {
@@ -363,14 +388,16 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
                             + "）坐标 " + x + "," + z + "，输入高度=" + low + ".." + high
                             + "，维度有效=" + bounds.minY() + ".." + bounds.maxY() + "；";
                     if (result.safe()) {
-                        reply(sender, prefix + Messages.ok("可落点，地面 Y=" + result.groundY()
-                                + "，脚 Y=" + SafetyGate.standingY(result.groundY())));
+                        reply(sender, prefix + Messages.okKey("admin.check-safe",
+                                "可落点，地面 Y={ground}，脚 Y={feet}",
+                                "ground", result.groundY(), "feet", SafetyGate.standingY(result.groundY())));
                     } else {
-                        reply(sender, prefix + Messages.error("不可落点：" + SafetyGate.reasonText(result.reason())));
+                        reply(sender, prefix + Messages.errorKey("admin.check-unsafe",
+                                "不可落点：{reason}", "reason", SafetyGate.reasonText(result.reason())));
                     }
                 });
             } catch (Throwable t) {
-                reply(sender, Messages.error("检查任务提交失败，请稍后再试"));
+                reply(sender, Messages.errorKey("admin.check-task-failed", "检查任务提交失败，请稍后再试"));
             }
         });
     }

@@ -17,6 +17,7 @@ import com.xrwarp.economy.EconomyBridge;
 import com.xrwarp.module.FirstJoinService;
 import com.xrwarp.module.PaidRtpJournal;
 import com.xrwarp.module.RtpModule;
+import com.xrwarp.module.TeleportCountdownService;
 import com.xrwarp.module.TeleportService;
 import com.xrwarp.network.CrossServerService;
 import com.xrwarp.random.BadSpotLedger;
@@ -32,10 +33,14 @@ import com.xrwarp.store.LegacyH2Migrator;
 import com.xrwarp.store.TransferRepository;
 import com.xrwarp.util.CombatTracker;
 import org.bukkit.command.PluginCommand;
+import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
@@ -70,6 +75,7 @@ public final class XrWarpPlugin extends JavaPlugin {
     private AnimationRecovery animationRecovery;
     private RtpAnimationService animation;
     private TeleportAnimationService integration;
+    private TeleportCountdownService countdown;
     private TeleportService teleport;
     private RtpModule rtp;
     private FirstJoinStore firstJoinStore;
@@ -87,6 +93,7 @@ public final class XrWarpPlugin extends JavaPlugin {
     @Override
     public void onEnable() {
         saveDefaultConfig();
+        prepareConfigFiles();
         enabled.set(true);
         ioExecutor = createIoExecutor();
         registerShutdownDrainHook();
@@ -165,12 +172,13 @@ public final class XrWarpPlugin extends JavaPlugin {
         combat = new CombatTracker(config.rtp().combatTagSeconds());
         animationRecovery = new AnimationRecovery(this, scheduler);
         animation = new RtpAnimationService(this, config, scheduler, animationRecovery);
-        integration = new TeleportAnimationService(this, config, animation, combat, scheduler);
+        countdown = new TeleportCountdownService(this, config, scheduler);
+        integration = new TeleportAnimationService(this, config, animation, combat, scheduler, countdown);
         paidJournal = new PaidRtpJournal(
                 getDataFolder().toPath().resolve("paid-rtp-journal.tsv"), getLogger());
         teleport = new TeleportService(config, scheduler, economy, combat, animation,
                 paidJournal, getLogger());
-        rtp = new RtpModule(config, claims, engine, scheduler, pools, teleport, safety);
+        rtp = new RtpModule(config, claims, engine, scheduler, pools, teleport, safety, countdown);
         crossServer = new CrossServerService(this, scheduler, config, transferRepository, getLogger());
 
         firstJoin = new FirstJoinService(this, config, firstJoinStore, pools, engine, claims, scheduler);
@@ -178,6 +186,7 @@ public final class XrWarpPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(combat, this);
         getServer().getPluginManager().registerEvents(rtp, this);
         getServer().getPluginManager().registerEvents(animation, this);
+        getServer().getPluginManager().registerEvents(countdown, this);
         getServer().getPluginManager().registerEvents(integration, this);
         getServer().getPluginManager().registerEvents(animationRecovery, this);
         firstJoin.register(this);
@@ -437,12 +446,87 @@ public final class XrWarpPlugin extends JavaPlugin {
         return future == null ? CompletableFuture.completedFuture(null) : future;
     }
 
+    /**
+     * 首次启用/升级时准备独立配置文件：
+     * - messages.yml：默认从内置资源复制；
+     * - worlds.yml：旧版 config.yml 存在 rtp.worlds / rtp.regions 时自动迁移到新文件，
+     *   否则复制内置示例；之后 worlds.yml 优先于旧段，旧段继续兼容读取。
+     */
+    void prepareConfigFiles() {
+        File dataFolder = getDataFolder();
+        if (!dataFolder.exists() && !dataFolder.mkdirs()) {
+            getLogger().warning("无法创建插件数据目录：" + dataFolder.getAbsolutePath());
+            return;
+        }
+        File messagesFile = new File(dataFolder, "messages.yml");
+        if (!messagesFile.isFile()) {
+            try {
+                saveResource("messages.yml", false);
+            } catch (IllegalArgumentException e) {
+                getLogger().warning("messages.yml 内置资源缺失：" + e.getMessage());
+            }
+        }
+        File worldsFile = new File(dataFolder, "worlds.yml");
+        if (worldsFile.isFile()) return;
+        YamlConfiguration migrated = new YamlConfiguration();
+        ConfigurationSection legacyWorlds = getConfig().getConfigurationSection("rtp.worlds");
+        ConfigurationSection legacyRegions = getConfig().getConfigurationSection("rtp.regions");
+        Set<String> migratedIds = new HashSet<>();
+        if (legacyWorlds != null) {
+            for (String id : legacyWorlds.getKeys(false)) {
+                if ("join".equalsIgnoreCase(id)) continue;
+                ConfigurationSection src = legacyWorlds.getConfigurationSection(id);
+                if (src == null) continue;
+                copySection(src, migrated.createSection(id));
+                migratedIds.add(id.toLowerCase(java.util.Locale.ROOT));
+            }
+        }
+        if (legacyRegions != null) {
+            for (String id : legacyRegions.getKeys(false)) {
+                if ("join".equalsIgnoreCase(id)) continue;
+                ConfigurationSection src = legacyRegions.getConfigurationSection(id);
+                if (src == null) continue;
+                ConfigurationSection dst = migrated.getConfigurationSection(id);
+                if (dst == null) dst = migrated.createSection(id);
+                copySection(src, dst);
+                migratedIds.add(id.toLowerCase(java.util.Locale.ROOT));
+            }
+        }
+        if (migratedIds.isEmpty()) {
+            try {
+                saveResource("worlds.yml", false);
+            } catch (IllegalArgumentException e) {
+                getLogger().warning("worlds.yml 内置资源缺失：" + e.getMessage());
+            }
+            return;
+        }
+        String header = "# 从旧版 config.yml 的 rtp.worlds / rtp.regions 自动迁移生成。\n"
+                + "# 同名 id 以本文件为准；详细字段说明见插件默认 worlds.yml 或文档。\n";
+        try {
+            java.nio.file.Files.writeString(worldsFile.toPath(), header + migrated.saveToString(),
+                    java.nio.charset.StandardCharsets.UTF_8);
+            getLogger().info("已将旧版 rtp.worlds / rtp.regions 迁移到 worlds.yml（共 "
+                    + migratedIds.size() + " 个世界/区域）");
+        } catch (java.io.IOException e) {
+            getLogger().warning("worlds.yml 迁移写入失败，将继续兼容读取旧版 config.yml 段："
+                    + e.getMessage());
+        }
+    }
+
+    private static void copySection(ConfigurationSection src, ConfigurationSection dst) {
+        for (String key : src.getKeys(true)) {
+            if (src.isConfigurationSection(key)) continue;
+            dst.set(key, src.get(key));
+        }
+    }
+
     @Override
     public void onDisable() {
         if (!disabling.compareAndSet(false, true)) return;
         enabled.set(false);
         // 先停业务提交口；文件/数据库收尾交给专用 IO 线程顺序执行，停止阶段不阻塞主线程数秒。
         if (firstJoin != null) firstJoin.shutdown();
+        if (countdown != null) countdown.shutdown();
         if (teleport != null) teleport.shutdown();
         if (engine != null) engine.shutdown();
         if (pools != null) {
@@ -560,6 +644,10 @@ public final class XrWarpPlugin extends JavaPlugin {
 
     public RtpAnimationService animation() {
         return animation;
+    }
+
+    public TeleportCountdownService countdown() {
+        return countdown;
     }
 
     /** 取最内层异常的文案，避免 Hikari 的 “Failed to initialize pool” 外壳盖住真正的 H2 报错。 */

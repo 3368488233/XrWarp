@@ -1,0 +1,125 @@
+# ============================================================
+# XrWarp 消息文案（可自由修改，改完 /xrwarpadmin reload 生效）
+# ------------------------------------------------------------
+# 支持 & 颜色代码与 {占位符}：
+#   {player} {world} {target} {seconds} {cost} {currency}
+#   {x} {z} {count} {reason} {server} {ground} {feet}
+# 玩家提示的显示位置在 config.yml 的 messages.position 设置：
+#   chat 聊天栏 / actionbar 物品栏上方动作栏 / title 屏幕中央标题。
+# 命令反馈与控制台输出始终在聊天栏显示。
+# 删除某一行会回退到插件内置的默认中文文案。
+# ============================================================
+
+command:
+  no-permission: "你没有管理权限"
+  unknown-subcommand: "未知子命令"
+  unknown-player-subcommand: "未知子命令；支持 /xrwarp rtp 或 /xrwarp send"
+  admin-usage: "&b/xrwarpadmin reload|status|providers|pool|network|clear <玩家>|doctor|rtpstats|check <世界> <x> <z> [minY maxY]|migrate"
+  rtp-usage: "&b/xrwarp rtp [世界] &7- 随机传送；&b/xrwarp send <玩家> <目标服> &7- 跨服传送"
+  send-usage: "用法：/xrwarp send <玩家> <目标服>"
+  reload-success: "配置、点池、领地 provider、跨服通道已重载；storage 段修改需要重启"
+  player-only: "随机传送命令只能由玩家执行"
+
+admin:
+  migrate-scanning: "&7正在后台扫描并迁移旧 H2 数据，请稍候…"
+  migrate-done: "旧 H2 迁移完成："
+  migrate-incomplete: "旧 H2 迁移未完全成功："
+  pool-usage: "用法：/xrwarpadmin pool scan <区域> <数量>"
+  pool-submitted: "已提交 {count} 个候选点，后台陆续进池"
+  pool-count-invalid: "数量必须是整数"
+  clear-usage: "用法：/xrwarpadmin clear <玩家>"
+  player-not-found: "找不到该玩家"
+  player-no-record: "找不到该玩家（服务器里没有进服记录）"
+  clear-success: "已清除 {player} 的首次进服记录与动画中断记录；仅从未进服的新玩家会在首次登录时随机落点"
+  doctor-no-issues: "未发现配置或运行异常"
+  doctor-issues: "发现 {count} 项需要处理，请按上面警告修改配置或加载世界"
+  check-usage: "用法：/xrwarpadmin check <世界> <x> <z> [minY maxY]"
+  world-not-loaded: "世界未加载：{world}"
+  check-number: "x/z 必须是数字"
+  check-range: "x/z 超出有限坐标范围"
+  check-y-integer: "minY/maxY 必须是整数"
+  check-y-order: "maxY 必须大于 minY"
+  check-async-unsupported: "当前服务端不支持异步区块加载，无法安全检查"
+  check-submit-failed: "区块加载任务提交失败"
+  check-load-failed: "区块加载失败或超时，请稍后再试"
+  check-safe: "可落点，地面 Y={ground}，脚 Y={feet}"
+  check-unsafe: "不可落点：{reason}"
+  check-task-failed: "检查任务提交失败，请稍后再试"
+
+rtp:
+  module-disabled: "随机传送模块已关闭"
+  no-permission: "你没有随机传送权限"
+  no-provider: "服务器未检测到可用的领地插件，随机传送已暂停"
+  unknown-target: "未知的世界或区域：{target}"
+  busy: "你正在传送中，请稍候"
+  start-failed: "随机传送启动失败，请稍后再试"
+  searching: "&e正在寻找安全落点…"
+  found: "已找到安全落点，正在传送…"
+  not-found: "未找到安全落点，请稍后再试"
+  world-not-loaded: "目标世界未加载：{world}"
+  out-of-range: "落点超出世界范围或边界"
+  chunk-load-failed: "落点区块加载失败，请稍后再试"
+  terrain-changed: "落点地形已经变化，请重新随机传送"
+  cancelled: "随机传送已取消"
+  reloaded: "配置已重载，请重新发起随机传送"
+  target-unavailable: "目标区域已不可用，请重新发起随机传送"
+  success: "已随机传送到 {target}（{x}, {z}）"
+  failed: "随机传送失败，请稍后再试"
+  failed-refunded: "随机传送失败，费用已退回"
+
+teleport:
+  player-offline: "玩家不在线"
+  dead: "死亡状态不能传送"
+  busy: "正在传送，请稍候"
+  combat-remaining: "请先脱离战斗（剩余 {seconds} 秒）"
+  vehicle: "请先下坐骑"
+  cooldown: "冷却中，还需 {seconds} 秒"
+  paid-journal: "收费记录存储不可用，收费传送已暂停"
+  no-economy: "服务器未启用经济服务，无法支付 {cost} {currency}"
+  balance: "余额不足，需要 {cost} {currency}"
+  economy-error: "经济服务异常，请稍后再试"
+  paid-journal-write-failed: "收费记录写入失败，传送未开始"
+  withdraw-unknown: "扣费状态未确认，费用将在核对后自动退回"
+  withdraw-failed: "扣费失败，传送未开始"
+  target-unavailable: "目标点暂不可用"
+  start-failed-refunded: "传送启动失败，费用已退回"
+  invalid-target: "目标点无效或世界未加载"
+  target-height: "目标点高度超出世界范围"
+  target-border: "目标点超出世界边界"
+
+countdown:
+  rtp: "&e随机传送将在 &c{seconds} &e秒后开始，请保持不动…"
+  third-party: "&e传送将在 &c{seconds} &e秒后开始，请保持不动…"
+  cancelled-move: "&c你移动了，传送已取消"
+  cancelled-damage: "&c你受到了伤害，传送已取消"
+  cancelled-teleport: "&c你被其他传送打断，本次传送已取消"
+
+join:
+  success: "你已在新世界安家，这里就是你的出生点。"
+  success-respawn: "你已在新世界安家，重生点已设置为安全位置。"
+
+animation:
+  game-mode-locked: "传送动画期间不能切换游戏模式"
+  interrupted-restore: "上次随机传送被服务器中断，已恢复你的状态"
+  interrupted-return: "上次随机传送被服务器中断，已把你送回出发点"
+
+integration:
+  teleport-failed: "传送失败，请重试或联系管理员"
+
+crossserver:
+  disabled: "跨服传送未启用"
+  no-permission: "你没有跨服传送权限"
+  invalid-player: "玩家名不合法"
+  invalid-server: "目标服名不合法"
+  same-server: "目标服不能是本服"
+  server-not-allowed: "目标服不在 cross-server.allowed-servers 中"
+  cooldown: "跨服请求冷却中，还需 {seconds} 秒"
+  player-not-online: "玩家不在本服；跨服请求需要启用 Redis 并让各服连接同一个 Redis"
+  player-offline: "玩家已离线"
+  proxy-failed: "代理通道发送失败：{reason}"
+  schedule-failed: "传送调度失败：{reason}"
+  request-sent: "已向 {server} 发送跨服请求，等待玩家所在服响应"
+  submitted: "已把 {player} 提交传送到 {server}"
+  timeout: "跨服请求超时，玩家所在服没有响应"
+  target-failed: "目标服执行失败"
+  failed: "跨服传送失败：{reason}"

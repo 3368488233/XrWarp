@@ -4,6 +4,74 @@
 
 整改提交：首轮 `6e72d6cea7c5664f8c52237de40955dce22cf190`；真机复验追加修复 `30e3357`（Redis 订阅空闲读超时、跨服审计终态回写、MySQL/领地/真实代理证据）；发布门禁修复 `7b016d02e5793a612c86e47121ad467045d0f2b0`（`verify-license.sh` 在 `pipefail` 下 `grep -q` 管道 SIGPIPE 偶发失败）；tag `v2.3.1` 指向 `7b016d0`；最终 Release id `486741870`、run `50110763627` 与下载校验记录见第 8 节，原始日志见 `verification/logs/github-actions-release-20261218.txt`。 2.3.2 发布后的 CI 加固通过用户已登录的 GitHub 网页会话落地到 main：`05e289e`（`release.yml`）与 `d665f37`（`ci.yml`），加固 CI run `50203440732` 在 JDK17/21 实际执行 `mvn -B -Psecurity verify` 成功；首轮 `v2.3.2` tag 与 Release id `487265375` 为历史记录；2026-12-18 第二轮 P2/P3 整改后已按发布流程重建 tag 并重发 Release。
 
+## 0.000 第四轮功能增强交付（2026-12-19，非评分轮次）
+
+在 `e9d66ac`（2.3.2 P1-01 已完成）基础上完成用户确认的三项功能并做全量深审、清理与验证；版本号保持 2.3.2，不改权限默认值、XRW2 协议、收费成功路径行为与既有数据格式。本轮没有新评分，以下清单按用户给出的统一验收项逐项提供真实命令、结果与日志。
+
+### 0.000.1 变更摘要
+
+1. **每世界传送等待**：`config.yml` 新增 `teleport-delay.default-seconds`（默认 0）、`cancel-on-move`、`cancel-on-damage`、`command-window-ms`、独立 `cooldown-seconds`；`worlds.yml` 每世界支持 `teleport-delay-seconds`（0 立即传送，不写/负数继承全局）与 `animation`（true/false/省略跟随全局）。新增 `TeleportCountdownService`，按秒倒计时，移动超半格/受伤/外部传送按配置取消，退出/死亡静默释放点池票据；倒计时中重复 RTP 直接拒绝；`xrwarp.delay.bypass` 可跳过。
+2. **时间接管与动画接管独立**：`teleport-delay.takeover.{cmi,multiverse,other}` 仅负责第三方传送等待倒计时，`integrations.*` 仅负责动画过场；开关、冷却、命令归因窗口、来源判定全部独立，可任意组合；只开时间接管时等待后直传，只开动画时保持原过场，两者都开时倒计时结束再按条件播放动画；Folia 仅允许时间接管；新增 `xrwarp.animation.bypass`。
+3. **消息外部化与位置**：新增 `messages.yml` 全量文案键与占位符，缺失键回退内置中文默认；`messages.position` 支持 `actionbar`（默认）/`chat`/`title`，`title` 可配 fade/stay 毫秒；命令/控制台始终聊天栏；错误/成功保留红/绿语义。
+4. **配置拆分与迁移**：新增 `worlds.yml`（按世界/区域分表，支持 circle/square/rectangle/polygon、群系权重、采样范围、延迟、动画等），`config.yml` 保留主配置；旧 `rtp.worlds`/`rtp.regions` 仍读取，首次缺少 `worlds.yml` 时自动迁移（排除 `join`、去重并记录条数），已有文件永不覆盖；优先级 `worlds.yml` 同名 > 旧 `rtp.regions` 同名 > 旧 `rtp.worlds` 同名 > 按世界名匹配 > 全局默认。
+5. **深审修复与优化**：倒计时启动/重调度失败回滚并释放会话；时间/动画归因窗口互不污染；错误/成功提示颜色语义修复；倒计时每秒复用占位符数组；`RtpModule` 在已有倒计时时入口即拒绝；兼容旧 `TeleportService`/`TeleportSettingsLoader` 构造与旧配置键；JDK21 下测试夹具改用反射构造 `PlayerDeathEvent` 以兼容 Paper API 变化。
+
+### 0.000.2 修改文件列表
+
+- 主源码新增：`src/main/java/com/xrwarp/config/WorldSettingsLoader.java`、`src/main/java/com/xrwarp/module/TeleportCountdownService.java`。
+- 主源码修改：`src/main/java/com/xrwarp/XrWarpPlugin.java`、`src/main/java/com/xrwarp/config/XrConfig.java`、`src/main/java/com/xrwarp/config/TeleportSettingsLoader.java`、`src/main/java/com/xrwarp/util/Messages.java`、`src/main/java/com/xrwarp/module/RtpModule.java`、`src/main/java/com/xrwarp/module/TeleportService.java`、`src/main/java/com/xrwarp/module/FirstJoinService.java`、`src/main/java/com/xrwarp/integration/IntegrationPolicy.java`、`src/main/java/com/xrwarp/integration/TeleportAnimationService.java`、`src/main/java/com/xrwarp/animation/RtpAnimationService.java`、`src/main/java/com/xrwarp/animation/AnimationRecovery.java`、`src/main/java/com/xrwarp/command/XrWarpCommand.java`、`src/main/java/com/xrwarp/command/AdminCommand.java`、`src/main/java/com/xrwarp/network/CrossServerService.java`。
+- 资源：修改 `src/main/resources/config.yml`、`src/main/resources/plugin.yml`；新增 `src/main/resources/worlds.yml`、`src/main/resources/messages.yml`。
+- 测试新增：`src/test/java/com/xrwarp/config/WorldConfigSplitTest.java`、`src/test/java/com/xrwarp/module/TeleportCountdownServiceTest.java`、`src/test/java/com/xrwarp/integration/TeleportTakeoverTest.java`、`src/test/java/com/xrwarp/util/MessagesDisplayTest.java`、`src/test/java/com/xrwarp/PluginConfigFilesTest.java`、`src/test/java/com/Zrips/CMI/FakeCmiTeleport.java`、`src/test/java/com/onarandombox/Multiverse/FakeMvTeleport.java`、`src/test/java/com/example/FakeOtherTeleport.java`。
+- 测试修改：`src/test/java/com/xrwarp/module/RtpFinalAuthorizationTest.java`、`src/test/java/com/xrwarp/testutil/Fakes.java`。
+- 验证与文档：`verification/run-server-matrix.sh`、`verification/logs/` 本轮证据与 `verification/logs/README.md`、`README.md`、`VERIFICATION.md`、`CHANGELOG.md`、`docs/tutorial.md`、`REMEDIATION_REPORT.md`。
+
+### 0.000.3 统一验收命令与真实结果
+
+| # | 验收命令（均在仓库根目录执行，Maven 3.9.16） | 真实结果 | 证据 |
+|---|---|---|---|
+| 1a | `JAVA_HOME=/home/user/jdk/jdk-17.0.21+9 PATH=$JAVA_HOME/bin:$PATH mvn -B clean verify` | **BUILD SUCCESS**；172 tests / 0 failures / 0 errors / 0 skipped；10 组 JaCoCo 门槛全部通过；许可证校验通过；53.048s；JAR 5,649,843 字节 SHA-256 `1a680da78c634df3502b5fc3a08b7c02324f878be88902a2ffb4d802b2467d96` | `verification/logs/verify-2.3.2-features-jdk17.log` |
+| 1b | `JAVA_HOME=/home/user/tools/jdk-21.0.13+9 PATH=$JAVA_HOME/bin:$PATH mvn -B clean verify` | **BUILD SUCCESS**；172 tests / 0 failures / 0 errors / 0 skipped；52.358s；JAR 5,644,156 字节 SHA-256 `f1e404553f6e134f22965916a0fb81a513302ef94c67b7fe6942c61225af9fb3` | `verification/logs/verify-2.3.2-features-jdk21.log` |
+| 2 | `mvn -B -Dmaven.repo.local=/tmp/xrwarp-features-m2 clean verify`（JDK17，全新空目录） | **BUILD SUCCESS**；172 tests / 0 failures / 0 skipped；`DependencyLockTest` 1/1 通过，不依赖 `~/.m2`；06:01 min | `verification/logs/verify-2.3.2-features-custom-repo.log` |
+| 3a | `mvn -B -Psecurity verify`（JDK17） | **BUILD SUCCESS**；172 tests；SpotBugs `BugInstance size is 0`；OSV 4 个运行时依赖 0 漏洞；许可证通过 | `verification/logs/verify-2.3.2-features-security-jdk17.log` |
+| 3b | `mvn -B -Psecurity verify`（JDK21） | **BUILD SUCCESS**；172 tests；SpotBugs 0；OSV 0 漏洞；许可证通过 | `verification/logs/verify-2.3.2-features-security-jdk21.log` |
+| 4 | `mvn -B -Dtest=PaidRtpCrashRecoveryTest,PaidRtpWithdrawUnknownTest test` | **BUILD SUCCESS**；9 tests（5 + 4）/ 0 failures / 0 errors / 0 skipped；已扣款/未扣款异常、provider 不可用、重启重试、二次恢复幂等全部通过 | `verification/logs/verify-2.3.2-features-paidrtp.log` |
+| 5 | `bash verification/verify-license.sh target/XrWarp-2.3.2.jar` | 退出码 0；`LICENSE 校验通过`；JAR 根 `LICENSE` 为 GPLv3，包含 `THIRD_PARTY_NOTICES.txt`、`messages.yml`、`worlds.yml` 与全部许可证 | `verification/logs/verify-2.3.2-features-license.log` |
+| 6a | `XRS_MATRIX="Paper-26.4\|/home/user/xrwarp-matrix-src/Paper-26.4\|26.4;Folia-26.3\|/home/user/xrwarp-matrix-src/Folia-26.3\|26.3" bash verification/run-server-matrix.sh` | **全部 PASS**；Paper 26.4 首登 DONE=1/H2 40960 字节，Folia 26.3 首登 DONE=1/H2 36864 字节；首登、RTP、权限拒绝/授权 send、admin status/reload、重进、正常关服；两端 `ERROR/SEVERE/ThreadAccess` 0 命中、关服排空 5 项齐全 | `verification/logs/server-matrix-20261219-193845-*`、`server-matrix-2.3.2-features-run.log` |
+| 6b | `bash verification/run-proxy-e2e.sh` | **PASS**；Velocity 4.3.1 + 3×Folia 26.3 + MariaDB 10.11.20（utf8mb4）+ Redis 7.2.5 + 客户端 26.3；b 离开/c 加入；`xrwarp_transfers` 终态 `SUCCESS detail=目标服已接受传送`、UUID `6a8802cd-4587-3b93-920f-cf1cad7bba11`；三后端错误关键词 0、关服排空 15 行 | `verification/logs/proxy-e2e-2.3.2-features-*` |
+| 7 | 权限/Redis 断言 + 定向功能测试 | `xrwarp.rtp=true`、`xrwarp.crossserver=false`、`xrwarp.admin=false`、`xrwarp.rtp.animation.bypass=false`、`xrwarp.animation.bypass=false`、`xrwarp.delay.bypass=false`；`messages.position=actionbar`；`RedisAuthHardeningTest` 2/2 通过；定向功能 42 tests 通过 | `verification/logs/permission-defaults-2.3.2-features.log`、`verify-2.3.2-features-targeted.log` |
+
+说明：真实客户端日志只固化聊天栏，矩阵脚本生成临时测试配置时显式将 `messages.position` 切到 `chat` 以沿用既有文案断言；插件默认值保持 `actionbar`，位置切换由 `MessagesDisplayTest`（7 项）与 `PluginConfigFilesTest`（2 项）覆盖。代理脚本首次因本机 MariaDB 默认 latin1 导致客户端查询显示 `????`（底层 HEX 已是 UTF-8），以 `--character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci` 重启同一数据目录后重跑通过，非插件回归。
+
+### 0.000.4 兼容矩阵
+
+| 维度 | 实测结果 |
+|---|---|
+| JDK | 17.0.21+9、21.0.13+9 均 `clean verify` 172 tests 通过；JDK21 编译修复测试夹具 `PlayerDeathEvent` 构造差异 |
+| 服务端 | Paper 26.4-53 + 客户端 26.4、Folia 26.3-8 + 客户端 26.3 真实全流程 PASS |
+| 代理/存储 | Velocity 4.3.1 + 3×Folia 26.3 + MariaDB 10.11.20（utf8mb4）+ Redis 7.2.5 + 客户端 26.3 三节点 PASS；H2 在矩阵两服务端 PASS |
+| 配置兼容 | 旧 `rtp.worlds`/`rtp.regions` 继续读取并自动迁移；旧 `TeleportService`/`TeleportSettingsLoader` 签名保留；旧权限默认值、命令/别名、消息占位符与数据格式未变 |
+
+### 0.000.5 剩余风险与回滚方案
+
+- **倒计时取消策略**：移动超半格、受伤、外部传送默认取消（可通过 `cancel-on-move`/`cancel-on-damage` 调整，外部传送/退出/死亡固定取消）；Folia 仅允许时间接管；世界 `animation: false` 覆盖动画接管。
+- **旧配置迁移**：旧段未被删除，仅首次缺少 `worlds.yml` 时复制迁移；若用户手动修改过旧段后有同名新段，按上述优先级以新段为准；确认迁移后建议删除旧段避免双份维护。
+- **既有固有边界**：收费恢复余额启发式、Folia 首次搜索预算抖动、旧领地第三方日志等仍如实保留，不影响本轮功能与验收结论。
+- **回滚**：`git revert` 本轮提交回到 `e9d66ac`；`worlds.yml`/`messages.yml` 为新增文件可保留或删除，回滚后旧版忽略它们并继续读取 `config.yml` 旧段（迁移未删除原段）；无数据库 schema 变更，无需数据迁移。
+
+### 0.000.6 验收清单逐项证据
+
+| 验收项 | 结论 | 证据 |
+|---|---|---|
+| JDK17/21 clean verify ≥129 tests、0 failures/errors/skips、JaCoCo 门槛 | 通过（172/172） | `verify-2.3.2-features-jdk17.log`、`-jdk21.log` |
+| 自定义 Linux 临时仓库 verify，DependencyLockTest 不再依赖 `~/.m2` | 通过（172/172，DependencyLockTest 1/1） | `verify-2.3.2-features-custom-repo.log` |
+| `-Psecurity verify` SpotBugs/OSV/许可证/测试通过；工作流 Action 固定 SHA、CI 只读、Release publish 依赖 gate | 通过 | `verify-2.3.2-features-security-jdk17.log`、`-jdk21.log`；`.github/workflows/*` 未改，沿用已验证的 `05e289e`/`d665f37` 与 `verification/workflows/` 逐字节一致 |
+| `PaidRtpCrashRecoveryTest,PaidRtpWithdrawUnknownTest` 全场景通过 | 通过（9/9） | `verify-2.3.2-features-paidrtp.log` |
+| `verify-license.sh` 退出 0，JAR 根 GPLv3、第三方声明与许可齐全 | 通过 | `verify-2.3.2-features-license.log`、`unzip -l target/XrWarp-2.3.2.jar` |
+| Paper 26.4 / Folia 26.3 矩阵与代理三节点全部 PASS、无 ERROR/SEVERE/ThreadAccess、审计不降级 | 通过 | `server-matrix-20261219-193845-*`、`proxy-e2e-2.3.2-features-*` |
+| 默认权限与 Redis fail-closed 保持 | 通过 | `permission-defaults-2.3.2-features.log`、`RedisAuthHardeningTest` 2/2 |
+| 170+ 自动化测试与新增三项功能/配置/消息/接管回归 | 通过 | `verify-2.3.2-features-targeted.log`（42 tests）、全量 172 tests |
+| 文档同步 | 通过 | README、VERIFICATION 第 0.00 节、CHANGELOG 第四轮、docs/tutorial.md 第 3.5/5.8-5.10/9.10 节、`verification/logs/README.md` |
+
 ## 0.00 97.0 → 100 分 P1-01 扣费未知状态整改（2026-12-18 第三轮）
 
 评审基线：`main` 2.3.2，源码归档 SHA-256 `b99877ac8e0ca34985e7778af4a9d4f2cf7676cc29f93e5be2e39b51024deb46`；结论 97.0/100、A、0 阻断项，唯一未关闭项为 P1-01。本轮在保持公共 API、配置键、命令/别名、消息占位符、数据格式与权限默认值兼容的前提下完成最小改动，未改 `.github/workflows/*`、权限默认值、XRW2 协议与收费成功路径行为。

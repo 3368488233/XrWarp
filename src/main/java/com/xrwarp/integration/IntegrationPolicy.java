@@ -28,4 +28,21 @@ public final class IntegrationPolicy {
             case SELF, NONE -> false;
         };
     }
+
+    /**
+     * 时间接管判定：与动画接管（{@link #allowed}）完全独立，只决定这次传送
+     * 是否先进入 XrWarp 的等待倒计时。
+     */
+    public static boolean timingAllowed(XrConfig.TimingTakeoverSettings settings,
+                                        TeleportSource source, boolean command) {
+        if (settings == null || source == null) return false;
+        return switch (source) {
+            case CMI -> settings.cmiEnabled()
+                    && (command ? settings.cmiCommands() : settings.cmiPortals());
+            case MULTIVERSE -> settings.multiverseEnabled()
+                    && (command ? settings.multiverseCommands() : settings.multiversePortals());
+            case OTHER -> settings.otherEnabled();
+            case SELF, NONE -> false;
+        };
+    }
 }

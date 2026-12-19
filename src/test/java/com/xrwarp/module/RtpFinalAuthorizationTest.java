@@ -102,6 +102,89 @@ public final class RtpFinalAuthorizationTest {
         }
     }
 
+    @Test
+    void perWorldDelayCountsDownThenTeleportsAndCancelReleasesToken() throws Exception {
+        YamlConfiguration worlds = new YamlConfiguration();
+        worlds.set("world.teleport-delay-seconds", 2);
+        worlds.set("arena.world", "world");
+        worlds.set("arena.teleport-delay-seconds", 0);
+
+        // 该世界配置 2 秒：先倒计时，期间不扣费不传送，结束后才正式传送。
+        try (Fixture f = new Fixture("delay")) {
+            f.config.applySnapshot(f.config.prepareSnapshot(f.yaml, worlds, null));
+            Object token = f.pools.enter(f.player.uuid);
+            TargetHolder.invoke(f.module, f.player, f.world, f.pools, token,
+                    f.config.reloadEpoch(), 0);
+            assertEquals(0, f.player.teleports, "倒计时期间不得传送");
+            assertEquals(100.0, f.balance, 1e-9, "倒计时期间不得扣费");
+            assertTrue(f.pools.owns(f.player.uuid, token), "倒计时期间必须保留点池占位");
+            assertTrue(f.countdown.isActive(f.player.proxy()));
+            assertEquals(2, f.countdown.activeSeconds(f.player.proxy()));
+            assertTrue(f.player.actionBars.stream().anyMatch(m -> m.contains("随机传送将在")));
+
+            f.scheduler.advanceTicks(20);
+            assertEquals(0, f.player.teleports);
+            assertEquals(1, f.countdown.activeSeconds(f.player.proxy()));
+            f.scheduler.advanceTicks(20);
+            assertEquals(1, f.player.teleports, "倒计时结束只传送一次");
+            assertEquals(90.0, f.balance, 1e-9, "倒计时结束才扣费一次");
+            assertFalse(f.countdown.isActive(f.player.proxy()));
+            assertFalse(f.pools.owns(f.player.uuid, token), "成功后必须释放点池占位");
+            f.scheduler.advanceTicks(100);
+            assertEquals(1, f.player.teleports, "旧倒计时任务不得二次传送");
+            assertEquals(90.0, f.balance, 1e-9, "不得重复扣费");
+        }
+
+        // 倒计时期间移动取消：不扣费、不传送、释放点池占位。
+        try (Fixture f = new Fixture("delay-cancel")) {
+            f.config.applySnapshot(f.config.prepareSnapshot(f.yaml, worlds, null));
+            Object token = f.pools.enter(f.player.uuid);
+            TargetHolder.invoke(f.module, f.player, f.world, f.pools, token,
+                    f.config.reloadEpoch(), 0);
+            assertTrue(f.countdown.isActive(f.player.proxy()));
+            Location origin = f.player.location.clone();
+            f.countdown.onMove(new org.bukkit.event.player.PlayerMoveEvent(f.player.proxy(),
+                    origin, origin.clone().add(1.5, 0, 0)));
+            assertFalse(f.countdown.isActive(f.player.proxy()));
+            assertEquals(0, f.player.teleports);
+            assertEquals(100.0, f.balance, 1e-9);
+            assertFalse(f.pools.owns(f.player.uuid, token), "取消必须释放点池占位");
+            assertTrue(f.player.actionBars.stream().anyMatch(m -> m.contains("你移动了")));
+            f.scheduler.advanceTicks(100);
+            assertEquals(0, f.player.teleports, "取消后旧任务不得再传送");
+            assertEquals(100.0, f.balance, 1e-9, "取消后不得扣费");
+        }
+
+        // 另一目标配置 0 秒：不进入倒计时，立即传送成功。
+        YamlConfiguration worldsZero = new YamlConfiguration();
+        worldsZero.set("world.teleport-delay-seconds", 0);
+        try (Fixture f = new Fixture("delay-zero")) {
+            f.config.applySnapshot(f.config.prepareSnapshot(f.yaml, worldsZero, null));
+            Object token = f.pools.enter(f.player.uuid);
+            TargetHolder.invoke(f.module, f.player, f.world, f.pools, token,
+                    f.config.reloadEpoch(), 0);
+            assertEquals(1, f.player.teleports);
+            assertEquals(90.0, f.balance, 1e-9);
+            assertFalse(f.countdown.isActive(f.player.proxy()));
+        }
+    }
+
+    @Test
+    void rtpRejectsWhenAnotherCountdownIsActive() throws Exception {
+        try (Fixture f = new Fixture("busy-countdown")) {
+            assertTrue(f.countdown.start(f.player.proxy(), 5, "countdown.third-party",
+                    "等待", Map.of(), null, null));
+            assertFalse(f.module.rtp(f.player.proxy(), "world"),
+                    "已有倒计时时 /rtp 必须立即拒绝，不能重复发起搜索或传送");
+            assertEquals(0, f.player.teleports);
+            assertEquals(100.0, f.balance, 1e-9);
+            Object token = f.pools.enter(f.player.uuid);
+            assertNotNull(token, "被拒绝的 /rtp 不得污染点池占位");
+            assertTrue(f.pools.exit(f.player.uuid, token));
+            assertTrue(f.countdown.isActive(f.player.proxy()));
+        }
+    }
+
     private enum Scenario {
         PERMISSION, MODULE_OFF, REQUIRE_PROVIDER, COMBAT, BALANCE, DEAD, VEHICLE, RELOAD, COOLDOWN
     }
@@ -142,6 +225,8 @@ public final class RtpFinalAuthorizationTest {
         final TeleportService teleport;
         final RtpModule module;
         final Runnable restore;
+        final Fakes.SyncScheduler scheduler = new Fakes.SyncScheduler();
+        final TeleportCountdownService countdown;
         double balance = 100.0;
 
         Fixture(String label) throws Exception {
@@ -190,12 +275,12 @@ public final class RtpFinalAuthorizationTest {
             restore = Fakes.installServer(worlds, players, Map.of("Vault", vault), sm);
             EconomyBridge bridge = new EconomyBridge(TestSupport.fakePlugin(yaml));
             combat = new CombatTracker(30);
-            SchedulerAdapter scheduler = new SyncScheduler();
             teleport = new TeleportService(config, scheduler, bridge, combat, null);
             ClaimRegistry registry = new ClaimRegistry(TestSupport.fakePlugin(yaml));
             pools = allocatePools();
+            countdown = new TeleportCountdownService(TestSupport.fakePlugin(yaml), config, scheduler);
             module = new RtpModule(config, registry, null, scheduler, pools, teleport,
-                    new SafetyGate(config));
+                    new SafetyGate(config), countdown);
             player = new Fakes.FakePlayer(UUID.randomUUID(), "AuthTester", world,
                     0.5, 80, 0.5, 0f, 0f);
             player.permissions.put("xrwarp.rtp", true);
@@ -279,16 +364,5 @@ public final class RtpFinalAuthorizationTest {
             restore.run();
         }
 
-        private static final class SyncScheduler implements SchedulerAdapter {
-            @Override public void runGlobal(Runnable r) { r.run(); }
-            @Override public void runAtEntity(Player p, Runnable r) { r.run(); }
-            @Override public void runAtChunk(World w, int x, int z, Runnable r) { r.run(); }
-            @Override public void runAtEntityLater(Player p, Runnable r, long d) { }
-            @Override public void runAsync(Runnable r) { r.run(); }
-            @Override public void runLater(Runnable r, long d) { }
-            @Override public Runnable runTimer(Runnable r, long d, long p) { return () -> { }; }
-            @Override public boolean isFolia() { return false; }
-            @Override public void shutdown() { }
-        }
     }
 }

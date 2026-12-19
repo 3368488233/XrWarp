@@ -118,6 +118,69 @@ redis:
   # 消息使用 XRW2 + HMAC-SHA256 签名，不再明文携带密钥；不能包含竖线 | 或换行。
   shared-secret: ""
 
+# ============================================================
+# 消息与显示位置
+# ------------------------------------------------------------
+# 所有可自定义文案都在同目录的 messages.yml 中修改，改完 /xrwarpadmin reload 生效。
+# 本段只控制显示位置和标题停留时间（控制台/管理命令始终在聊天栏输出）。
+# ============================================================
+messages:
+  # 玩家提示显示位置：
+  #   chat      聊天栏
+  #   actionbar 物品栏上方动作栏（默认，类似 CMI 随机传送提示的位置）
+  #   title     屏幕中央大标题
+  position: actionbar
+  # 聊天/动作栏/标题文案前缀；留空字符串表示不加前缀。
+  prefix: "&b[XrWarp] &r"
+  # position=title 时的标题时间参数（毫秒）。
+  title:
+    fade-in-ms: 0
+    stay-ms: 1500
+    fade-out-ms: 300
+
+# ============================================================
+# 传送等待时间与第三方时间接管
+# ------------------------------------------------------------
+# 每个世界可在 worlds.yml 中单独设置 teleport-delay-seconds；未写时使用这里的默认值。
+# 时间接管与下面的 integrations（动画接管）是两个独立开关：
+#   只开动画：取消原插件传送并改为播放动画过场，动画不可用时直传兜底；
+#   只开时间：先等待倒计时，结束时由本插件完成这次传送，不播放动画；
+#   两个都开：先等待倒计时，倒计时结束后再播放动画；动画不适用时直接传送。
+# 默认全部关闭，升级后行为与旧版一致。
+# ============================================================
+teleport-delay:
+  # 未在 worlds.yml 单独配置时的默认等待秒数（0..3600）；0 表示立即传送。
+  default-seconds: 0
+  # 倒计时期间玩家移动超过约半格是否取消传送。
+  cancel-on-move: true
+  # 倒计时期间玩家受到伤害是否取消传送。
+  cancel-on-damage: true
+  # 命令归因窗口（毫秒）：执行 CMI/MV 命令后这段时间内算“命令传送”，
+  # 用来区分 commands 与 portals 开关。
+  command-window-ms: 3000
+  # 时间接管自身的冷却秒数（与 integrations.cooldown-seconds 动画冷却互不影响），
+  # 防止站在传送门里每 tick 重置倒计时；0 表示不限制。
+  cooldown-seconds: 3
+  # 时间接管开关：只负责等待倒计时，不控制动画。
+  takeover:
+    cmi:
+      # 是否接管 CMI 传送的等待时间。CMI 自己的权限、冷却、费用仍由 CMI 判定。
+      enabled: false
+      # 命令类传送（/cmi tp、/home、/warp、/spawn、/back、/tpa 等）。
+      commands: true
+      # 传送门类传送（没有对应命令、由 CMI 自己触发的传送）。
+      portals: true
+    multiverse:
+      # 是否接管 Multiverse-Core / Multiverse-Portals 传送的等待时间。
+      enabled: false
+      # /mv tp、/mvtp 等命令传送。
+      commands: true
+      # MV 传送门触发的传送。
+      portals: true
+    other:
+      # 其他插件传送是否也先进入等待倒计时；默认关闭。
+      enabled: false
+
 modules:
   # 是否启用首次进服自动落点。关闭后玩家按服务端默认出生点进入，本插件不干预。
   join: true
@@ -125,7 +188,8 @@ modules:
   rtp: true
 
 integrations:
-  # 第三方插件传送动画：把 RTP 的升空/下降过场套到 CMI、Multiverse（MV）的传送上。
+  # 第三方插件传送动画接管：把 RTP 的升空/下降过场套到 CMI、Multiverse（MV）的传送上。
+  # 这里只控制“动画”，与上面的 teleport-delay.takeover“时间接管”完全独立。
   # 视觉参数与 rtp.animation 共用；默认全部关闭，装完不改变任何现有行为。
   # 说明：只有落点上方是开阔天空（和 RTP 一样要求净空柱）才会播放完整动画；
   # 室内、洞穴、有顶棚的落点不播，直接按原插件的瞬移执行，避免穿模和黑屏。
@@ -190,7 +254,7 @@ join:
   pool-size: 8
 
 rtp:
-  # 不写世界参数时默认传送到哪个世界/区域 id。留空则取第一个启用的 rtp.worlds。
+  # 不写世界参数时默认传送到哪个世界/区域 id。留空则取第一个启用的 worlds.yml / rtp.worlds。
   default-world: world
   # 两次随机传送之间的基础冷却秒数（按玩家记，重启清零）。0 表示不限制。
   cooldown-seconds: 30
@@ -289,52 +353,8 @@ rtp:
     # 是否在相机位置生成少量原版粒子。默认关闭，避免影响低配客户端。
     particles: false
 
-  # 简易世界列表：每个 key 就是一个 RTP 目标 id，也是 /xrwarp rtp <id> 的参数。
-  # 需要更复杂的圆形/方形/矩形/多边形区域时，用下面的 rtp.regions。
-  worlds:
-    world:
-      # 实际世界名。key 与真实世界名不同时，用这里指定真实世界。
-      world: world
-      # 是否启用这个 RTP 目标。
-      enabled: true
-      # 采样圆心 X。
-      center-x: 0
-      # 采样圆心 Z。
-      center-z: 0
-      # 距圆心最小距离（方块）。
-      min-distance: 1000
-      # 距圆心最大距离（方块）。
-      max-distance: 7000
-
-  # 高级区域列表；key 是区域 id，会覆盖 rtp.worlds 里的同名目标。
-  # 示例（把行首的 # 去掉即可启用）：
-  # regions:
-  #   resource:
-  #     world: resource
-  #     shape: circle          # circle / square / rectangle / polygon
-  #     spread: uniform        # uniform / center / ring
-  #     center-x: 0
-  #     center-z: 0
-  #     min-radius: 2000
-  #     max-radius: 9000
-  #     min-x: -9000
-  #     min-z: -9000
-  #     max-x: 9000
-  #     max-z: 9000
-  #     min-y: 40
-  #     max-y: 180
-  #     pool-size: 12
-  #     polygon:               # 仅 shape=polygon 使用，每行 "x,z"
-  #       - "0,0"
-  #       - "5000,0"
-  #       - "5000,5000"
-  #       - "0,5000"
-  #     biomes:                # 只允许这些群系；留空表示不筛选
-  #       - plains
-  #       - forest
-  #     biome-weights:         # 权重越高越容易选中；未列出的群系按默认权重 1.0 处理，仍然可达
-  #       plains: 3
-  #       forest: 1
+  # 世界与区域配置已拆分到同目录 worlds.yml（每个世界一段，类似 Multiverse）。
+  # 旧版 rtp.worlds / rtp.regions 仍兼容读取，启动时会自动迁移到 worlds.yml。
 
   pool:
     # 是否启用后台预检点池。true：玩家取点几乎即时；false：RTP 与首次进服都现场实时搜索。

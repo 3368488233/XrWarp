@@ -68,6 +68,7 @@ public final class Fakes {
 
     public static final class FakeWorld {
         public final String name;
+        private final UUID uid = UUID.randomUUID();
         public int minHeight = -64;
         public int maxHeight = 320;
         public boolean chunkLoaded = true;
@@ -80,6 +81,7 @@ public final class Fakes {
             this.proxy = (World) Proxy.newProxyInstance(World.class.getClassLoader(),
                     new Class<?>[]{World.class}, (p, method, args) -> switch (method.getName()) {
                         case "getName" -> name;
+                        case "getUID" -> uid;
                         case "getMinHeight" -> minHeight;
                         case "getMaxHeight" -> maxHeight;
                         case "getBlockAt" -> args.length == 3
@@ -137,6 +139,8 @@ public final class Fakes {
         public final World world;
         public final Location location;
         public final List<String> messages = new ArrayList<>();
+        public final List<String> actionBars = new ArrayList<>();
+        public final List<String> titles = new ArrayList<>();
         public final Map<String, Boolean> permissions = new HashMap<>();
         public boolean online = true;
         public boolean dead;
@@ -256,6 +260,22 @@ public final class Fakes {
                                 }
                                 return null;
                             }
+                            case "sendActionBar": {
+                                if (args != null && args.length > 0) {
+                                    String text = String.valueOf(args[0]);
+                                    actionBars.add(text);
+                                    messages.add(text);
+                                }
+                                return null;
+                            }
+                            case "sendTitle": {
+                                String title = args != null && args.length > 0 ? String.valueOf(args[0]) : "";
+                                String subtitle = args != null && args.length > 1 ? String.valueOf(args[1]) : "";
+                                titles.add(title + "|" + subtitle);
+                                if (!title.isEmpty()) messages.add(title);
+                                else if (!subtitle.isEmpty()) messages.add(subtitle);
+                                return null;
+                            }
                             case "hasPermission": return permissions.getOrDefault(String.valueOf(args[0]), true);
                             case "isPermissionSet": return permissions.containsKey(String.valueOf(args[0]));
                             case "isInsideVehicle": return insideVehicle;
@@ -355,6 +375,7 @@ public final class Fakes {
         public long nowTick;
         public boolean folia;
         public boolean throwOnEntity;
+        public boolean throwOnEntityLater;
         public final List<String> log = new ArrayList<>();
         private final PriorityQueue<TimedTask> queue = new PriorityQueue<>(
                 Comparator.comparingLong(TimedTask::due).thenComparingLong(TimedTask::seq));
@@ -451,6 +472,7 @@ public final class Fakes {
             runOrEnqueue(runnable);
         }
         @Override public void runAtEntityLater(Player player, Runnable runnable, long delayTicks) {
+            if (throwOnEntityLater) throw new IllegalStateException("scheduler-closed");
             if (shutDown) return;
             if (onOwnerThread()) {
                 queue.add(new TimedTask(nowTick + Math.max(1, delayTicks), seq++, runnable));
@@ -563,6 +585,7 @@ public final class Fakes {
                         case "getPluginManager" -> pmSupplier.get();
                         case "getServicesManager" -> servicesManager;
                         case "getMessenger" -> messenger();
+                        case "isPrimaryThread" -> true;
                         case "getName" -> "FakeServer";
                         case "getLogger" -> Logger.getLogger("FakeServer");
                         case "toString" -> "FakeServer";

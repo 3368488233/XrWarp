@@ -4,6 +4,52 @@
 
 > 版本说明：本文件顶部新增“第 0 节 2.3.2 最终验收”，这是 2.3.2 的最终有效证据。第 1–6 节保留为 2.3.1 已发布版本的完整历史验证记录（含其 115 tests 与 2.3.1 Release 信息）；凡与 2.3.2 冲突处，以第 0 节与 2.3.2 构建/真机日志为准。
 
+## 0.00 第四轮 2.3.2 功能增强验证（2026-12-19 19:20–19:47 +08:00）
+
+本轮在 `e9d66ac`（2.3.2 P1-01 已完成基线）上完成用户确认的三项功能增强与深度审计：配置拆分（`config.yml` + `worlds.yml`）、每世界传送等待秒数与 CMI/MV 时间接管、时间/动画接管独立、消息外部化到 `messages.yml` 与 `actionbar`/`chat`/`title` 位置。版本号保持 2.3.2。以下均为本轮真实运行输出；证据日志位于 `verification/logs/`，文件名以 `verify-2.3.2-features-`、`server-matrix-20261219-193845-`、`proxy-e2e-2.3.2-features-` 为前缀。
+
+### 0.00.1 代码变更与审计修复
+
+- 新增 `WorldSettingsLoader`、`TeleportCountdownService`、`src/main/resources/worlds.yml`、`src/main/resources/messages.yml`；`XrConfig` 快照新增 `Messages.Settings` 与消息模板，`prepareSnapshot(next, worlds, messages)` 保持旧调用兼容；`XrWarpPlugin` 在 `saveDefaultConfig()` 后生成缺失的 `messages.yml`/`worlds.yml`，旧 `rtp.worlds`/`rtp.regions` 自动迁移且不覆盖已有文件。
+- `TeleportCountdownService`：`PlayerTeleportEvent(LOWEST, ignoreCancelled)`、`PlayerMoveEvent(MONITOR)`、`EntityDamageEvent`、`PlayerQuitEvent`、`PlayerDeathEvent`；移动超半格/受伤/外部传送按配置取消，退出与死亡静默释放点池票据；独立 Session 防旧 tick 误伤；启动或重调度失败回滚并触发 `onCancel`，占用占位符数组复用避免逐秒分配。
+- `TeleportAnimationService` 重写：`teleport-delay.takeover.*` 仅做时间接管与倒计时，`integrations.*` 仅做动画接管；两者独立判定、独立冷却（`teleport-delay.cooldown-seconds` 与 `integrations.cooldown-seconds`）、独立命令归因窗口；Folia 仅允许时间接管；世界 `animation: false` 压过动画接管；`xrwarp.delay.bypass` / `xrwarp.animation.bypass` 分别跳过。
+- `Messages`：新增 `DisplayPosition{CHAT,ACTIONBAR,TITLE}`，默认 `ACTIONBAR`（前缀 `&b[XrWarp] &r`，title stay 1500ms/fade-in 0/fade-out 300ms）；`notify*` 对玩家按配置位置发送，命令/控制台固定聊天栏；`errorKey/okKey` 避免模板颜色重复叠加；`MessagesDisplayTest` 7 项覆盖。
+- `RtpModule` 在已有倒计时时立即拒绝重复 RTP；最终准入通过后按 `teleportDelaySeconds(regionId, world)` 启动倒计时；`TeleportService` 新增 `animationAllowed` 重载并保持旧签名与收费/未知扣费语义；`XrWarpPlugin.prepareConfigFiles()` 包级可见用于测试。
+- 审核修复的缺陷：旧段延迟/动画优先级改为 `worlds.yml` 同名 > 旧 `rtp.regions` 同名 > 旧 `rtp.worlds` 同名 > 按世界名匹配 > 全局默认；`start()/tick()` 调度失败不再留下僵尸会话；`RtpModule` 错误/成功提示恢复红/绿语义；时间与动画归因窗口不再互相污染；新增 `RtpFinalAuthorizationTest.rtpRejectsWhenAnotherCountdownIsActive`、`WorldConfigSplitTest.legacyRegionTakesPrecedenceOverLegacyWorldForDelayAndAnimation`、`TeleportCountdownServiceTest.tickRescheduleFailureCancelsAndReleasesSessionInsteadOfSticking`。
+- 兼容入口与权限保持不变：`xrwarp.rtp=true`、`xrwarp.crossserver=false`、`xrwarp.admin=false`；新增 `xrwarp.animation.bypass=false`、`xrwarp.delay.bypass=false`；既有 `xrwarp.rtp.animation.bypass=false` 保留。Redis 空/弱密钥仍由 `RedisAuthHardeningTest` 验证 fail-closed。
+
+### 0.00.2 自动化验收
+
+| 命令 | 结果 | 证据 |
+|---|---|---|
+| JDK17 `mvn -B clean verify` | **BUILD SUCCESS**；172 tests / 0 failures / 0 errors / 0 skipped；10 组 JaCoCo 门槛全部 `All coverage checks have been met.`；许可证校验通过；53.048s；最终 JAR 5,649,843 字节 SHA-256 `1a680da78c634df3502b5fc3a08b7c02324f878be88902a2ffb4d802b2467d96` | `verify-2.3.2-features-jdk17.log` |
+| JDK21 `mvn -B clean verify` | **BUILD SUCCESS**；172 tests / 0 failures / 0 errors / 0 skipped；52.358s；JAR 5,644,156 字节 SHA-256 `f1e404553f6e134f22965916a0fb81a513302ef94c67b7fe6942c61225af9fb3`（修复 `TeleportCountdownServiceTest` 的 `PlayerDeathEvent` 构造在 JDK21 API 下的编译兼容后） | `verify-2.3.2-features-jdk21.log` |
+| JDK17 `mvn -B -Dmaven.repo.local=/tmp/xrwarp-features-m2 clean verify`（全新空仓库） | **BUILD SUCCESS**；172 tests / 0 failures / 0 skipped；`DependencyLockTest` 1 test 通过，不依赖 `~/.m2` | `verify-2.3.2-features-custom-repo.log` |
+| JDK17/JDK21 `mvn -B -Psecurity verify` | **BUILD SUCCESS**；各 172 tests；SpotBugs `BugInstance size is 0`；OSV 4 个运行时依赖 0 漏洞；许可证通过 | `verify-2.3.2-features-security-jdk17.log`、`verify-2.3.2-features-security-jdk21.log` |
+| `mvn -B -Dtest=PaidRtpCrashRecoveryTest,PaidRtpWithdrawUnknownTest test` | **BUILD SUCCESS**；9 tests（5 + 4）/ 0 failures / 0 errors / 0 skipped | `verify-2.3.2-features-paidrtp.log` |
+| 定向功能回归 `WorldConfigSplitTest,TeleportCountdownServiceTest,TeleportTakeoverTest,MessagesDisplayTest,PluginConfigFilesTest,RtpFinalAuthorizationTest,RedisAuthHardeningTest` | **BUILD SUCCESS**；42 tests / 0 failures / 0 errors / 0 skipped（7+10+11+7+2+3+2） | `verify-2.3.2-features-targeted.log` |
+| `bash verification/verify-license.sh target/XrWarp-2.3.2.jar` | 退出码 0；`LICENSE 校验通过`；JAR 根 `LICENSE` GPLv3，含 `THIRD_PARTY_NOTICES.txt`、`messages.yml`、`worlds.yml` 与全部许可证 | `verify-2.3.2-features-license.log` |
+| 默认权限与弱密钥断言 | `xrwarp.rtp=true`、`xrwarp.crossserver=false`、`xrwarp.admin=false`、`xrwarp.rtp.animation.bypass=false`、`xrwarp.animation.bypass=false`、`xrwarp.delay.bypass=false`；`messages.position=actionbar`；`RedisAuthHardeningTest` 2 tests 通过 | `permission-defaults-2.3.2-features.log` |
+
+### 0.00.3 真实服务端、代理与兼容矩阵
+
+| 项目 | 真实结果 | 证据 |
+|---|---|---|
+| Paper 26.4-53 + 真实客户端 26.4 | **PASS**：首登落点、RTP、未授权 OP send 拒绝、显式授权 send、admin status/reload、退服重进、正常关服；首登 DONE=1；H2 40960 字节；`ERROR/SEVERE/ThreadAccess` 0 命中；关服排空 5 项完成 | `server-matrix-20261219-193845-Paper-26.4--server.log`、`-client1-chat.log`、`-client2-chat.log`、`-admin.txt`、`server-matrix-2.3.2-features-run.log` |
+| Folia 26.3-8 + 真实客户端 26.3 | **PASS**：上述全流程通过；首登 DONE=1；H2 36864 字节；无 `ERROR/SEVERE/ThreadAccess`；关服排空 5 项完成 | `server-matrix-20261219-193845-Folia-26.3--*` |
+| 代理三节点 | **PASS**：Velocity 4.3.1 + 3×Folia 26.3 a/b/c + MariaDB 10.11.20（MySQL 协议，显式 `utf8mb4`/`utf8mb4_unicode_ci`）+ Redis 7.2.5 + 真实客户端 26.3；`xrwarp send PROXYF84B c` 后 b 离开、c 加入；`xrwarp_transfers` 终态 `SUCCESS`、`detail=目标服已接受传送`、`player_uuid=6a8802cd-4587-3b93-920f-cf1cad7bba11`；三后端 `ERROR|SEVERE|ThreadAccess|Redis 连接断开` 0 命中；关服排空 15 行（3×5） | `proxy-e2e-2.3.2-features-run.log`、`proxy-e2e-2.3.2-features-summary.log`、`-a/b/c-server.log`、`-client.log`、`-db-query.txt`、`-velocity.log` |
+
+环境与脚本说明：
+- 由于真实客户端日志只固化聊天栏文本，而新默认提示位置是 `actionbar`，`verification/run-server-matrix.sh` 在生成临时测试配置时显式将 `messages.position` 切为 `chat` 以继续断言既有提示文案；默认 `actionbar` 及 `chat`/`title` 位置由 `MessagesDisplayTest` 7 项与 `PluginConfigFilesTest` 2 项及默认资源校验覆盖，不改变插件默认值。
+- 代理脚本连接 MariaDB 10.11.20 时需以 `--character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci` 启动，否则 MySQL 8.4 客户端在服务器默认 latin1 下显示中文 `detail` 为 `?`；这是本次本机数据库启动参数问题，显式 utf8mb4 后通过。
+
+### 0.00.4 剩余风险与回滚
+
+- **不涉及既有收费恢复启发式边界**：P1-01 的余额启发式恢复、Folia 首次搜索预算抖动、旧领地第三方日志等仍为已如实记录的固有边界；本轮未改动收费成功路径、权限默认值、XRW2 协议或数据表结构。
+- **倒计时取消策略为保守语义**：移动超过半格、受伤、外部传送均默认取消（可配置关闭）；倒计时中重复触发 RTP 会直接提示正在传送中；Folia 仅允许时间接管，动画接管在 Folia 不生效；该世界 `animation: false` 时即使全局/接管开启也不会播放。
+- **配置迁移边界**：旧 `rtp.worlds`/`rtp.regions` 在首次生成 `worlds.yml` 时复制到新文件（排除 `join`）；已有 `worlds.yml` 永不覆盖；旧段仍保留读取作为回退，用户确认迁移结果后可自行删除旧段。
+- **回滚**：`git revert` 本轮提交即可回到 `e9d66ac`。新增配置文件与消息模板均为增量，不改变既有数据格式；回滚后旧版会忽略 `worlds.yml`/`messages.yml` 并继续读取 `config.yml` 中的旧 `rtp.worlds`/`rtp.regions`（迁移未删除原段）。如已在生产中手工删除旧段，回滚前需恢复旧段或保留 `worlds.yml` 备份。
+
 ## 0.0.0 第三轮 97.0 → 100 分 P1-01 收尾验证（2026-12-18 19:20–20:03 +08:00）
 
 评审基线 `b99877ac8e0ca34985e7778af4a9d4f2cf7676cc29f93e5be2e39b51024deb46`（2.3.2）97.0/100、0 阻断项；本轮只关闭 P1-01“扣费抛异常被当作确定失败、已扣款可能不进入恢复”。实现见 `REMEDIATION_REPORT.md` 第 0.00 节；以下全部为本轮真实命令输出，日志位于 `verification/logs/`。

@@ -208,6 +208,8 @@ PY
   printf 'eula=true\n' > "$work/eula.txt"
   # 生成矩阵配置：保留默认结构，只缩小采样范围和关闭动画以便自动化等待；
   # 首次进服/随机传送/权限/跨服路径均为真实插件逻辑。
+  # 真实客户端日志只固化聊天栏文本，故矩阵显式将提示位置切到 chat 以验证文案；
+  # 默认 actionbar 及 chat/title 三种位置由 MessagesDisplayTest 与默认资源断言覆盖。
   python3 - "$ROOT/src/main/resources/config.yml" "$work/plugins/XrWarp/config.yml" "$level_name" <<'PY'
 import re, sys
 src, dst, level = sys.argv[1:]
@@ -218,6 +220,7 @@ def change(pattern, repl, count=1):
     if n == 0:
         raise SystemExit(f'配置模板未匹配：{pattern}')
 change(r'^(\s*auto-server:\s*)true$', r'\g<1>false')
+change(r'^(\s*position:\s*)actionbar$', r'\g<1>chat')
 change(r'^(\s*join:\s*)$', r'\1')  # no-op anchor
 change(r'^(\s*world:\s*)world$', r'\g<1>' + level, count=1)
 change(r'^(\s*center-x:\s*)0$', r'\1 250', count=1)

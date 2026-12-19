@@ -757,7 +757,8 @@ public final class RtpAnimationService implements Listener {
         if (animation == null || animation.finished || !animation.started
                 || animation.internalGameModeChange) return;
         event.setCancelled(true);
-        event.getPlayer().sendMessage(Messages.error("传送动画期间不能切换游戏模式"));
+        Messages.notifyError(event.getPlayer(), "animation.game-mode-locked",
+                "传送动画期间不能切换游戏模式");
     }
 
     /** 死亡/重生时旁观者状态不可继续；中止动画，避免重生后仍被相机抓住。 */
