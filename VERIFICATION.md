@@ -32,7 +32,11 @@
 | `bash verification/verify-license.sh target/XrWarp-2.3.2.jar` | 退出码 0；`LICENSE 校验通过`；JAR 根 `LICENSE` 为 GPLv3，含 `THIRD_PARTY_NOTICES.txt`、`messages.yml`、`worlds.yml` 与全部许可证 | `license-2.3.2-r5.log` |
 | 权限与 Redis fail-closed 断言 | `xrwarp.rtp=true`、`xrwarp.crossserver=false`、`xrwarp.admin=false`、三个 bypass 权限均 false；`messages.position=actionbar`、`teleport-delay.default-seconds=0`、取消开关 true；`RedisAuthHardeningTest` 2/2 通过 | `permission-defaults-2.3.2-r5.log` |
 
-### 0.000.4 真实服务端、代理与兼容矩阵
+### 0.000.4 发布记录
+
+- 提交 `e629b07c90ec3711e8e024f98cc2ce5d01ca8ff8` 已推送至 `origin/main`；annotated tag `v2.3.2` 对象 `5c5d1cc423e6a1ad2230b0b6fc61b0654270e004` 指向该提交（旧 tag `accf3c25…`、旧 Release `489045672` 已删除并取代）；main CI run `50493142435` 与 Release run `50493343909` 均 `completed/success`（JDK17/21 gate 与 publish 全绿）；新 Release id `489113991`（`published_at 2026-12-19T13:32:41Z`），资产下载 `sha256sum -c` 两项 OK：`XrWarp-2.3.2.jar` 5,653,957 字节 SHA-256 `bb778216…0c4a`（与本地 JDK21 一致）、`XrWarp-source-2.3.2.zip` 6,917,450 字节 SHA-256 `28beec1cd2a6add0d3101493ec445cebf5dd099cc3aec0dcea81f1a8d06c08e5`；下载 JAR 通过 `verify-license.sh`。完整记录见 `verification/logs/github-actions-release-2.3.2-r5.txt`。
+
+### 0.000.5 真实服务端、代理与兼容矩阵
 
 | 项目 | 真实结果 | 证据 |
 |---|---|---|
@@ -42,7 +46,7 @@
 | 跨服三节点/Redis 矩阵 | **PASS**：受控 RESP2 三节点证据、弱密钥 4 例 fail-closed、HMAC-SHA256/伪造/过期/重放拒绝、真实 Redis 7.2.5 回环与空闲超读保活全部通过 | `cross-server-matrix-20261219-211212.log`、`cross-server-r5-console.log` |
 | 兼容性 | 版本保持 2.3.2；公共 API/旧构造/旧 `teleport` 签名、命令与别名、旧 `config.yml` 的 `rtp.worlds`/`rtp.regions`、消息键/占位符、数据格式兼容；默认不启用延迟/接管行为未变；不改变权限默认值、XRW2 协议或收费成功路径 | 183 tests + 上述 matrix |
 
-### 0.000.5 剩余风险与回滚
+### 0.000.6 剩余风险与回滚
 
 - **剩余风险（如实记录，非本轮缺陷）**：Folia 实时搜索在冷启动/重载后可能较慢（本次延迟 RTP 的搜索等待约 37 秒，最终成功）；这是 Folia 区块调度与实时寻点预算的固有抖动，不改变延迟/安全语义；Paper/Folia 上游会打印离线模式等环境警告，不属于 XrWarp 错误；收费恢复仍沿用既有 `balanceBefore` 余额启发式边界（本轮未改收费路径）。
 - **回滚方案**：`git revert` 第五轮提交即可回到基线 `9a02b64e1d4c853ee57b804b3eedd22c3ab840bc`；本轮无数据库 schema/数据格式变更，`worlds.yml`/`messages.yml` 为兼容增量，旧版本会忽略新文件并继续读取 `config.yml` 旧段；如果线上已手工删除旧段，回滚前恢复旧段或保留原文件备份即可。

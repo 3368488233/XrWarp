@@ -1,0 +1,22 @@
+XrWarp 2.3.2 第五轮独立评审 P1/P2 整改 GitHub Actions / Release 记录（2026-12-19 21:28–21:33 +08:00）
+
+提交: e629b07c90ec3711e8e024f98cc2ce5d01ca8ff8（作者/提交者 X_Rui <3368488233@qq.com>）
+标签: v2.3.2（annotated tag 对象 5c5d1cc423e6a1ad2230b0b6fc61b0654270e004 -> 提交 e629b07c90ec3711e8e024f98cc2ce5d01ca8ff8；旧 tag 对象 accf3c259c096adbd99708cfdbe8ee6159163ea7 与旧 Release id 489045672 已删除并由本次取代）
+main CI run: 50493142435 completed/success，https://github.com/3368488233/XrWarp/actions/runs/50493142435
+  - Verify & Security (JDK 17): completed/success（实际执行 mvn -B -Psecurity verify：183 tests、SpotBugs 0、OSV 4 依赖 0 漏洞、许可证）
+  - Verify & Security (JDK 21): completed/success
+Release run: 50493343909 completed/success，https://github.com/3368488233/XrWarp/actions/runs/50493343909
+  - Tests / Security / License gate (JDK 17): completed/success
+  - Tests / Security / License gate (JDK 21): completed/success
+  - Build and publish release: completed/success
+Release id: 489113991；tag v2.3.2；target_commitish main；published_at 2026-12-19T13:32:41Z（21:32:41 +08:00）
+Release URL: https://github.com/3368488233/XrWarp/releases/tag/v2.3.2
+
+资产下载目录 /tmp/xr-release-r5：
+  - XrWarp-2.3.2.jar: 5,653,957 字节；SHA-256 bb7782165db9649822dbb57a6adaeeadf50877a9e8b9e1b54deaecd7a4ef0c4a（与本地 JDK21 构建 JAR 一致）
+  - XrWarp-source-2.3.2.zip: 6,917,450 字节；SHA-256 28beec1cd2a6add0d3101493ec445cebf5dd099cc3aec0dcea81f1a8d06c08e5
+  - SHA256SUMS.txt: 173 字节；SHA-256 208ccb231f257525c34c9b24fd68213fb565d63c64b93dcf56de84f7c3b76c3f（内容为以上两项 SHA-256）
+校验：cd /tmp/xr-release-r5 && sha256sum -c SHA256SUMS.txt
+  XrWarp-2.3.2.jar: OK
+  XrWarp-source-2.3.2.zip: OK
+JAR 检查：根 LICENSE 35,147 字节（GPLv3），THIRD_PARTY_NOTICES.txt 3,855 字节，messages.yml 6,684 字节，worlds.yml 2,731 字节；bash verification/verify-license.sh 对下载 JAR 输出“LICENSE 校验通过”。

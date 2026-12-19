@@ -35,7 +35,11 @@
 | `bash verification/run-proxy-e2e.sh` | PASS：Velocity 4.3.1 + 3×Folia 26.3 + MariaDB 10.11.20（utf8mb4）+ Redis 7.2.5 + 客户端 26.3；b 离开/c 加入；审计 `SUCCESS detail=目标服已接受传送`、UUID 保留；三后端错误关键词 0 | `proxy-e2e-2.3.2-r5-*` |
 | `bash verification/run-cross-server-matrix.sh` | PASS：三节点 RESP2、弱密钥 fail-closed、HMAC/重放/过期拒绝、真实 Redis 回环全部通过 | `cross-server-matrix-20261219-211212.log` |
 
-### 0.0000.4 兼容矩阵、剩余风险、回滚与验收清单
+### 0.0000.4 提交与 GitHub Release
+
+- 提交 `e629b07c90ec3711e8e024f98cc2ce5d01ca8ff8`（`X_Rui <3368488233@qq.com>`）推送 `origin/main`；`v2.3.2` tag 对象 `5c5d1cc423e6a1ad2230b0b6fc61b0654270e004`；main CI run `50493142435`、Release run `50493343909` 全绿；Release id `489113991`（旧 Release `489045672` 删除并取代）；下载资产 `XrWarp-2.3.2.jar` 5,653,957 字节 SHA-256 `bb7782165db9649822dbb57a6adaeeadf50877a9e8b9e1b54deaecd7a4ef0c4a`（与本地 JDK21 一致）、`XrWarp-source-2.3.2.zip` SHA-256 `28beec1cd2a6add0d3101493ec445cebf5dd099cc3aec0dcea81f1a8d06c08e5`，`sha256sum -c` 两项 OK；记录 `verification/logs/github-actions-release-2.3.2-r5.txt`。
+
+### 0.0000.5 兼容矩阵、剩余风险、回滚与验收清单
 
 - **兼容矩阵**：JDK 17.0.21+9 / JDK 21.0.13+9 均 183 tests；Paper 26.4-53 + MC 26.4、Folia 26.3-8 + MC 26.3、Velocity 4.3.1 + 3×Folia 26.3 + MariaDB 10.11.20 + Redis 7.2.5 三节点全部 PASS；旧配置 `rtp.worlds`/`rtp.regions`、旧构造/API、旧消息键/占位符、数据格式兼容；默认权限与默认关闭的延迟/接管行为不变。
 - **剩余风险**：Folia 冷启动/重载后的实时搜索耗时存在固有抖动（本轮延迟 RTP 含搜索等待 39s 但成功，无 ERROR/SEVERE/ThreadAccess）；上游服务端环境警告（如离线模式提示）不属于插件错误；收费恢复沿用既有余额启发式边界，未改变收费成功路径。
