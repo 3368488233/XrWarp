@@ -376,7 +376,11 @@ public final class Fakes {
         public boolean folia;
         public boolean throwOnEntity;
         public boolean throwOnEntityLater;
+        public int ticketsHeld;
+        public int ticketsReleased;
         public final List<String> log = new ArrayList<>();
+        /** 最近一次 runAtChunk 的区块键（cx:cz）；用于 Folia 跨区域读取回归断言。 */
+        public final ThreadLocal<String> currentChunk = new ThreadLocal<>();
         private final PriorityQueue<TimedTask> queue = new PriorityQueue<>(
                 Comparator.comparingLong(TimedTask::due).thenComparingLong(TimedTask::seq));
         private final List<PeriodicTask> timers = new ArrayList<>();
@@ -469,7 +473,14 @@ public final class Fakes {
             runOrEnqueue(runnable);
         }
         @Override public void runAtChunk(World world, int chunkX, int chunkZ, Runnable runnable) {
-            runOrEnqueue(runnable);
+            String previous = currentChunk.get();
+            currentChunk.set(chunkX + ":" + chunkZ);
+            try {
+                runOrEnqueue(runnable);
+            } finally {
+                if (previous == null) currentChunk.remove();
+                else currentChunk.set(previous);
+            }
         }
         @Override public void runAtEntityLater(Player player, Runnable runnable, long delayTicks) {
             if (throwOnEntityLater) throw new IllegalStateException("scheduler-closed");
@@ -507,6 +518,14 @@ public final class Fakes {
                     runnable);
             timers.add(task);
             return task::cancel;
+        }
+        @Override public boolean holdChunkTicket(World world, int chunkX, int chunkZ) {
+            if (!folia || world == null) return false;
+            ticketsHeld++;
+            return true;
+        }
+        @Override public void releaseChunkTicket(World world, int chunkX, int chunkZ) {
+            if (world != null) ticketsReleased++;
         }
         @Override public boolean isFolia() { return folia; }
         @Override public void shutdown() {

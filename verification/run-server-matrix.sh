@@ -140,6 +140,16 @@ wait_file_grep() {
   return 1
 }
 
+wait_grep_count() {
+  local file="$1" pattern="$2" min="$3" timeout="$4"
+  local end=$(( $(date +%s) + timeout ))
+  while [ "$(date +%s)" -lt "$end" ]; do
+    if [ -f "$file" ] && [ "$(grep -c "$pattern" "$file" 2>/dev/null || true)" -ge "$min" ]; then return 0; fi
+    sleep 0.5
+  done
+  return 1
+}
+
 send_chat() {
   local command="$1"
   local win
@@ -333,6 +343,67 @@ PY
     return 1
   fi
 
+  # P1-01 实机回归：延迟 >0 的每世界 RTP 必须经过倒计时并重新复检目标区块后成功。
+  python3 - "$work/plugins/XrWarp/worlds.yml" "$level_name" <<'PY'
+import re, sys
+path, level = sys.argv[1:]
+text = open(path, encoding='utf-8').read()
+lines = text.splitlines(keepends=True)
+in_world = False
+changed = False
+out = []
+for line in lines:
+    if re.match(r'^' + re.escape(level) + r':\s*$', line):
+        in_world = True
+        out.append(line)
+        continue
+    if in_world and line and not line.startswith((' ', '\t')):
+        in_world = False
+    if in_world and not changed and re.match(r'^\s+teleport-delay-seconds:\s*0\s*$', line):
+        line = re.sub(r'(teleport-delay-seconds:\s*)0', r'\g<1>2', line, count=1)
+        changed = True
+    out.append(line)
+if not changed:
+    # 兼容平铺/缩进差异的旧迁移文件：只改第一处并确认存在
+    text2 = ''.join(out)
+    text2, n = re.subn(r'(?m)^(\s*teleport-delay-seconds:\s*)0\s*$', r'\g<1>2', text2, count=1)
+    if n != 1:
+        raise SystemExit('无法在 worlds.yml 中定位 teleport-delay-seconds: 0')
+    open(path, 'w', encoding='utf-8').write(text2)
+else:
+    open(path, 'w', encoding='utf-8').write(''.join(out))
+PY
+  console_cmd "xrwarpadmin reload"
+  if ! wait_file_grep "$server_log" "已重载" 15; then
+    echo "延迟 RTP 测试前 reload 失败" >&2
+    kill "$client_pid" 2>/dev/null || true; kill "$server_pid" 2>/dev/null || true
+    return 1
+  fi
+  local success_before countdown_before delay_started
+  success_before="$(grep -c '已随机传送到' "$client_log" 2>/dev/null || true)"
+  countdown_before="$(grep -c '随机传送将在' "$client_log" 2>/dev/null || true)"
+  delay_started="$(date +%s)"
+  send_chat "/xrwarp rtp"
+  if ! wait_grep_count "$client_log" '随机传送将在' $((countdown_before + 1)) 60; then
+    echo "延迟 RTP 未出现倒计时提示" >&2
+    grep -E '\[CHAT\]' "$client_log" | tail -10 >&2 || true
+    kill "$client_pid" 2>/dev/null || true; kill "$server_pid" 2>/dev/null || true
+    return 1
+  fi
+  if ! wait_grep_count "$client_log" '已随机传送到' $((success_before + 1)) 60; then
+    echo "延迟 RTP 未在 60 秒内完成" >&2
+    grep -E '\[CHAT\]' "$client_log" | tail -15 >&2 || true
+    kill "$client_pid" 2>/dev/null || true; kill "$server_pid" 2>/dev/null || true
+    return 1
+  fi
+  local delay_elapsed=$(( $(date +%s) - delay_started ))
+  if [ "$delay_elapsed" -lt 2 ]; then
+    echo "延迟 RTP 提前完成（${delay_elapsed}s），倒计时未真实生效" >&2
+    kill "$client_pid" 2>/dev/null || true; kill "$server_pid" 2>/dev/null || true
+    return 1
+  fi
+  echo "[${label}] 延迟 RTP PASS（2s 倒计时，实测等待 ${delay_elapsed}s）：$(grep '已随机传送到' "$client_log" | tail -1)"
+
   send_chat "/xrwarp send $player server-2"
   if ! wait_file_grep "$client_log" "没有跨服传送权限" 10; then
     echo "未显式授权的 OP 未被拒绝跨服 send" >&2
@@ -364,8 +435,10 @@ PY
     kill "$client_pid" 2>/dev/null || true; kill "$server_pid" 2>/dev/null || true
     return 1
   fi
+  local reload_before
+  reload_before="$(grep -c '已重载' "$server_log" 2>/dev/null || true)"
   console_cmd "xrwarpadmin reload"
-  if ! wait_file_grep "$server_log" "已重载" 15; then
+  if ! wait_grep_count "$server_log" '已重载' $((reload_before + 1)) 15; then
     echo "管理员 reload 输出异常" >&2
     kill "$client_pid" 2>/dev/null || true; kill "$server_pid" 2>/dev/null || true
     return 1

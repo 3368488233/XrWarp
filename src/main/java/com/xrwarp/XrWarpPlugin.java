@@ -33,14 +33,10 @@ import com.xrwarp.store.LegacyH2Migrator;
 import com.xrwarp.store.TransferRepository;
 import com.xrwarp.util.CombatTracker;
 import org.bukkit.command.PluginCommand;
-import org.bukkit.configuration.ConfigurationSection;
-import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
@@ -89,25 +85,83 @@ public final class XrWarpPlugin extends JavaPlugin {
     private volatile Thread shutdownDrainHook;
     private final AtomicBoolean enabled = new AtomicBoolean(false);
     private final AtomicBoolean disabling = new AtomicBoolean(false);
+    private volatile String startupError;
+    private volatile XrWarpCommand runtimePlayerCommand;
+    private volatile AdminCommand runtimeAdminCommand;
+    /** 测试注入点：默认 null 使用真实插件资源/文件系统；仅包内生命周期测试可替换。 */
+    ConfigFilePreparer startupConfigPreparer;
 
     @Override
     public void onEnable() {
-        saveDefaultConfig();
-        prepareConfigFiles();
-        enabled.set(true);
+        // P1-02：服务器线程只做纯内存初始化与提交启动 IO，绝不 saveDefaultConfig、
+        // saveResource、Files.writeString、迁移或同步读盘。配置文件准备、临时文件+force+
+        // 原子 move 与完整快照加载全部在专用 IO 线程完成，完成后经 scheduler.runGlobal
+        // 回主线程原子发布；命令先挂非阻塞 ready gate，未就绪期间只提示等待/失败。
+        disabling.set(false);
+        enabled.set(false);
+        startupError = null;
         ioExecutor = createIoExecutor();
         registerShutdownDrainHook();
-        config = new XrConfig(this);
         scheduler = SchedulerAdapter.create(this);
+        config = XrConfig.deferred(this);
+        registerStartupGateCommands();
+        registerModernPaperCommands();
+        try {
+            ioExecutor.execute(this::bootstrapConfigAsync);
+        } catch (RejectedExecutionException e) {
+            handleStartupFailure(e);
+        }
+    }
+
+    /** 启动 IO 阶段：默认文件复制/旧段迁移原子写，然后构建完整不可变快照。 */
+    private void bootstrapConfigAsync() {
+        try {
+            ConfigFilePreparer preparer = startupConfigPreparer != null
+                    ? startupConfigPreparer : new ConfigFilePreparer(this);
+            preparer.prepare();
+            if (disabling.get()) return;
+            XrConfig.Snapshot snapshot = config.loadSnapshotFromDisk();
+            if (disabling.get()) return;
+            Database openedDatabase = openDatabaseOnStartupIo(snapshot);
+            if (disabling.get()) {
+                if (openedDatabase != null) {
+                    try {
+                        openedDatabase.close();
+                    } catch (Throwable closeError) {
+                        getLogger().warning("启动中止时关闭数据库失败：" + rootMessage(closeError));
+                    }
+                }
+                return;
+            }
+            runMain(() -> completeStartup(snapshot, openedDatabase));
+        } catch (Throwable t) {
+            handleStartupFailure(t);
+        }
+    }
+
+    private void handleStartupFailure(Throwable t) {
+        if (disabling.get()) return;
+        startupError = configErrorMessage(t);
+        getLogger().severe("启动配置加载失败，插件不会用内置示例替换现有配置：" + startupError);
+        runMain(() -> {
+            if (disabling.get()) return;
+            try {
+                getServer().getPluginManager().disablePlugin(this);
+            } catch (Throwable disableError) {
+                getLogger().severe("配置损坏后停用插件失败，请手动停服修复配置：" + rootMessage(disableError));
+            }
+        });
+    }
+
+    /** 旧 H2 改名腾位与数据库打开同属启动 IO；失败只降级存储，不阻断 RTP。 */
+    private Database openDatabaseOnStartupIo(XrConfig.Snapshot snapshot) {
         // 2.1 旧 H2 可能正好位于配置的目标路径且使用 SA/public schema；
         // 必须先改名腾位，否则新版本以默认空用户打开会直接认证失败。
         LegacyH2Migrator.relocateLegacyTargetIfNeeded(getDataFolder().toPath(),
-                config.storage(), getLogger());
-
+                snapshot.storage(), getLogger());
         try {
-            database = Database.open(config.storage(), getDataFolder().toPath(), getLogger());
+            return Database.open(snapshot.storage(), getDataFolder().toPath(), getLogger());
         } catch (Throwable t) {
-            database = null;
             getLogger().severe("数据库初始化失败，首次进服记录与跨服审计将不可用；RTP 仍可运行："
                     + rootMessage(t));
             if (looksCorrupted(t)) {
@@ -117,7 +171,39 @@ public final class XrWarpPlugin extends JavaPlugin {
                         + "但他们已经有 playedBefore 标记，不会被重复随机。");
             }
             getLogger().severe("请检查 storage 配置和驱动/数据库权限。");
+            return null;
         }
+    }
+
+    /** 主线程只发布已加载的不可变快照并完成内存服务接线，不再接触配置文件/数据库 IO。 */
+    private void completeStartup(XrConfig.Snapshot snapshot, Database openedDatabase) {
+        if (disabling.get()) {
+            if (openedDatabase != null) {
+                try {
+                    openedDatabase.close();
+                } catch (Throwable closeError) {
+                    getLogger().warning("主线程取消启动时关闭数据库失败：" + rootMessage(closeError));
+                }
+            }
+            return;
+        }
+        try {
+            config.applySnapshot(snapshot);
+            initializeRuntime(openedDatabase);
+            enabled.set(true);
+        } catch (Throwable t) {
+            startupError = rootMessage(t);
+            getLogger().severe("XrWarp 启动初始化失败：" + startupError);
+            try {
+                getServer().getPluginManager().disablePlugin(this);
+            } catch (Throwable disableError) {
+                getLogger().severe("启动失败后停用插件失败：" + rootMessage(disableError));
+            }
+        }
+    }
+
+    private void initializeRuntime(Database openedDatabase) {
+        database = openedDatabase;
         firstJoinStore = new FirstJoinStore(database, getLogger());
         // 表结构校验、旧 TSV 与旧 2.1 H2 迁移全部在专用 IO 线程串行执行，启动主线程零 JDBC。
         submitIo("启动存储加载与旧数据迁移", () -> {
@@ -192,6 +278,8 @@ public final class XrWarpPlugin extends JavaPlugin {
         firstJoin.register(this);
         crossServer.start();
 
+        runtimePlayerCommand = new XrWarpCommand(rtp, crossServer);
+        runtimeAdminCommand = new AdminCommand(this);
         registerCommands();
 
         // 首个玩家可能在开服后几秒内登录；先提交一批 join 候选点，缩短登录阶段等待。
@@ -210,9 +298,60 @@ public final class XrWarpPlugin extends JavaPlugin {
                 + "，可用领地 provider=" + claims.availableProviderCount());
     }
 
+    private boolean showStartupGate(org.bukkit.command.CommandSender sender) {
+        String error = startupError;
+        if (error != null) {
+            sender.sendMessage(com.xrwarp.util.Messages.msgKey("command.config-failed",
+                    "&cXrWarp 配置加载失败，插件未启用；请修复配置后重启或查看控制台", "error", error));
+        } else {
+            sender.sendMessage(com.xrwarp.util.Messages.msgKey("command.starting",
+                    "&eXrWarp 正在异步加载配置，请稍候再试"));
+        }
+        return true;
+    }
+
+    private boolean dispatchPlayerCommand(org.bukkit.command.CommandSender sender, String[] args) {
+        XrWarpCommand exec = runtimePlayerCommand;
+        if (enabled.get() && exec != null) return exec.run(sender, args);
+        return showStartupGate(sender);
+    }
+
+    private boolean dispatchAdminCommand(org.bukkit.command.CommandSender sender, String[] args) {
+        boolean console = sender instanceof org.bukkit.command.ConsoleCommandSender
+                || sender instanceof org.bukkit.command.RemoteConsoleCommandSender;
+        if (!console && !sender.hasPermission("xrwarp.admin")) {
+            com.xrwarp.util.Messages.sendError(sender, "command.no-permission", "你没有管理权限");
+            return true;
+        }
+        AdminCommand exec = runtimeAdminCommand;
+        if (enabled.get() && exec != null) return exec.run(sender, args);
+        return showStartupGate(sender);
+    }
+
+    private void registerStartupGateCommands() {
+        org.bukkit.command.CommandExecutor gate = (sender, command, label, args) -> showStartupGate(sender);
+        org.bukkit.command.TabCompleter empty = (sender, command, alias, args) -> List.of();
+        for (String name : new String[]{"xrwarp", "xrwarpadmin"}) {
+            try {
+                PluginCommand command = getCommand(name);
+                if (command != null) {
+                    command.setExecutor(gate);
+                    command.setTabCompleter(empty);
+                }
+            } catch (Throwable gateError) {
+                getLogger().fine("启动命令 gate 注册失败（不影响异步加载）：" + rootMessage(gateError));
+            }
+        }
+    }
+
+    /** 启动配置异步加载完成前返回 false；命令 gate 据此非阻塞提示等待/失败。 */
+    public boolean isReady() {
+        return enabled.get();
+    }
+
     private void registerCommands() {
-        XrWarpCommand playerExecutor = new XrWarpCommand(rtp, crossServer);
-        AdminCommand adminExecutor = new AdminCommand(this);
+        XrWarpCommand playerExecutor = runtimePlayerCommand;
+        AdminCommand adminExecutor = runtimeAdminCommand;
         PluginCommand playerCommand = getCommand("xrwarp");
         if (playerCommand != null) {
             playerCommand.setExecutor(playerExecutor);
@@ -223,15 +362,14 @@ public final class XrWarpPlugin extends JavaPlugin {
             adminCommand.setExecutor(adminExecutor);
             adminCommand.setTabCompleter(adminExecutor);
         }
-        registerModernPaperCommands(playerExecutor, adminExecutor);
     }
 
     /**
      * Paper 26.4 起传统 plugin.yml 命令无法进入客户端命令树（string() 参数被新版协议拒绝），
-     * 必须在版本为 26.x 时额外用 Brigadier 注册一次。用反射加载桥接类，Spigot/旧 Paper
-     * 不会触碰 Paper 生命周期 API；注册失败只记录警告，传统命令至少还能由控制台执行。
+     * 必须在插件启用阶段额外用 Brigadier 注册一次。这里注册稳定的延迟转发器，启动 IO 完成后
+     * 动态转发到真实命令执行器；用反射加载桥接类，Spigot/旧 Paper 不会触碰 Paper 生命周期 API。
      */
-    private void registerModernPaperCommands(XrWarpCommand playerExecutor, AdminCommand adminExecutor) {
+    private void registerModernPaperCommands() {
         String minecraftVersion = getServer().getMinecraftVersion();
         int major;
         try {
@@ -241,10 +379,19 @@ public final class XrWarpPlugin extends JavaPlugin {
             return;
         }
         if (major < 26) return;
+        org.bukkit.command.CommandExecutor playerGate =
+                (sender, command, label, args) -> dispatchPlayerCommand(sender, args);
+        org.bukkit.command.CommandExecutor adminGate =
+                (sender, command, label, args) -> dispatchAdminCommand(sender, args);
+        org.bukkit.command.TabCompleter empty = (sender, command, alias, args) -> List.of();
         try {
             Class<?> bridge = Class.forName("com.xrwarp.command.PaperCommandBridge");
-            bridge.getMethod("register", JavaPlugin.class, XrWarpCommand.class, AdminCommand.class)
-                    .invoke(null, this, playerExecutor, adminExecutor);
+            bridge.getMethod("register", JavaPlugin.class,
+                            org.bukkit.command.CommandExecutor.class,
+                            org.bukkit.command.TabCompleter.class,
+                            org.bukkit.command.CommandExecutor.class,
+                            org.bukkit.command.TabCompleter.class)
+                    .invoke(null, this, playerGate, empty, adminGate, empty);
         } catch (Throwable t) {
             getLogger().warning("Paper 新版命令注册失败，玩家可能看不到 /xrwarp："
                     + t.getClass().getSimpleName() + " " + t.getMessage());
@@ -267,7 +414,9 @@ public final class XrWarpPlugin extends JavaPlugin {
                 try {
                     snapshot = config.loadSnapshotFromDisk();
                 } catch (Throwable t) {
-                    runMain(() -> onError.accept("读取配置失败：" + rootMessage(t)));
+                    String message = configErrorMessage(t);
+                    getLogger().warning("重载读取配置失败，保留当前有效快照与旧网络：" + message);
+                    runMain(() -> onError.accept("读取配置失败：" + message));
                     return;
                 }
                 if (disabling.get()) return;
@@ -447,77 +596,13 @@ public final class XrWarpPlugin extends JavaPlugin {
     }
 
     /**
-     * 首次启用/升级时准备独立配置文件：
-     * - messages.yml：默认从内置资源复制；
-     * - worlds.yml：旧版 config.yml 存在 rtp.worlds / rtp.regions 时自动迁移到新文件，
-     *   否则复制内置示例；之后 worlds.yml 优先于旧段，旧段继续兼容读取。
+     * 首次启用/升级时准备独立配置文件（仅应在启动/测试 IO 阶段调用；onEnable 不调用）：
+     * - config.yml / messages.yml：缺失时从内置资源临时文件 + force + 原子发布；
+     * - worlds.yml：旧版 config.yml 存在 rtp.worlds / rtp.regions 时自动迁移，否则复制内置示例；
+     * 目标已存在时永不覆盖；失败保留旧 config.yml 段可读，下次启动自动重试。
      */
     void prepareConfigFiles() {
-        File dataFolder = getDataFolder();
-        if (!dataFolder.exists() && !dataFolder.mkdirs()) {
-            getLogger().warning("无法创建插件数据目录：" + dataFolder.getAbsolutePath());
-            return;
-        }
-        File messagesFile = new File(dataFolder, "messages.yml");
-        if (!messagesFile.isFile()) {
-            try {
-                saveResource("messages.yml", false);
-            } catch (IllegalArgumentException e) {
-                getLogger().warning("messages.yml 内置资源缺失：" + e.getMessage());
-            }
-        }
-        File worldsFile = new File(dataFolder, "worlds.yml");
-        if (worldsFile.isFile()) return;
-        YamlConfiguration migrated = new YamlConfiguration();
-        ConfigurationSection legacyWorlds = getConfig().getConfigurationSection("rtp.worlds");
-        ConfigurationSection legacyRegions = getConfig().getConfigurationSection("rtp.regions");
-        Set<String> migratedIds = new HashSet<>();
-        if (legacyWorlds != null) {
-            for (String id : legacyWorlds.getKeys(false)) {
-                if ("join".equalsIgnoreCase(id)) continue;
-                ConfigurationSection src = legacyWorlds.getConfigurationSection(id);
-                if (src == null) continue;
-                copySection(src, migrated.createSection(id));
-                migratedIds.add(id.toLowerCase(java.util.Locale.ROOT));
-            }
-        }
-        if (legacyRegions != null) {
-            for (String id : legacyRegions.getKeys(false)) {
-                if ("join".equalsIgnoreCase(id)) continue;
-                ConfigurationSection src = legacyRegions.getConfigurationSection(id);
-                if (src == null) continue;
-                ConfigurationSection dst = migrated.getConfigurationSection(id);
-                if (dst == null) dst = migrated.createSection(id);
-                copySection(src, dst);
-                migratedIds.add(id.toLowerCase(java.util.Locale.ROOT));
-            }
-        }
-        if (migratedIds.isEmpty()) {
-            try {
-                saveResource("worlds.yml", false);
-            } catch (IllegalArgumentException e) {
-                getLogger().warning("worlds.yml 内置资源缺失：" + e.getMessage());
-            }
-            return;
-        }
-        String header = "# 从旧版 config.yml 的 rtp.worlds / rtp.regions 自动迁移生成。\n"
-                + "# 同名 id 以本文件为准；详细字段说明见插件默认 worlds.yml 或文档。\n";
-        try {
-            java.nio.file.Files.writeString(worldsFile.toPath(), header + migrated.saveToString(),
-                    java.nio.charset.StandardCharsets.UTF_8);
-            getLogger().info("已将旧版 rtp.worlds / rtp.regions 迁移到 worlds.yml（共 "
-                    + migratedIds.size() + " 个世界/区域）");
-        } catch (java.io.IOException e) {
-            getLogger().warning("worlds.yml 迁移写入失败，将继续兼容读取旧版 config.yml 段："
-                    + e.getMessage());
-        }
-    }
-
-    private static void copySection(ConfigurationSection src, ConfigurationSection dst) {
-        for (String key : src.getKeys(true)) {
-            if (src.isConfigurationSection(key)) continue;
-            dst.set(key, src.get(key));
-        }
+        new ConfigFilePreparer(this).prepare();
     }
 
     @Override
@@ -651,6 +736,18 @@ public final class XrWarpPlugin extends JavaPlugin {
     }
 
     /** 取最内层异常的文案，避免 Hikari 的 “Failed to initialize pool” 外壳盖住真正的 H2 报错。 */
+    /** 配置错误优先保留最靠近顶层的带文件名消息（如 worlds.yml/messages.yml 格式无效）。 */
+    private static String configErrorMessage(Throwable error) {
+        for (Throwable current = error; current != null; current = current.getCause()) {
+            String text = current.getMessage();
+            if (text != null && text.contains(".yml")) {
+                int newline = text.indexOf('\n');
+                return newline > 0 ? text.substring(0, newline) : text;
+            }
+        }
+        return rootMessage(error);
+    }
+
     private static String rootMessage(Throwable error) {
         String message = null;
         for (Throwable current = error; current != null; current = current.getCause()) {

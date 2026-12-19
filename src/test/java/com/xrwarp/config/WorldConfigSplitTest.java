@@ -8,6 +8,9 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 
@@ -15,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** 配置拆分：config.yml 主配置 + worlds.yml 世界配置 + 旧 rtp.worlds / rtp.regions 兼容。 */
@@ -311,6 +315,80 @@ public final class WorldConfigSplitTest {
         assertTrue(config.animationDisabledForWorld("arena", "arena_world"));
         assertEquals(Messages.DisplayPosition.CHAT, Messages.settings().position());
         assertEquals("&6[测试] &r", Messages.settings().prefix());
+    }
+
+
+    @Test
+    void corruptExistingAuxFilesFailClosedAndKeepPreviousValidSnapshotUntilFixed() throws Exception {
+        Path dir = Files.createTempDirectory("xrwarp-corrupt-aux-");
+        YamlConfiguration main = TestSupport.defaultYaml();
+        main.set("rtp.default-world", "arena");
+        main.set("teleport-delay.default-seconds", 1);
+        main.set("messages.prefix", "&6[旧前缀] &r");
+        main.save(dir.resolve("config.yml").toFile());
+
+        YamlConfiguration worlds = new YamlConfiguration();
+        worlds.set("arena.world", "arena_world");
+        worlds.set("arena.min-radius", 20);
+        worlds.set("arena.max-radius", 80);
+        worlds.set("arena.teleport-delay-seconds", 12);
+        worlds.save(dir.resolve("worlds.yml").toFile());
+
+        YamlConfiguration messages = new YamlConfiguration();
+        messages.set("rtp.success", "&a旧成功 {target} {x},{z}");
+        messages.set("custom.line", "旧模板 {player}");
+        messages.save(dir.resolve("messages.yml").toFile());
+
+        Path worldsPath = dir.resolve("worlds.yml");
+        Path messagesPath = dir.resolve("messages.yml");
+        XrConfig config = new XrConfig(com.xrwarp.testutil.Fakes.plugin(dir, main));
+        config.applySnapshot(config.loadSnapshotFromDisk());
+        long epochBefore = config.reloadEpoch();
+        RegionSpec oldArena = config.rtpRegions().get("arena");
+        assertNotNull(oldArena);
+        assertEquals(12, config.teleportDelaySeconds("arena", "arena_world"));
+        assertEquals("&a旧成功 {target} {x},{z}", config.messageTemplates().get("rtp.success"));
+
+        String brokenWorlds = "arena: [unclosed\n";
+        Files.writeString(worldsPath, brokenWorlds);
+        IOException worldsError = assertThrows(IOException.class, config::loadSnapshotFromDisk,
+                "存在但损坏的 worlds.yml 必须 fail-closed，不能静默回退内置示例");
+        assertTrue(worldsError.getMessage().contains("worlds.yml"), worldsError.getMessage());
+        config.reload();
+        assertEquals(epochBefore, config.reloadEpoch(), "损坏配置不得触发快照替换");
+        assertEquals(oldArena, config.rtpRegions().get("arena"), "旧区域必须保持");
+        assertEquals(12, config.teleportDelaySeconds("arena", "arena_world"), "旧延迟必须保持");
+        assertEquals("&a旧成功 {target} {x},{z}", config.messageTemplates().get("rtp.success"));
+        assertEquals(brokenWorlds, Files.readString(worldsPath), "不得改写或删除用户损坏文件");
+
+        Files.writeString(worldsPath, worlds.saveToString());
+        config.applySnapshot(config.loadSnapshotFromDisk());
+        String brokenMessages = "rtp: [unclosed\n";
+        Files.writeString(messagesPath, brokenMessages);
+        long epochBeforeMessages = config.reloadEpoch();
+        IOException messagesError = assertThrows(IOException.class, config::loadSnapshotFromDisk,
+                "存在但损坏的 messages.yml 必须 fail-closed，不能静默替换已发布文案");
+        assertTrue(messagesError.getMessage().contains("messages.yml"), messagesError.getMessage());
+        config.reload();
+        assertEquals(epochBeforeMessages, config.reloadEpoch(), "损坏 messages.yml 不得替换旧快照");
+        RegionSpec keptArena = config.rtpRegions().get("arena");
+        assertNotNull(keptArena);
+        assertEquals(oldArena.world(), keptArena.world());
+        assertEquals(oldArena.minRadius(), keptArena.minRadius());
+        assertEquals(oldArena.maxRadius(), keptArena.maxRadius());
+        assertEquals(12, config.teleportDelaySeconds("arena", "arena_world"));
+        assertEquals("&a旧成功 {target} {x},{z}", config.messageTemplates().get("rtp.success"),
+                "旧消息模板必须保持");
+        assertEquals(brokenMessages, Files.readString(messagesPath), "不得覆盖损坏的 messages.yml");
+
+        // 用户修复文件后，下一次磁盘加载才允许发布新快照。
+        YamlConfiguration fixedMessages = new YamlConfiguration();
+        fixedMessages.set("rtp.success", "&a新成功 {target} {x},{z}");
+        fixedMessages.set("custom.line", "新模板 {player}");
+        fixedMessages.save(messagesPath.toFile());
+        config.applySnapshot(config.loadSnapshotFromDisk());
+        assertEquals("&a新成功 {target} {x},{z}", config.messageTemplates().get("rtp.success"));
+        assertEquals("新模板 {player}", config.messageTemplates().get("custom.line"));
     }
 
     @Test

@@ -1,6 +1,8 @@
 package com.xrwarp.command;
 
+import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
+import org.bukkit.command.TabCompleter;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.lang.reflect.InvocationHandler;
@@ -50,6 +52,16 @@ public final class PaperCommandBridge {
      * @param admin  管理命令执行器
      */
     public static void register(JavaPlugin plugin, XrWarpCommand player, AdminCommand admin) {
+        register(plugin, player, player, admin, admin);
+    }
+
+    /**
+     * 以通用 Bukkit 命令执行器/补全器注册 Paper 26+ 命令。主插件在 onEnable 阶段先注册
+     * 延迟转发器（启动 IO 未完成时提示等待，完成后动态转发到真实执行器），从而保证
+     * Paper 生命周期命令事件一定在插件启用阶段被捕获。
+     */
+    public static void register(JavaPlugin plugin, CommandExecutor player, TabCompleter playerTab,
+                                CommandExecutor admin, TabCompleter adminTab) {
         try {
             ClassLoader loader = plugin.getClass().getClassLoader();
             Class<?> eventTypeClass = Class.forName(LIFECYCLE_EVENT_TYPE, false, loader);
@@ -76,9 +88,11 @@ public final class PaperCommandBridge {
                     // Paper 26.x 的 registerIntoDispatcher 会自动移除同名 BukkitCommandNode 旧节点，
                     // 再挂载这里注册的现代节点；因此不要先手动删命令，否则注册失败时连旧命令回退都没了。
                     registerCommand.invoke(commands, "xrwarp", "随机传送到安全落点", List.of("xw"),
-                            basicCommand(basicCommandClass, sourceStackClass, getSender, player));
+                            basicCommand(basicCommandClass, sourceStackClass, getSender,
+                                    player, playerTab, "xrwarp"));
                     registerCommand.invoke(commands, "xrwarpadmin", "XrWarp 管理命令", List.of(),
-                            basicCommand(basicCommandClass, sourceStackClass, getSender, admin));
+                            basicCommand(basicCommandClass, sourceStackClass, getSender,
+                                    admin, adminTab, "xrwarpadmin"));
                     return null;
                 }
                 return objectMethod(proxy, method, args);
@@ -95,20 +109,21 @@ public final class PaperCommandBridge {
     }
 
     private static Object basicCommand(Class<?> basicCommandClass, Class<?> sourceStackClass,
-                                       Method getSender, Object executor) {
+                                       Method getSender, CommandExecutor executor,
+                                       TabCompleter completer, String commandName) {
         InvocationHandler handler = (proxy, method, args) -> switch (method.getName()) {
             case "execute" -> {
                 CommandSender sender = sender(sourceStackClass, getSender, args);
                 String[] commandArgs = args != null && args.length > 1 && args[1] instanceof String[] a
                         ? a : new String[0];
-                invokeExecutor(executor, "run", sender, commandArgs);
+                executor.onCommand(sender, null, commandName, commandArgs);
                 yield null;
             }
             case "suggest" -> {
                 CommandSender sender = sender(sourceStackClass, getSender, args);
                 String[] commandArgs = args != null && args.length > 1 && args[1] instanceof String[] a
                         ? a : new String[0];
-                Object result = invokeExecutor(executor, "complete", sender, commandArgs);
+                Object result = completer.onTabComplete(sender, null, commandName, commandArgs);
                 // BasicCommand#suggest 返回 Collection<String>，null 会被 Brigadier/Paper 当异常数据。
                 yield result instanceof java.util.Collection<?> ? result : List.of();
             }
@@ -136,16 +151,6 @@ public final class PaperCommandBridge {
             throw new IllegalStateException("命令来源不是 CommandSender");
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException("读取命令发送者失败", e);
-        }
-    }
-
-    private static Object invokeExecutor(Object executor, String name, CommandSender sender,
-                                         String[] args) {
-        try {
-            Method method = executor.getClass().getMethod(name, CommandSender.class, String[].class);
-            return method.invoke(executor, sender, args);
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException("调用命令执行器失败：" + name, e);
         }
     }
 

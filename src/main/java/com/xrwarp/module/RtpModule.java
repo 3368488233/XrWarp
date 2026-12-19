@@ -366,8 +366,6 @@ public final class RtpModule implements Listener {
                     if (!rejection.isEmpty()) notifyErrorBody(player, rejection);
                     return;
                 }
-                Location location = new Location(world, spot.x(), feetY, spot.z(),
-                        spot.yaw(), spot.pitch());
                 int delaySeconds = config.teleportDelaySeconds(target.regionId(), world.getName());
                 if (delaySeconds > 0 && countdown != null) {
                     boolean started;
@@ -375,7 +373,9 @@ public final class RtpModule implements Listener {
                         started = countdown.start(player, delaySeconds, "countdown.rtp",
                                 "&e随机传送将在 &c{seconds} &e秒后开始，请保持不动…",
                                 Map.of("world", world.getName(), "target", target.displayName()),
-                                () -> finishRtpTeleport(player, target, spot, location, token,
+                                // 等待期间地形/世界/权限/余额都可能变化：倒计时结束只触发
+                                // 重新准入与区块线程完整地形复检，绝不沿用倒计时前算好的坐标。
+                                () -> recheckDelayedLandingThenFinish(player, target, spot, token,
                                         release, reloadEpoch),
                                 release);
                     } catch (Throwable t) {
@@ -387,10 +387,140 @@ public final class RtpModule implements Listener {
                     }
                     return;
                 }
+                Location location = new Location(world, spot.x(), feetY, spot.z(),
+                        spot.yaw(), spot.pitch());
                 finishRtpTeleport(player, target, spot, location, token, release, reloadEpoch);
             });
         } catch (Throwable t) {
             release.run();
+        }
+    }
+
+    /**
+     * P1-01：每世界倒计时结束后的强制门禁。
+     *
+     * <p>倒计时可能等待最长 3600 秒，期间目标脚/头/5x5 净空、支撑地面、液体/危险方块
+     * 或世界加载状态都可能变化。此处先在实体线程复核重载代次/权限/经济等准入，再回到
+     * 目标区块所属线程重新执行与立即传送完全相同的 {@link SafetyGate#inspectLocalAsync}
+     * （中心列、脚/头净空、5x5 邻列、液体/危险方块、高度边界与边界留白），最后才回实体
+     * 线程按最新 groundY 重建 Location 并进入扣费/传送。任何一步失败都必须释放点池令牌
+     * 与区块票据且不扣费、不传送；Folia 下所有方块读取都经区块调度，不跨区域访问。</p>
+     */
+    private void recheckDelayedLandingThenFinish(Player player, Target target, PoolSpot spot,
+                                                 Object token, Runnable release, long reloadEpoch) {
+        if (player == null || !player.isOnline() || !pools.owns(player.getUniqueId(), token)) {
+            release.run();
+            return;
+        }
+        String rejection = finalAdmission(player, target, reloadEpoch);
+        if (rejection != null) {
+            release.run();
+            if (!rejection.isEmpty()) notifyErrorBody(player, rejection);
+            return;
+        }
+        World world = Bukkit.getWorld(spot.world());
+        if (world == null) {
+            release.run();
+            notifyErrorKey(player, "rtp.world-not-loaded", "目标世界未加载：{world}",
+                    "world", spot.world());
+            return;
+        }
+        int blockX = (int) Math.floor(spot.x());
+        int blockZ = (int) Math.floor(spot.z());
+        int chunkX = blockX >> 4;
+        int chunkZ = blockZ >> 4;
+        if (world.isChunkLoaded(chunkX, chunkZ)) {
+            scheduleDelayedLandingCheck(player, target, spot, token, world,
+                    blockX, blockZ, release, reloadEpoch);
+            return;
+        }
+        CompletableFuture<Chunk> chunkFuture;
+        try {
+            chunkFuture = world.getChunkAtAsync(chunkX, chunkZ, true);
+        } catch (Throwable t) {
+            // Spigot/旧端没有异步加载：仍按区块线程调度，SafetyGate 的 isChunkLoaded
+            // 检查会 fail-closed 拒绝，不会在主线程同步读方块。
+            scheduleDelayedLandingCheck(player, target, spot, token, world,
+                    blockX, blockZ, release, reloadEpoch);
+            return;
+        }
+        chunkFuture.orTimeout(CHUNK_LOAD_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+                .whenComplete((chunk, chunkError) -> {
+                    if (chunkError != null || chunk == null) {
+                        release.run();
+                        notifyErrorKey(player, "rtp.chunk-load-failed",
+                                "落点区块加载失败，请稍后再试");
+                        return;
+                    }
+                    if (!player.isOnline() || !pools.owns(player.getUniqueId(), token)) {
+                        release.run();
+                        return;
+                    }
+                    scheduleDelayedLandingCheck(player, target, spot, token, world,
+                            blockX, blockZ, release, reloadEpoch);
+                });
+    }
+
+    private void scheduleDelayedLandingCheck(Player player, Target target, PoolSpot spot,
+                                             Object token, World world, int blockX, int blockZ,
+                                             Runnable release, long reloadEpoch) {
+        try {
+            scheduler.runAtChunk(world, blockX >> 4, blockZ >> 4, () -> {
+                if (!player.isOnline() || !pools.owns(player.getUniqueId(), token)) {
+                    release.run();
+                    return;
+                }
+                CompletableFuture<SafetyGate.LocalCheck> future;
+                try {
+                    future = safety.inspectLocalAsync(world, blockX, blockZ,
+                            target.region().minY(), target.region().maxY(), scheduler);
+                } catch (Throwable t) {
+                    release.run();
+                    notifyErrorKey(player, "rtp.terrain-changed",
+                            "落点地形已经变化，请重新随机传送");
+                    return;
+                }
+                future.whenComplete((check, error) -> {
+                    if (error != null || check == null || !check.safe()) {
+                        release.run();
+                        notifyErrorKey(player, "rtp.terrain-changed",
+                                "落点地形已经变化，请重新随机传送");
+                        return;
+                    }
+                    int groundY = check.groundY();
+                    try {
+                        scheduler.runAtEntity(player, () -> {
+                            if (!player.isOnline() || !pools.owns(player.getUniqueId(), token)) {
+                                release.run();
+                                return;
+                            }
+                            World currentWorld = Bukkit.getWorld(spot.world());
+                            if (currentWorld == null) {
+                                release.run();
+                                notifyErrorKey(player, "rtp.world-not-loaded",
+                                        "目标世界未加载：{world}", "world", spot.world());
+                                return;
+                            }
+                            double feetY = SafetyGate.standingY(groundY);
+                            if (!SafetyGate.fitsWorldFeet(currentWorld, feetY)) {
+                                release.run();
+                                notifyErrorKey(player, "rtp.out-of-range",
+                                        "落点超出世界范围或边界");
+                                return;
+                            }
+                            Location fresh = new Location(currentWorld, spot.x(), feetY, spot.z(),
+                                    spot.yaw(), spot.pitch());
+                            finishRtpTeleport(player, target, spot, fresh, token,
+                                    release, reloadEpoch);
+                        });
+                    } catch (Throwable t) {
+                        release.run();
+                    }
+                });
+            });
+        } catch (Throwable t) {
+            release.run();
+            notifyErrorKey(player, "rtp.start-failed", "随机传送启动失败，请稍后再试");
         }
     }
 
@@ -511,7 +641,9 @@ public final class RtpModule implements Listener {
         if (player == null || rendered == null) return;
         try {
             scheduler.runAtEntity(player, () -> Messages.notify(player, rendered));
-        } catch (RuntimeException | LinkageError suppressedError) { com.xrwarp.util.CatchLog.suppressed("RtpModule", "可选兼容或清理路径", suppressedError);// 服务端关闭中调度器会拒绝任务，提示丢失不影响资源释放
+        } catch (org.bukkit.plugin.IllegalPluginAccessException expectedOnDisable) {
+            // 服务端关闭中调度器会拒绝任务，提示丢失不影响资源释放，也不应刷异常栈。
+        } catch (RuntimeException | LinkageError suppressedError) { com.xrwarp.util.CatchLog.suppressed("RtpModule", "可选兼容或清理路径", suppressedError);
         }
     }
 

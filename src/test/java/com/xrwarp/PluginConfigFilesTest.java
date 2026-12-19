@@ -8,15 +8,20 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.junit.jupiter.api.Test;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.logging.Logger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** 插件启动时的独立配置文件准备：messages.yml/worlds.yml 生成与旧 rtp.worlds/rtp.regions 自动迁移。 */
@@ -103,6 +108,78 @@ public final class PluginConfigFilesTest {
         assertEquals("world", parsed.getString("world.world"));
         assertTrue(parsed.getBoolean("world.enabled", false));
         assertEquals(0, parsed.getInt("world.teleport-delay-seconds"));
+    }
+
+    @Test
+    void failureAfterTempWriteBeforeMoveLeavesNoPartialWorldsAndRestartRetries() throws Exception {
+        Path dir = Files.createTempDirectory("xrwarp-atomic-fail-");
+        YamlConfiguration legacy = TestSupport.defaultYaml();
+        legacy.set("rtp.worlds.legacy.world", "legacy_world");
+        legacy.set("rtp.worlds.legacy.teleport-delay-seconds", 7);
+        legacy.save(dir.resolve("config.yml").toFile());
+        Path configPath = dir.resolve("config.yml");
+        byte[] configBefore = Files.readAllBytes(configPath);
+
+        // 已有 messages.yml 永不被覆盖，哈希保持不变。
+        Path messages = dir.resolve("messages.yml");
+        Files.writeString(messages, "# custom user messages\nrtp:\n  success: \"自定义\"\n");
+        byte[] messagesBefore = Files.readAllBytes(messages);
+
+        XrWarpPlugin plugin = allocatePlugin(dir, legacy);
+        Logger logger = Logger.getLogger("XrWarpAtomicFail-" + System.nanoTime());
+        logger.setUseParentHandlers(false);
+        AtomicBoolean tempFullyWritten = new AtomicBoolean();
+        AtomicLong sizeBeforeMove = new AtomicLong(-1);
+        ConfigFilePreparer.ResourceLoader resources = name -> {
+            try (InputStream in = XrWarpPlugin.class.getClassLoader().getResourceAsStream(name)) {
+                if (in == null) throw new IOException("missing " + name);
+                return in.readAllBytes();
+            }
+        };
+        ConfigFilePreparer.AtomicMove failBeforeMove = (source, target) -> {
+            if (target.getFileName().toString().equals("worlds.yml")) {
+                assertEquals("worlds.yml", target.getFileName().toString());
+                tempFullyWritten.set(Files.isRegularFile(source) && Files.size(source) > 0);
+                sizeBeforeMove.set(Files.size(source));
+                assertFalse(Files.exists(target), "临时文件写入完成前不得出现最终 worlds.yml");
+                throw new IOException("injected crash before atomic move");
+            }
+            ConfigFilePreparer.REAL_MOVE.move(source, target);
+        };
+        assertFalse(new ConfigFilePreparer(plugin, logger, resources, failBeforeMove).prepare(),
+                "move 前故障必须返回失败");
+        Path worlds = dir.resolve("worlds.yml");
+        assertTrue(tempFullyWritten.get(), "故障注入点必须在临时文件全部写完并 force 之后");
+        assertTrue(sizeBeforeMove.get() > 0);
+        assertFalse(Files.exists(worlds), "move 前失败绝不能留下最终 worlds.yml（即使截断）");
+        try (var list = Files.list(dir)) {
+            assertTrue(list.noneMatch(p -> p.getFileName().toString().endsWith(".tmp")),
+                    "失败路径必须清理临时文件");
+        }
+        assertEquals(Files.readString(configPath), new String(configBefore, StandardCharsets.UTF_8),
+                "失败时旧 config.yml 原样保留，旧 rtp.worlds 段继续可读");
+        assertTrue(java.util.Arrays.equals(messagesBefore, Files.readAllBytes(messages)),
+                "已有 messages.yml 永远不得被覆盖");
+        assertFalse(Files.exists(worlds), "失败后 worlds.yml 保持不存在，下一次启动会重试");
+
+        // 模拟重启：同一旧 config.yml 再次准备 + 真实原子 move 成功迁移。
+        assertTrue(new ConfigFilePreparer(plugin).prepare(), "重启重试必须成功");
+        assertTrue(Files.isRegularFile(worlds));
+        YamlConfiguration parsed = YamlConfiguration.loadConfiguration(worlds.toFile());
+        assertEquals("legacy_world", parsed.getString("legacy.world"));
+        assertEquals(7, parsed.getInt("legacy.teleport-delay-seconds"));
+        assertTrue(java.util.Arrays.equals(configBefore, Files.readAllBytes(configPath)),
+                "迁移全过程不得改动旧 config.yml");
+        assertTrue(java.util.Arrays.equals(messagesBefore, Files.readAllBytes(messages)),
+                "已有 messages.yml 哈希保持不变");
+
+        // 最终配置若被外部损坏，下一轮 prepare 也绝不覆盖/删除它。
+        String damaged = "legacy: [unclosed\n";
+        Files.writeString(worlds, damaged);
+        new ConfigFilePreparer(plugin).prepare();
+        assertEquals(damaged, Files.readString(worlds), "损坏的已有 worlds.yml 不得被自动改写");
+        XrConfig strict = new XrConfig(com.xrwarp.testutil.Fakes.plugin(dir, legacy));
+        assertThrows(IOException.class, strict::loadSnapshotFromDisk);
     }
 
     private static XrWarpPlugin allocatePlugin(Path dataFolder, YamlConfiguration config) throws Exception {

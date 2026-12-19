@@ -1,0 +1,24 @@
+XrWarp 2.3.2 服务端矩阵开始；临时目录 /tmp/xrwarp-matrix.UWcOc9
+===== Paper-26.4 (source=/home/user/xrwarp-matrix-src/Paper-26.4, port=46443, player=M85483P) =====
+[Paper-26.4] 服务端已启动：[21:04:59 INFO]: Done (9.156s)! For help, type "help"
+[Paper-26.4] 首次进服 PASS：[21:05:16] [Render thread/INFO]: [System] [CHAT] [XrWarp] 你已在新世界安家，这里就是你的出生点。
+[Paper-26.4] RTP PASS：[21:05:21] [Render thread/INFO]: [System] [CHAT] [XrWarp] 已随机传送到 world（-3111, 4084）
+[Paper-26.4] RTP 坐标：before=[21:05:19 INFO]: System chat: M85483P has the following entity data: [270.5d, -60.0d, -442.5d] after=[21:05:21 INFO]: System chat: M85483P has the following entity data: [-3111.5d, -60.0d, 4083.5d]
+[Paper-26.4] 延迟 RTP PASS（2s 倒计时，实测等待 5s）：[21:05:26] [Render thread/INFO]: [System] [CHAT] [XrWarp] 已随机传送到 world（3965, -2588）
+[Paper-26.4] 未显式授权 OP 的 send 拒绝 PASS
+[Paper-26.4] 显式授权后 send PASS：[21:05:32] [Render thread/INFO]: [System] [CHAT] [XrWarp] 已把 M85483P 提交传送到 server-2
+[Paper-26.4] admin status/reload PASS
+[Paper-26.4] 退服重进 PASS（无重复首次落点提示）
+[Paper-26.4] 正常退服 PASS；首登 DONE 行数=1；H2=36864 字节
+===== Folia-26.3 (source=/home/user/xrwarp-matrix-src/Folia-26.3, port=56489, player=M85554F) =====
+[Folia-26.3] 服务端已启动：[21:06:06 INFO]: Done (8.046s)! For help, type "help"
+[Folia-26.3] 首次进服 PASS：[21:06:30] [Render thread/INFO]: [System] [CHAT] [XrWarp] 你已在新世界安家，这里就是你的出生点。
+[Folia-26.3] RTP PASS：[21:06:38] [Render thread/INFO]: [System] [CHAT] [XrWarp] 已随机传送到 world（-5407, 3058）
+[Folia-26.3] RTP 坐标：before=M85554F has the following entity data: [105.50, 64.00, -4.50] after=M85554F has the following entity data: [-5407.50, 63.00, 3057.50]
+[Folia-26.3] 延迟 RTP PASS（2s 倒计时，实测等待 39s）：[21:07:18] [Render thread/INFO]: [System] [CHAT] [XrWarp] 已随机传送到 world（2564, -5023）
+[Folia-26.3] 未显式授权 OP 的 send 拒绝 PASS
+[Folia-26.3] 显式授权后 send PASS：[21:07:23] [Render thread/INFO]: [System] [CHAT] [XrWarp] 已把 M85554F 提交传送到 server-2
+[Folia-26.3] admin status/reload PASS
+[Folia-26.3] 退服重进 PASS（无重复首次落点提示）
+[Folia-26.3] 正常退服 PASS；首登 DONE 行数=1；H2=36864 字节
+服务端矩阵全部 PASS（Paper 26.4 + Folia 26.3）

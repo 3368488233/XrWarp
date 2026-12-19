@@ -143,6 +143,13 @@ for id in a b c; do
     sleep 1
   done
   grep -q 'Done (' "$BASE/$id/server.log" || { echo "$id 启动超时"; tail -60 "$BASE/$id/server.log"; exit 1; }
+  # P1-02 后配置准备与数据库连接在专用 IO 线程异步完成，必须等插件发布 ready 再继续。
+  for _ in $(seq 1 60); do
+    grep -q 'XrWarp 已启用' "$BASE/$id/server.log" 2>/dev/null && break
+    if ! kill -0 "$(case $id in a) echo $PA;; b) echo $PB;; c) echo $PC;; esac)" 2>/dev/null; then echo "$id 启动失败"; tail -60 "$BASE/$id/server.log"; exit 1; fi
+    sleep 0.5
+  done
+  grep -q 'XrWarp 已启用' "$BASE/$id/server.log" || { echo "$id 插件未就绪"; tail -60 "$BASE/$id/server.log"; exit 1; }
   echo "SERVER $id: $(grep -m1 'Done (' "$BASE/$id/server.log")"
   grep -E 'XrWarp 已启用|跨服 Redis 已启用|存储后端已连接' "$BASE/$id/server.log" | tail -3
 done

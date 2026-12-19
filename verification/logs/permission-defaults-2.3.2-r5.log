@@ -1,0 +1,26 @@
+plugin.yml 权限默认值（本轮最终）：
+  xrwarp.rtp:
+    default: True
+  xrwarp.crossserver:
+    default: False
+  xrwarp.admin:
+    default: False
+  xrwarp.rtp.animation.bypass:
+    default: False
+  xrwarp.animation.bypass:
+    default: False
+  xrwarp.delay.bypass:
+    default: False
+config.yml messages.position 默认值：
+  position: actionbar
+config.yml teleport-delay 默认值：
+  default-seconds: 0
+  cancel-on-move: True
+  cancel-on-damage: True
+  command-window-ms: 3000
+  cooldown-seconds: 3
+  takeover: {'cmi': {'enabled': False, 'commands': True, 'portals': True}, 'multiverse': {'enabled': False, 'commands': True, 'portals': True}, 'other': {'enabled': False}}
+Redis 空/弱密钥 fail-closed 定向测试：
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.808 s -- in com.xrwarp.network.RedisAuthHardeningTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS

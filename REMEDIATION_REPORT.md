@@ -4,6 +4,58 @@
 
 整改提交：首轮 `6e72d6cea7c5664f8c52237de40955dce22cf190`；真机复验追加修复 `30e3357`（Redis 订阅空闲读超时、跨服审计终态回写、MySQL/领地/真实代理证据）；发布门禁修复 `7b016d02e5793a612c86e47121ad467045d0f2b0`（`verify-license.sh` 在 `pipefail` 下 `grep -q` 管道 SIGPIPE 偶发失败）；tag `v2.3.1` 指向 `7b016d0`；最终 Release id `486741870`、run `50110763627` 与下载校验记录见第 8 节，原始日志见 `verification/logs/github-actions-release-20261218.txt`。 2.3.2 发布后的 CI 加固通过用户已登录的 GitHub 网页会话落地到 main：`05e289e`（`release.yml`）与 `d665f37`（`ci.yml`），加固 CI run `50203440732` 在 JDK17/21 实际执行 `mvn -B -Psecurity verify` 成功；首轮 `v2.3.2` tag 与 Release id `487265375` 为历史记录；2026-12-18 第二轮 P2/P3 整改后已按发布流程重建 tag 并重发 Release。
 
+## 0.0000 第五轮独立评审 94.0/A P1/P2 整改交付（2026-12-19）
+
+### 0.0000.1 变更摘要与逐项先失败后通过证据
+
+- **P1-01 延迟 RTP 落点安全重验**：新增 `DelayedRtpLandingRecheckTest` 5 项，在基线实现上稳定失败 2 项（`FEET_LAVA` 仍调用最终传送、支撑漂移仍用旧 Y），证据 `verification/logs/baseline-2.3.2-r5-p1p2-fail.log`（`DelayedRtpLandingRecheckTest` 2 failures）。修复 `RtpModule.java:348-515`：倒计时结束不再执行倒计时前闭包坐标，而是 `recheckDelayedLandingThenFinish` 在实体线程做 `finalAdmission` 后，经 `getChunkAtAsync`（8s 超时）与 `runAtChunk` 在目标区块线程执行完整 `SafetyGate.inspectLocalAsync`（中心列、脚/头、5x5 邻列、液体/危险方块、高度边界），失败释放点池令牌与区块票据且不扣费/不传送，成功按最新 `groundY` 经 `standingY`/`fitsWorldFeet` 重建位置后进入原收费/传送流程；Folia 无跨区域方块访问。`RtpModule.java:640-646` 增加关服期间 `IllegalPluginAccessException` 静默处理；`PaperCommandBridge.java:54-180` 与 `XrWarpPlugin.java:95-115,331-403` 修复异步启动后 Paper 26.x Brigadier 命令必须在启用阶段注册的问题（启用阶段注册转发器，就绪后转发真实执行器，保留旧执行器 API）。
+- **P1-02 启动配置准备移出服务器线程并原子发布**：先写 `PluginStartupLifecycleTest` 源守卫，基线失败证据 `baseline-2.3.2-r5-p1p2-offlog.log` 指出旧 onEnable 同步复制/写盘。新增 `ConfigFilePreparer.java`（临时文件同目录写入、`FileChannel.force(true)`、`ATOMIC_MOVE` 原子发布；仅缺失文件生成/迁移，已有文件永不覆盖，损坏文件不改删，失败清理临时文件保留旧段可重试）；`XrWarpPlugin.java:95-115,117-177,179-236` 的 `onEnable` 只做纯内存初始化并提交 `bootstrapConfigAsync`，文件准备、快照读取、旧 H2 改名和 `Database.open` 全在 `XrWarp-IO` 线程；完成后经 `runGlobal` 主线程 `completeStartup` 发布不可变快照并接线；命令先挂非阻塞 ready gate（`command.starting`/`command.config-failed`），启动损坏时 `handleStartupFailure` 输出带文件名 SEVERE 并停用插件，不发内置示例替代。
+- **P2-01 损坏辅助配置 fail-closed**：`XrConfig.java:77-207` 的 `loadAuxFromDiskStrict` 区分不存在（首次生成/旧段读取）与存在但解析失败/非普通文件（抛 `IOException`）；`loadSnapshotFromDisk`/`prepareSnapshot` 传播失败，`reload()` 失败仅告警并保留旧快照，`reloadAllAsync` 失败反馈含 `worlds.yml`/`messages.yml` 文件名且不关闭旧网络、不发布新快照，损坏文件原文不改写。
+- **P2-02 回归补足**：`WorldConfigSplitTest` 7→8、`PluginConfigFilesTest` 2→3、新增 `DelayedRtpLandingRecheckTest` 5、`PluginStartupLifecycleTest` 3、`ConfigReloadFailureTest` 1；默认测试 172→**183 项 / 65 个测试类**。`baseline-2.3.2-r5-p1p2-fail.log` 与 `baseline-2.3.2-r5-p1p2-offlog.log` 为真实先失败输出；修复后定向验收 `targeted-2.3.2-r5-acceptance.log` 44 tests 全绿。
+
+### 0.0000.2 修改文件与关键位置
+
+- 主源码新增：`src/main/java/com/xrwarp/ConfigFilePreparer.java`（全类，`prepare()`:110-151、`writeAtomicNew()`:158-193）。
+- 主源码修改：`src/main/java/com/xrwarp/module/RtpModule.java`（`:348-515` `continueVerifyThenTeleport`/`recheckDelayedLandingThenFinish`/`scheduleDelayedLandingCheck`，`:640-646` `notifyRendered`）；`src/main/java/com/xrwarp/XrWarpPlugin.java`（`:95-115` onEnable、`:117-140` bootstrapConfigAsync、`:142-177` handleStartupFailure、`:179-236` completeStartup、`:331-370` ready gate、`:372-403` Paper 命令转发、`:405-446` 异步 reload）；`src/main/java/com/xrwarp/config/XrConfig.java`（`:77-207` deferred/严格辅助配置/快照读取）；`src/main/java/com/xrwarp/command/PaperCommandBridge.java`（`:54-180` 通用 `CommandExecutor`/`TabCompleter` 注册与旧签名兼容）。
+- 测试新增：`src/test/java/com/xrwarp/module/DelayedRtpLandingRecheckTest.java`（5 项）、`src/test/java/com/xrwarp/PluginStartupLifecycleTest.java`（3 项）、`src/test/java/com/xrwarp/ConfigReloadFailureTest.java`（1 项）。
+- 测试修改：`src/test/java/com/xrwarp/PluginConfigFilesTest.java`、`src/test/java/com/xrwarp/config/WorldConfigSplitTest.java`、`src/test/java/com/xrwarp/testutil/Fakes.java`（Folia 区块归属与票据计数）。验证脚本：`verification/run-server-matrix.sh`（增加延迟 RTP 实机步骤与 reload 次数断言）、`verification/run-proxy-e2e.sh`（等待异步启动 ready 后再断言）；文档：`README.md`、`VERIFICATION.md`、`CHANGELOG.md`、`docs/tutorial.md`、`verification/logs/README.md`、`REMEDIATION_REPORT.md`；证据日志见 `verification/logs/verify-2.3.2-r5-*`、`security-2.3.2-r5-*`、`targeted-2.3.2-r5-acceptance.log`、`license-2.3.2-r5.log`、`permission-defaults-2.3.2-r5.log`、`server-matrix-20261219-210443-*`、`proxy-e2e-2.3.2-r5-*`、`cross-server-*`。
+
+### 0.0000.3 统一验收命令真实结果
+
+| 命令 | 真实结果 | 证据 |
+|---|---|---|
+| JDK17 `mvn -B clean verify` | BUILD SUCCESS；183 tests / 0 failures / 0 errors / 0 skipped；10 组 JaCoCo 通过；许可证通过；53.267s；JAR 5,659,659 字节 SHA-256 `97ffcfaeaefd31195c267a16250d5776d44db8071acbbd97d2230538100dbffc` | `verify-2.3.2-r5-jdk17.log` |
+| JDK21 `mvn -B clean verify` | BUILD SUCCESS；183 tests / 0 skipped；53.702s；JAR 5,653,957 字节 SHA-256 `bb7782165db9649822dbb57a6adaeeadf50877a9e8b9e1b54deaecd7a4ef0c4a`（矩阵/代理最终 JAR） | `verify-2.3.2-r5-jdk21.log` |
+| JDK17 `mvn -B -Dmaven.repo.local=/tmp/xrwarp-m2-r5-final-YjXlyb clean verify`（全新空仓库） | BUILD SUCCESS；183 tests / 0 failures / 0 skipped；`DependencyLockTest` 通过，不依赖 `~/.m2` | `verify-2.3.2-r5-customrepo-jdk17.log` |
+| JDK17/JDK21 `mvn -B -Psecurity verify` | 均 BUILD SUCCESS；183 tests；SpotBugs `BugInstance size is 0`；OSV 4 个运行时依赖 0 漏洞；许可证通过 | `security-2.3.2-r5-jdk17.log`、`security-2.3.2-r5-jdk21.log` |
+| `mvn -B -Dtest=DelayedRtpLandingRecheckTest,RtpFinalAuthorizationTest,TeleportCountdownServiceTest,TeleportTakeoverTest,PluginConfigFilesTest,WorldConfigSplitTest,PluginStartupLifecycleTest,ConfigReloadFailureTest test` | BUILD SUCCESS；44 tests / 0 failures / 0 errors / 0 skipped | `targeted-2.3.2-r5-acceptance.log` |
+| `bash verification/verify-license.sh target/XrWarp-2.3.2.jar` | 退出码 0；LICENSE 校验通过；JAR 根 GPLv3、`THIRD_PARTY_NOTICES.txt`、`messages.yml`、`worlds.yml`、全部许可证齐全 | `license-2.3.2-r5.log` |
+| 权限/Redis 断言 | `xrwarp.rtp=true`、`xrwarp.crossserver=false`、`xrwarp.admin=false`，三个 bypass 均 false；`messages.position=actionbar`；`RedisAuthHardeningTest` 2/2 通过 | `permission-defaults-2.3.2-r5.log` |
+| `XRS_MATRIX=... bash verification/run-server-matrix.sh` | Paper 26.4 与 Folia 26.3 全 PASS：含 2s 延迟 RTP（实测 Paper 5s、Folia 39s），首登/RTP/权限/send/status/reload/重进/关服全部通过；日志 `ERROR/SEVERE/ThreadAccess` 0；首登 DONE=1、H2 36864 字节 | `server-matrix-20261219-210443-*`、`server-matrix-r5-console.log` |
+| `bash verification/run-proxy-e2e.sh` | PASS：Velocity 4.3.1 + 3×Folia 26.3 + MariaDB 10.11.20（utf8mb4）+ Redis 7.2.5 + 客户端 26.3；b 离开/c 加入；审计 `SUCCESS detail=目标服已接受传送`、UUID 保留；三后端错误关键词 0 | `proxy-e2e-2.3.2-r5-*` |
+| `bash verification/run-cross-server-matrix.sh` | PASS：三节点 RESP2、弱密钥 fail-closed、HMAC/重放/过期拒绝、真实 Redis 回环全部通过 | `cross-server-matrix-20261219-211212.log` |
+
+### 0.0000.4 兼容矩阵、剩余风险、回滚与验收清单
+
+- **兼容矩阵**：JDK 17.0.21+9 / JDK 21.0.13+9 均 183 tests；Paper 26.4-53 + MC 26.4、Folia 26.3-8 + MC 26.3、Velocity 4.3.1 + 3×Folia 26.3 + MariaDB 10.11.20 + Redis 7.2.5 三节点全部 PASS；旧配置 `rtp.worlds`/`rtp.regions`、旧构造/API、旧消息键/占位符、数据格式兼容；默认权限与默认关闭的延迟/接管行为不变。
+- **剩余风险**：Folia 冷启动/重载后的实时搜索耗时存在固有抖动（本轮延迟 RTP 含搜索等待 39s 但成功，无 ERROR/SEVERE/ThreadAccess）；上游服务端环境警告（如离线模式提示）不属于插件错误；收费恢复沿用既有余额启发式边界，未改变收费成功路径。
+- **回滚方案**：`git revert <本轮提交>` 即可回到 `9a02b64e1d4c853ee57b804b3eedd22c3ab840bc`；无数据库 schema/数据格式变更；新配置文件为兼容增量，旧版本忽略新文件并读取 `config.yml` 旧段，若线上已删除旧段请先恢复备份。
+- **逐项验收清单证据**：
+
+| 验收项（对应任务书） | 结论与证据 |
+|---|---|
+| 1. JDK17/21 clean verify ≥172 tests、0 failures/errors/skips、JaCoCo/许可证通过 | 通过：183/183 两端，`verify-2.3.2-r5-jdk17.log`、`verify-2.3.2-r5-jdk21.log` |
+| 2. 自定义临时 Maven 仓库 verify、DependencyLockTest 不依赖 `~/.m2` | 通过：`verify-2.3.2-r5-customrepo-jdk17.log`（全新 `/tmp/xrwarp-m2-r5-final-*` 空仓库） |
+| 3. `-Psecurity verify` SpotBugs/OSV/许可证/测试通过；Action SHA 固定、CI 只读、Release publish 依赖 gate | 通过：`security-2.3.2-r5-jdk17.log`、`security-2.3.2-r5-jdk21.log`；工作流未改，沿用既有加固验证 |
+| 4. 延迟 RTP 定向测试覆盖地形破坏/支撑漂移/取消/权限/余额/Folia 归属 | 通过：`targeted-2.3.2-r5-acceptance.log` 中 `DelayedRtpLandingRecheckTest` 5/5、`RtpFinalAuthorizationTest` 3/3、`TeleportCountdownServiceTest` 10/10、`TeleportTakeoverTest` 11/11 |
+| 5. 配置生命周期：onEnable 无同步写、慢盘不阻塞、半文件不生效、重启重试、已有文件不覆盖、损坏不替换 | 通过：`PluginStartupLifecycleTest` 3/3、`PluginConfigFilesTest` 3/3、`WorldConfigSplitTest` 8/8、`ConfigReloadFailureTest` 1/1（均真实执行） |
+| 6. 许可证脚本退出 0，JAR 根 GPLv3、第三方声明与许可齐全 | 通过：`license-2.3.2-r5.log` |
+| 7. Paper 26.4 / Folia 26.3 真实矩阵与代理三节点、延迟 >0 实机、日志零 ERROR/SEVERE/ThreadAccess | 通过：`server-matrix-20261219-210443-*`、`proxy-e2e-2.3.2-r5-*`、`cross-server-matrix-20261219-211212.log` |
+| 8. 默认权限与 Redis 弱密钥 fail-closed | 通过：`permission-defaults-2.3.2-r5.log` |
+| 9. 不改变收费成功路径/权限默认值/XRW2 协议、公共 API 兼容 | 通过：183 tests（含既有收费 WAL/失败退款/关服排空/首登/Folia 归属）及上述矩阵；源码检查未改 `TeleportService` 成功路径与协议常量 |
+
+> 本报告只记录真实运行结果，不自行变更独立评审分数；是否达到 100 分由评审方按以上可复制命令与证据复核。
+
 ## 0.000 第四轮功能增强交付（2026-12-19，非评分轮次）
 
 在 `e9d66ac`（2.3.2 P1-01 已完成）基础上完成用户确认的三项功能并做全量深审、清理与验证；版本号保持 2.3.2，不改权限默认值、XRW2 协议、收费成功路径行为与既有数据格式。本轮没有新评分，以下清单按用户给出的统一验收项逐项提供真实命令、结果与日志。

@@ -1,5 +1,19 @@
 # 版本变更记录
 
+## 2.3.2 — 2026-12-19 第五轮独立评审 94.0/A P1/P2 整改
+
+### 修复
+
+- **P1-01 延迟 RTP 落点复检**：倒计时结束不再沿用倒计时前坐标；`RtpModule.recheckDelayedLandingThenFinish` 依次复核在线/点池令牌、`finalAdmission`（重载代次、权限、经济/冷却等）、世界与区块加载（异步 8s 超时），在目标区块所属线程重跑完整 `SafetyGate.inspectLocalAsync`（中心列、脚/头、5×5 邻列、液体/危险方块、高度边界），不安全/超时/异常释放点池令牌与区块票据且不扣费/不传送并提示重新随机；安全则按最新 `groundY` 重建位置后走原收费/传送。Folia 按区块线程调度、无跨区域读方块；补 `DelayedRtpLandingRecheckTest` 5 项。
+- **P1-02 启动 IO 异步化与原子迁移**：新增 `ConfigFilePreparer`，缺失配置/旧 `rtp.worlds`/`rtp.regions` 迁移均先写同目录临时文件、`FileChannel.force(true)`、`ATOMIC_MOVE` 原子发布，目标已存在永不覆盖、损坏文件不改写、失败清理临时文件并保留旧段可重试；`XrWarpPlugin.onEnable` 不再同步复制/迁移/读盘/开库，配置准备、快照加载、旧 H2 改名与数据库打开都在 `XrWarp-IO` 线程，主线程经 `runGlobal` 原子发布不可变快照；未就绪命令由非阻塞 ready gate 提示，启动损坏时输出文件名并停用插件而非回退示例。Paper 26.x Brigadier 命令改在启用阶段注册稳定转发器，就绪后转发真实命令。
+- **P2-01 损坏辅助配置 fail-closed**：`XrConfig` 区分缺失与损坏，存在但无法解析的 `worlds.yml`/`messages.yml` 抛 `IOException`；启动/异步 reload 保留上一份有效快照并在反馈/日志中带文件名，不发布内置示例、不改写损坏文件，修复后才发布新快照。
+- **P2-02 回归与实机脚本**：默认测试 172 → **183 项 / 65 个测试类**（新增 `DelayedRtpLandingRecheckTest` 5、`PluginStartupLifecycleTest` 3、`ConfigReloadFailureTest` 1，扩展 `WorldConfigSplitTest` 至 8、`PluginConfigFilesTest` 至 3）；`run-server-matrix.sh` 增加 2 秒延迟 RTP 实机步骤，`run-proxy-e2e.sh` 等待异步启动 ready；基线失败日志 `baseline-2.3.2-r5-p1p2-fail.log`、`baseline-2.3.2-r5-p1p2-offlog.log` 保留。
+
+### 验证
+
+- JDK17/JDK21 `mvn -B clean verify` 均 BUILD SUCCESS，183 tests / 0 failures / 0 errors / 0 skipped，JaCoCo 10 组与许可证通过；JDK17 `97ffcfae…dbffc`（5,659,659 字节），JDK21 `bb778216…0c4a`（5,653,957 字节）；全新空仓库 JDK17 verify 通过；JDK17/JDK21 `-Psecurity verify` 通过（SpotBugs 0、OSV 0 漏洞）；定向验收 44 tests 通过；许可证校验退出 0；权限默认值与 Redis 弱密钥 fail-closed 断言通过。
+- 真实矩阵：Paper 26.4 / Folia 26.3 全 PASS（含 2s 延迟 RTP 实测等待 5s/39s；首登、RTP、权限、send、status/reload、重进、关服；日志 `ERROR/SEVERE/ThreadAccess` 0）；代理三节点 PASS（Velocity 4.3.1 + 3×Folia 26.3 + MariaDB 10.11.20 + Redis 7.2.5 + 客户端 26.3，审计 `SUCCESS detail=目标服已接受传送`）；跨服 Redis 矩阵 PASS。证据见 `VERIFICATION.md` 第 0.000 节与 `verification/logs/verify-2.3.2-r5-*`、`server-matrix-20261219-210443-*`、`proxy-e2e-2.3.2-r5-*`。
+
 ## 2.3.2 — 2026-12-19 第四轮 每世界传送等待、独立接管与配置/消息外部化
 
 ### 新增与改进

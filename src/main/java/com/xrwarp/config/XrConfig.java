@@ -48,27 +48,63 @@ public final class XrConfig {
     public record Snapshot(FileConfiguration cfg, NetworkSettingsLoader network,
                            TeleportSettingsLoader teleport, Messages.Settings messages,
                            Map<String, String> messageTemplates) {
+        /** 启动 IO 阶段可直接读取存储配置，避免主线程为打开数据库再解析配置或读盘。 */
+        public StorageSettings storage() {
+            return network.storage();
+        }
     }
 
     public XrConfig(Plugin plugin) {
+        this(plugin, true);
+    }
+
+    private XrConfig(Plugin plugin, boolean loadNow) {
         this.plugin = plugin;
-        reload();
+        if (loadNow) {
+            reload();
+            return;
+        }
+        // 启动专用 IO 阶段加载完成前，主线程只持有不可变空快照，不触碰磁盘；
+        // 未就绪期间命令由非阻塞 ready gate 拦截，loadSnapshotFromDisk 成功后
+        // 才在主线程 applySnapshot 发布完整配置。
+        YamlConfiguration empty = new YamlConfiguration();
+        this.cfg = empty;
+        this.networkLoader = new NetworkSettingsLoader(plugin, empty);
+        this.teleportLoader = new TeleportSettingsLoader(plugin, empty, new YamlConfiguration());
+        Messages.configure(messageSettings, messageTemplates);
+    }
+
+    /** 启动阶段由 onEnable 创建的空壳配置，必须在 IO 线程 loadSnapshotFromDisk 后发布。 */
+    public static XrConfig deferred(Plugin plugin) {
+        return new XrConfig(plugin, false);
     }
 
     public void reload() {
         plugin.reloadConfig();
         FileConfiguration next = plugin.getConfig();
-        FileConfiguration worlds = loadAuxFromDiskOrDefaults("worlds.yml", next);
-        FileConfiguration messages = loadAuxFromDiskOrDefaults("messages.yml", next);
-        applySnapshot(prepareSnapshot(next, worlds, messages));
+        if (next == null) {
+            plugin.getLogger().warning("配置重新加载失败，保留上一份有效快照：config.yml 读取为空");
+            return;
+        }
+        try {
+            FileConfiguration worlds = loadAuxFromDiskStrict("worlds.yml", next);
+            FileConfiguration messages = loadAuxFromDiskStrict("messages.yml", next);
+            applySnapshot(prepareSnapshot(next, worlds, messages));
+        } catch (IOException e) {
+            plugin.getLogger().warning("配置重新加载失败，保留上一份有效快照：" + e.getMessage());
+        }
     }
 
-    /** 在任意线程构建不可变配置快照；不修改当前生效配置。 */
+    /** 在任意线程构建不可变配置快照；不修改当前生效配置；损坏的辅助文件 fail-closed。 */
     public Snapshot prepareSnapshot(FileConfiguration next) {
         if (next == null) throw new IllegalArgumentException("配置为空");
-        FileConfiguration worlds = loadAuxFromDiskOrDefaults("worlds.yml", next);
-        FileConfiguration messages = loadAuxFromDiskOrDefaults("messages.yml", next);
-        return prepareSnapshot(next, worlds, messages);
+        try {
+            FileConfiguration worlds = loadAuxFromDiskStrict("worlds.yml", next);
+            FileConfiguration messages = loadAuxFromDiskStrict("messages.yml", next);
+            return prepareSnapshot(next, worlds, messages);
+        } catch (IOException e) {
+            throw new IllegalStateException(e.getMessage(), e);
+        }
     }
 
     /** 使用显式 worlds.yml / messages.yml 构建快照，便于测试与磁盘重载复用。 */
@@ -88,7 +124,7 @@ public final class XrConfig {
     @SuppressWarnings("deprecation")
     public Snapshot loadSnapshotFromDisk() throws IOException {
         File dataFolder = plugin.getDataFolder();
-        File file = new File(dataFolder, "config.yml");
+        File file = dataFolder == null ? new File("config.yml") : new File(dataFolder, "config.yml");
         YamlConfiguration yaml = new YamlConfiguration();
         if (file.isFile()) {
             try {
@@ -96,24 +132,32 @@ public final class XrConfig {
             } catch (InvalidConfigurationException e) {
                 throw new IOException("config.yml 格式无效：" + e.getMessage(), e);
             }
+        } else if (file.exists()) {
+            throw new IOException("config.yml 不是普通文件");
         } else {
             // 首次启动/测试桩没有落盘文件时退回当前内存配置快照。
-            return prepareSnapshot(plugin.getConfig());
+            FileConfiguration fallback = plugin.getConfig();
+            if (fallback == null) throw new IOException("config.yml 不存在");
+            return prepareSnapshot(fallback);
         }
         return prepareSnapshot(yaml,
-                loadAuxFromDiskOrDefaults("worlds.yml", yaml),
-                loadAuxFromDiskOrDefaults("messages.yml", yaml));
+                loadAuxFromDiskStrict("worlds.yml", yaml),
+                loadAuxFromDiskStrict("messages.yml", yaml));
     }
 
-    private FileConfiguration loadAuxFromDiskOrDefaults(String name, FileConfiguration mainCfg) {
+    /**
+     * 区分“文件不存在”和“文件存在但无法解析”：不存在时首次可回退内置示例
+     * （worlds.yml 优先保留旧版 config.yml 段）；存在但目录/权限/YAML 损坏时
+     * 必须抛 IOException fail-closed，由 reload/启动流程保留上一份有效快照并告警，
+     * 绝不把内置示例当成用户配置发布，也不自动改写/删除损坏文件。
+     */
+    private FileConfiguration loadAuxFromDiskStrict(String name, FileConfiguration mainCfg)
+            throws IOException {
         File dataFolder = plugin.getDataFolder();
         File file = dataFolder == null ? new File(name) : new File(dataFolder, name);
-        if (file.isFile()) {
-            try {
-                return loadYamlFile(file, name);
-            } catch (IOException e) {
-                plugin.getLogger().warning(name + " 读取失败，已回退内置默认值：" + e.getMessage());
-            }
+        if (file.exists()) {
+            if (!file.isFile()) throw new IOException(name + " 不是普通文件");
+            return loadYamlFile(file, name);
         }
         // 没有 worlds.yml 且用户仍使用旧版 rtp.worlds / rtp.regions 时，只加载旧段，
         // 不混入内置示例世界，避免升级瞬间凭空多出一个 world 目标。

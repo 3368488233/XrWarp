@@ -17,12 +17,14 @@ XrWarp 是面向 Paper / Folia 的进服落点与随机传送插件：首次进�
 - 玩家提示可按 `messages.position` 选择 `actionbar`（默认，物品栏上方）、`chat`（聊天栏）或 `title`（屏幕中央）；`messages.yml` 外部化全部玩家/管理文案，支持颜色码与既有占位符，缺失键回退内置中文默认。默认权限值保持不变：`xrwarp.rtp: true`、`xrwarp.crossserver: false`、`xrwarp.admin: false`；Redis 空/弱密钥仍 fail-closed。
 - 默认测试增至 **172 项 / 62 个测试类**（含 `WorldConfigSplitTest`、`TeleportCountdownServiceTest`、`TeleportTakeoverTest`、`MessagesDisplayTest`、`PluginConfigFilesTest` 等）；2026-12-19 在 JDK 17/21 执行 `mvn -B clean verify`、全新自定义 Maven 仓库 verify、JDK 17/21 `-Psecurity verify`、定向收费 RTP 回归、许可证校验、Paper 26.4 + Folia 26.3 真实服务端矩阵与 Velocity 三节点代理端到端全部通过，证据见 `VERIFICATION.md` 第 0.00 节与 `verification/logs/verify-2.3.2-features-*`、`server-matrix-20261219-193845-*`、`proxy-e2e-2.3.2-features-*`。最终 JDK 17 本地构建 JAR 5,649,843 字节 SHA-256 `1a680da78c634df3502b5fc3a08b7c02324f878be88902a2ffb4d802b2467d96`；`v2.3.2` tag（对象 `accf3c25…3ea7`）已迁到功能提交 `d2aa01c`，main CI run `50483816905`（JDK17/21 均 success）与 Release run `50483966573`（JDK17/21 gate + publish 均 success；Release id `489045672`）通过，Release 资产 JAR 5,644,156 字节 SHA-256 `f1e404553f6e134f22965916a0fb81a513302ef94c67b7fe6942c61225af9fb3`（与本地 JDK21 构建一致）、source zip 6,762,773 字节 SHA-256 `5680c4cd7d19fbba650e5ccc77ae99c5ba3d5fbf1730345189eaaf0d75106881`，下载 `sha256sum -c` 两项 OK（证据 `verification/logs/github-actions-release-2.3.2-features.txt`）。
 
+2026-12-19 第五轮针对独立评审 94.0/100 关闭 P1-01/P1-02/P2-01/P2-02：延迟 RTP 倒计时结束会在目标区块线程重验完整地形安全（失败释放令牌/票据且不扣费、不传送）；配置准备/旧段迁移移出 `onEnable` 主线程并改为临时文件 + `force(true)` + `ATOMIC_MOVE` 原子发布；损坏 `worlds.yml`/`messages.yml` fail-closed 保留上一份有效快照且不改写原文件。默认测试 **183 项 / 65 个测试类**；JDK17/JDK21 clean verify、全新自定义仓库 verify、`-Psecurity verify`、定向 44 tests、许可证、Paper 26.4 + Folia 26.3（含 2s 延迟 RTP 实测）与 Velocity 三节点代理全部通过；最终 JDK21 JAR 5,653,957 字节 SHA-256 `bb7782165db9649822dbb57a6adaeeadf50877a9e8b9e1b54deaecd7a4ef0c4a`，证据见 `VERIFICATION.md` 第 0.000 节与 `REMEDIATION_REPORT.md` 第 0.0000 节。
+
 ## 构建
 
 要求：Maven 3.9+；JDK 17 或 JDK 21。默认产出 `target/XrWarp-2.3.2.jar`（Java 17 字节码，约 5.6 MB）。
 
 ```bash
-# 默认完整构建（172 项测试、10 组 JaCoCo 门槛、许可证校验）
+# 默认完整构建（183 项测试、10 组 JaCoCo 门槛、许可证校验）
 mvn -B clean verify
 
 # JDK 21 交叉验证（--release 17，-Xlint:all -Werror）
@@ -38,7 +40,7 @@ mvn -o -B clean verify
 mvn -B -Psecurity clean verify
 ```
 
-可复现构建：`pom.xml` 固定 `<project.build.outputTimestamp>2026-12-17T00:00:00Z</project.build.outputTimestamp>`。同一 JDK 与独立干净源码/本地仓库下构建的 JAR 字节级一致；2.3.2 首轮发布实测：JDK17 JAR `7d318b4f…0263`（5,590,933 字节）、JDK21 Release 资产 `6271ee30…f03`（5,586,629 字节）；2026-12-18 P2/P3 第二轮整改后 JAR 为 `03717f1c788aa0bc78098da8261b3c5df4c28d3d08d63ddf4230955416fa6ff9`（5,604,986 字节）；第三轮 P1-01 整改后最终 JAR 为 `927c07df315f64e1681d82f4d0a008ee2f50c4faf582a2c824ec07876778c220`（5,606,596 字节，Java 17 字节码）；2026-12-19 第四轮功能增强后 JDK 17 最终 JAR 为 `1a680da78c634df3502b5fc3a08b7c02324f878be88902a2ffb4d802b2467d96`（5,649,843 字节），通过 172 项测试、安全门禁、Paper/Folia 矩阵与代理三节点。
+可复现构建：`pom.xml` 固定 `<project.build.outputTimestamp>2026-12-17T00:00:00Z</project.build.outputTimestamp>`。同一 JDK 与独立干净源码/本地仓库下构建的 JAR 字节级一致；2.3.2 首轮发布实测：JDK17 JAR `7d318b4f…0263`（5,590,933 字节）、JDK21 Release 资产 `6271ee30…f03`（5,586,629 字节）；2026-12-18 P2/P3 第二轮整改后 JAR 为 `03717f1c788aa0bc78098da8261b3c5df4c28d3d08d63ddf4230955416fa6ff9`（5,604,986 字节）；第三轮 P1-01 整改后最终 JAR 为 `927c07df315f64e1681d82f4d0a008ee2f50c4faf582a2c824ec07876778c220`（5,606,596 字节，Java 17 字节码）；2026-12-19 第四轮功能增强后 JDK 17 最终 JAR 为 `1a680da78c634df3502b5fc3a08b7c02324f878be88902a2ffb4d802b2467d96`（5,649,843 字节），通过 172 项测试、安全门禁、Paper/Folia 矩阵与代理三节点；2026-12-19 第五轮 P1/P2 整改后 JDK21 最终 JAR 为 `bb7782165db9649822dbb57a6adaeeadf50877a9e8b9e1b54deaecd7a4ef0c4a`（5,653,957 字节），通过 183 项测试、安全门禁、Paper/Folia 矩阵与代理三节点。
 
 依赖锁定：`verification/dependency-lock.properties` 记录编译/测试依赖坐标与 SHA-256（共 68 个 dep 条目）及 `variant.<paperVersion>` 变体分组（`1.20.4-R0.1-pinned176` 58 项、`1.20.6-R0.1-pinned127` 60 项）；surefire 将 Maven 实际 `settings.localRepository` 注入 `xrwarp.localRepo`，`DependencyLockTest` 按当前 JDK/Paper 变体校验真实本地仓库 JAR 哈希，不再硬编码 `~/.m2`。任何依赖变更必须显式运行 `bash verification/update-dependency-lock.sh` 并提交锁文件 diff。Paper API 使用本地固定别名 `1.20.4-R0.1-pinned176` / `1.20.6-R0.1-pinned127`，映射到上游 timestamped 快照并记录 JAR/POM 哈希；`pom.xml` 与依赖树中不存在 `SNAPSHOT`。本地预置仓库位于 `third_party/maven-repo`。
 
@@ -222,6 +224,6 @@ mvn -B -Psecurity verify
 
 - `src/main/java/com/xrwarp/`：命令、模块编排、随机/点池、存储、网络、动画、领地 provider、调度适配。
 - `src/main/resources/`：`config.yml`、`worlds.yml`、`messages.yml`、`plugin.yml`、`LICENSE`、`THIRD_PARTY_NOTICES.txt`、`licenses/`。
-- `src/test/java/`：默认 surefire 62 个测试类 / 172 项测试（另有 `RedisBusRealServerTest` 由真实 Redis 矩阵脚本执行），覆盖线程/存储亲和、Folia 所有权、多服首登、跨服三节点、Redis 安全、最终授权、内存上界、许可证与依赖锁、现代领地插件 API 兼容、关服排空、收费 RTP 崩溃恢复、扣费异常未知状态、配置拆分与迁移、传送倒计时、时间/动画独立接管、消息位置与同步兼容入口守卫。
+- `src/test/java/`：默认 surefire 65 个测试类 / 183 项测试（另有 `RedisBusRealServerTest` 由真实 Redis 矩阵脚本执行），覆盖线程/存储亲和、Folia 所有权、多服首登、跨服三节点、Redis 安全、最终授权、内存上界、许可证与依赖锁、现代领地插件 API 兼容、关服排空、收费 RTP 崩溃恢复、扣费异常未知状态、配置拆分与迁移、传送倒计时、时间/动画独立接管、消息位置与同步兼容入口守卫。
 - `verification/`：许可证校验、安全扫描脚本、依赖锁更新、Paper/Folia 矩阵脚本、跨服矩阵脚本、真实代理三节点脚本 `run-proxy-e2e.sh`、测试权限桥 `matrix-test-plugin/`、日志归档。
 - `third_party/maven-repo/`：固定 Paper API 与构建所需离线依赖仓库。

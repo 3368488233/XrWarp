@@ -1,0 +1,24 @@
+2026-12-19T13:11:30.772935134Z main WARN Advanced terminal features are not available in this environment
+[21:11:31 INFO]: Booting up Velocity 4.3.1...
+[21:11:31 INFO]: Connections will use epoll channels, libdeflate (Linux x86_64) compression, OpenSSL 3.x.x (Linux x86_64) ciphers
+[21:11:31 WARN]: The proxy is running in offline mode! This is a security risk and you will NOT receive any support!
+[21:11:31 INFO]: Loading localizations...
+[21:11:31 INFO]: Loading plugins...
+[21:11:31 INFO]: Loaded 1 plugins
+[21:11:31 INFO]: Listening on /127.0.0.1:25580
+[21:11:31 INFO]: Velocity and some of its plugins collect metrics and send them to bStats (https://bStats.org).
+[21:11:31 INFO]: bStats collects some basic information for plugin authors, like how many people use
+[21:11:31 INFO]: their plugin and their total player count. It's recommended to keep bStats enabled, but
+[21:11:31 INFO]: if you're not comfortable with this, you can opt-out by editing the config.txt file in
+[21:11:31 INFO]: the '/plugins/bStats/' folder and setting enabled to false.
+[21:11:31 INFO]: Done (0.6s)!
+[21:11:45 INFO]: [connected player] PROXYF84B (/127.0.0.1:55538) has connected
+[21:11:45 INFO]: [server connection] PROXYF84B -> b has connected
+[21:11:53 INFO]: [server connection] PROXYF84B -> c has connected
+[21:11:54 INFO]: [server connection] PROXYF84B -> b has disconnected
+[21:12:00 INFO]: [connected player] PROXYF84B (/127.0.0.1:55538) has disconnected: 您的连接发生内部错误。
+[21:12:00 ERROR]: [connected player] PROXYF84B (/127.0.0.1:55538): exception encountered in com.velocitypowered.proxy.connection.client.ClientPlaySessionHandler@79716d43
+io.netty.channel.unix.Errors$NativeIoException: recvAddress(..) failed with error(-104): Connection reset by peer
+[21:12:00 INFO]: [server connection] PROXYF84B -> c has disconnected
+[21:12:02 INFO]: Shutting down the proxy...
+[21:12:02 INFO]: Closing endpoint /127.0.0.1:25580
