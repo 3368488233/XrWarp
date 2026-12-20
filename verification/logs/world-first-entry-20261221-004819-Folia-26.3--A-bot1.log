@@ -1,0 +1,49 @@
+16:50:27 LOGIN
+16:50:27 MSG W85405F joined the game
+16:50:27 SPAWN overworld {"x":-554.5,"y":71,"z":340.5}
+16:50:28 POS overworld -120.50 72.00 -3168.50 hp 20
+16:50:28 MSG [XrWarp] 你第一次来到这个世界，已在随机落点安家。
+16:50:29 POS overworld -120.50 72.00 -3168.50 hp 20
+16:50:30 POS overworld -120.50 72.00 -3168.50 hp 20
+16:50:31 POS overworld -120.50 72.00 -3168.50 hp 20
+16:50:32 POS the_nether 0.00 140.00 0.00 hp 20
+16:50:32 SPAWN the_nether {"x":0,"y":140,"z":0}
+16:50:33 POS the_nether 0.00 140.00 0.00 hp 20
+16:50:34 POS the_nether 0.00 140.00 0.00 hp 20
+16:50:35 POS the_nether 0.00 140.00 0.00 hp 20
+16:50:36 POS the_nether 0.00 140.00 0.00 hp 20
+16:50:37 POS the_nether 0.00 140.00 0.00 hp 20
+16:50:38 POS the_nether 0.00 140.00 0.00 hp 20
+16:50:39 POS the_nether 0.00 140.00 0.00 hp 20
+16:50:40 POS the_nether 0.00 140.00 0.00 hp 20
+16:50:41 POS the_nether 0.00 140.00 0.00 hp 20
+16:50:42 POS the_nether 0.00 140.00 0.00 hp 20
+16:50:43 MSG [XrWarp] 你第一次来到这个世界，已在随机落点安家。
+16:50:43 POS the_nether 2496.50 65.00 -4497.50 hp 20
+16:50:44 POS the_nether 2496.50 65.00 -4497.50 hp 20
+16:50:45 POS the_nether 2496.50 65.00 -4497.50 hp 20
+16:50:46 POS the_nether 2496.50 65.00 -4497.50 hp 20
+16:50:47 POS the_nether 2496.50 65.00 -4497.50 hp 20
+16:50:47 SPAWN overworld {"x":0,"y":100,"z":0}
+16:50:48 POS overworld 0.00 100.00 0.00 hp 20
+16:50:49 POS overworld 0.00 100.00 0.00 hp 20
+16:50:50 POS overworld 0.00 100.00 0.00 hp 20
+16:50:51 POS overworld 0.00 100.00 0.00 hp 20
+16:50:51 SPAWN the_nether {"x":0,"y":140,"z":0}
+16:50:52 POS the_nether 0.00 140.00 0.00 hp 20
+16:50:53 POS the_nether 0.00 140.00 0.00 hp 20
+16:50:54 POS the_nether 0.00 140.00 0.00 hp 20
+16:50:55 POS the_nether 0.00 140.00 0.00 hp 20
+16:50:56 SPAWN the_end {"x":0,"y":100,"z":0}
+16:50:56 POS the_end 0.00 100.00 0.00 hp 20
+16:50:56 MSG [XrWarp] 你第一次来到这个世界，已在随机落点安家。
+16:50:57 POS the_end 3510.50 63.00 -910.50 hp 20
+16:50:58 POS the_end 3510.50 63.00 -910.50 hp 20
+16:50:59 POS the_end 3510.50 63.00 -910.50 hp 20
+16:51:00 POS the_end 3510.50 63.00 -910.50 hp 20
+16:51:00 SPAWN overworld {"x":0,"y":100,"z":0}
+16:51:01 POS overworld 0.00 100.00 0.00 hp 20
+16:51:02 POS overworld 0.00 100.00 0.00 hp 20
+16:51:03 POS overworld 0.00 100.00 0.00 hp 20
+16:51:04 POS overworld 0.00 100.00 0.00 hp 20
+16:51:04 END disconnect.quitting

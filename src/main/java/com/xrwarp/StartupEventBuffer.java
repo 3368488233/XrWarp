@@ -197,8 +197,12 @@ final class StartupEventBuffer implements Listener {
                 AnimationRecovery recovery = plugin.replayAnimationRecovery();
                 if (recovery != null) recovery.onJoin(join);
                 if (firstJoin != null) firstJoin.onJoin(join);
+                var worldFirst = plugin.replayWorldFirstEntry();
+                if (worldFirst != null) worldFirst.onJoin(join);
             } else if (kind == Kind.QUIT && event instanceof PlayerQuitEvent quit) {
                 if (firstJoin != null) firstJoin.onQuit(quit);
+                var worldFirst = plugin.replayWorldFirstEntry();
+                if (worldFirst != null) worldFirst.onQuit(quit);
             }
         } catch (Throwable dispatchError) {
             logger().log(Level.WARNING, "实时处理登录事件失败（kind=" + kind + "）："

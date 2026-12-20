@@ -132,6 +132,7 @@ public final class Database implements AutoCloseable {
     private void createSchema() throws SQLException {
         String firstJoin = table("first_join");
         String transfers = table("transfers");
+        String worldVisits = table("world_visits");
         try (Connection connection = dataSource.getConnection();
              Statement statement = connection.createStatement()) {
             statement.executeUpdate("CREATE TABLE IF NOT EXISTS " + firstJoin + " ("
@@ -158,6 +159,18 @@ public final class Database implements AutoCloseable {
                     + "created_at BIGINT NOT NULL,"
                     + "updated_at BIGINT NOT NULL,"
                     + "PRIMARY KEY (request_id)"
+                    + ")");
+            statement.executeUpdate("CREATE TABLE IF NOT EXISTS " + worldVisits + " ("
+                    + "player_uuid VARCHAR(36) NOT NULL,"
+                    + "world_name VARCHAR(128) NOT NULL,"
+                    + "visit_state VARCHAR(16) NOT NULL,"
+                    + "claim_id VARCHAR(36) NOT NULL,"
+                    + "pos_x DOUBLE NOT NULL,"
+                    + "pos_y DOUBLE NOT NULL,"
+                    + "pos_z DOUBLE NOT NULL,"
+                    + "updated_at BIGINT NOT NULL,"
+                    + "revision BIGINT NOT NULL DEFAULT 1,"
+                    + "PRIMARY KEY (player_uuid, world_name)"
                     + ")");
             ensureColumn(connection, firstJoin, "revision",
                     "ALTER TABLE " + firstJoin + " ADD COLUMN revision BIGINT NOT NULL DEFAULT 1");

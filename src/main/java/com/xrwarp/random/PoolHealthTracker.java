@@ -41,10 +41,12 @@ final class PoolHealthTracker {
         long now = System.currentTimeMillis();
         State state = state(pool);
         XrConfig.PoolSettings settings = config.pool();
-        // join 池不参与 demand-only：首次进服的登录等待只有几秒，且新玩家只来一次，
-        // 不能因为服务器空闲超过需求窗口/点库存 TTL 就失去预检库存而落回默认出生点。
-        // 故障退避仍对 join 生效，避免世界未加载时周期任务空转。
-        if (settings.demandOnly() && !"join".equalsIgnoreCase(pool.spec().id())) {
+        // join 与 first-entry 池不参与 demand-only：首次进入的等待只有几秒，
+        // 不能因为服务器空闲超过需求窗口/点库存 TTL 就失去预检库存而退回慢速实时搜索。
+        // 故障退避仍对这些池生效，避免世界未加载时周期任务空转。
+        String poolId = pool.spec().id();
+        if (settings.demandOnly() && !"join".equalsIgnoreCase(poolId)
+                && !poolId.toLowerCase(java.util.Locale.ROOT).startsWith("first-entry:")) {
             long last = state.lastDemandAt.get();
             long window = Math.max(1, settings.demandWindowSeconds()) * 1000L;
             if (last <= 0L || now - last > window) return false;

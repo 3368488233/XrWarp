@@ -2,6 +2,7 @@ package com.xrwarp;
 
 import com.xrwarp.animation.AnimationRecovery;
 import com.xrwarp.module.FirstJoinService;
+import com.xrwarp.module.WorldFirstEntryService;
 import org.bukkit.event.Event;
 import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
@@ -98,9 +99,13 @@ final class StartupReplayCoordinator {
                 AnimationRecovery recovery = plugin.replayAnimationRecovery();
                 if (recovery != null) recovery.onJoin(join);
                 if (firstJoin != null) firstJoin.onJoin(join);
+                WorldFirstEntryService worldFirst = plugin.replayWorldFirstEntry();
+                if (worldFirst != null) worldFirst.onJoin(join);
             } else if (event.kind() == StartupEventBuffer.Kind.QUIT
                     && event.event() instanceof PlayerQuitEvent quit) {
                 if (firstJoin != null) firstJoin.onQuit(quit);
+                WorldFirstEntryService worldFirst = plugin.replayWorldFirstEntry();
+                if (worldFirst != null) worldFirst.onQuit(quit);
             } else if (event.kind() == StartupEventBuffer.Kind.PRELOGIN
                     && event.event() instanceof AsyncPlayerPreLoginEvent preLogin) {
                 if (firstJoin != null) firstJoin.onPreLogin(preLogin);

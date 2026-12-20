@@ -4,6 +4,44 @@
 
 > 版本说明：本文件顶部新增“第 0 节 2.3.2 最终验收”，这是 2.3.2 的最终有效证据。第 1–6 节保留为 2.3.1 已发布版本的完整历史验证记录（含其 115 tests 与 2.3.1 Release 信息）；凡与 2.3.2 冲突处，以第 0 节与 2.3.2 构建/真机日志为准。
 
+## 0.0000000 按世界首次进入（first-entry）功能增强与全库验收（2026-12-20 23:40 – 2026-12-21 01:05 +08:00）
+
+本节为 2.3.2 当前最终代码的功能增强与验收记录，覆盖独立“按世界首次进入”模块、Folia 26.3 watchdog 自愈、点池公平补货修复、全量测试门禁与真实服务端矩阵。此前第七轮 P1-01/P2-01 整改结论与第一至五轮修复均保持未回退，完整历史见下文第 0.000000 节及以后。
+
+### 0.0000000.1 功能实现与关键修改
+
+- **配置**：`worlds.yml` 顶层 `first-entry:`（子段 id 任意、`world` 为真实世界名），默认示例启用 `world`、`world_nether`、`world_the_end` 三段 `shape: square`、`min-x/max-x/min-z/max-z = -5000..5000`、`pool-size: 8`、`timeout-ms: 3000`。解析见 `WorldSettingsLoader` / `XrConfig.worldFirstEntries()` / `XrConfig.worldFirstEntryRegions()`，`SpotPoolManager` 同时为每个配置世界建立 `first-entry:<id>` 预检点池。
+- **持久化**：`Database.createSchema()` 新增 `world_visits`（`player_uuid, world_name, visit_state PENDING/DONE, claim_id, pos_x/y/z, updated_at, revision`，主键 `(player_uuid, world_name)`，表前缀自适应）；`WorldVisitStore` 单线程写线程 + SELECT-first 快路径 + 原子认领/过期 PENDING CAS，只有匹配 `claim_id` 可 complete/release，DONE 不可覆盖，关服 `close()` 排空。
+- **编排**：`WorldFirstEntryService`（768 行）+ `WorldFirstEntryWatchdog` + `WorldFirstEntrySearch`：`onJoin` 2 tick、`PlayerChangedWorldEvent` 1 tick、Folia 1 秒周期 watchdog 兜底；按 UUID+世界去重；与 `FirstJoinService.landedHook` 协调；搜索失败最多重试 2 次；`teleportAsync` 真实完成并核对 4 格容差后写 DONE + 发 `world-first-entry.success`；退出/切世界/重载/关服取消并释放认领；`WorldFirstEntrySearch` 优先预检点池，再回退实时搜索。
+- **Folia 自愈**：`WorldFirstEntryWatchdog` 每秒在实体线程读取真实世界；`WorldFirstEntryService.checkWorldChangeFromWatchdog` 发现首次换世界触发进入；若 `scheduleEntry` 创建的尝试因区域转移导致 `runAtEntityLater` 被静默退休（`beginRan` 仍为 false 且超过 2 秒），重新投递 `beginAttempt`（`AtomicBoolean beginRan` 防重复）；失败取消后 5 秒内 watchdog 不重复触发，仍有事件/重进立即重试。新增回归 `watchdogRecoversWhenWorldEntryTaskIsSilentlyDroppedDuringFoliaTransfer`（通过 `Fakes.SyncScheduler.dropNextEntityLater` 模拟任务静默退休，基线旧代码必然不触发）。
+- **点池修复**：`SpotPoolManager` 公平 `Semaphore(maxConcurrentLoads, true)`；`SpotPoolCandidatePipeline.prepareLoad/scheduleLoadRetry` 许可满时延迟 1 tick 重试最多 40 次；`PoolHealthTracker.shouldRefill` 豁免 `join` 与 `first-entry:*`；`PoolAttempt.finish` 关闭中不记失败/成功；`NewMechanicsTest` 增补 `first-entry:nether` 常驻补货/故障退避断言。
+- **配置与消息**：`messages.yml` 新增 `world-first-entry.success`（默认“你第一次来到这个世界，已在随机落点安家。”）；既有 `messages.yml`/`worlds.yml` 不覆盖；旧配置键、命令、公共 API、数据格式、默认权限保持不变。
+
+### 0.0000000.2 自动化门禁真实结果
+
+| 命令/项目 | 真实结果 | 证据 |
+|---|---|---|
+| JDK21 `mvn -B clean verify` | **BUILD SUCCESS**；**217 tests / 0 failures / 0 errors / 0 skipped**；10 组 JaCoCo 与许可证通过；总耗时 01:03 min | `r8-jdk21-verify.log` |
+| JDK17 `mvn -B clean verify` | **BUILD SUCCESS**；**217 tests / 0 failures / 0 errors / 0 skipped**；总耗时 01:03 min | `r8-jdk17-verify.log` |
+| JDK21 `mvn -B -Psecurity verify` | **BUILD SUCCESS**；217 tests；SpotBugs 0；OSV 4 个运行时依赖 0 漏洞；许可证通过；总耗时 01:12 min（首轮 OSV h2 查询遇 HTTP 503 外部抖动失败关闭，重试通过） | `r8-jdk21-security-verify.log` |
+| 默认套件 JDK21 连续 3 轮 | 3/3 轮均 217 tests / 0 failures / 0 errors / 0 skipped | `r8-jdk21-verify.log`、`r8-default-round2.log`、`r8-default-round3.log` |
+| 按世界首次进入定向测试 | `WorldFirstEntryServiceTest` 14、`WorldVisitStoreTest` 5、`WorldFirstEntryConfigTest` 2、`NewMechanicsTest` 5、`ArchitectureGuardTest` 2 全绿 | `r8-world-first-entry-unit.log`、`r8-jdk21-verify.log` |
+| 许可证 | `bash verification/verify-license.sh target/XrWarp-2.3.2.jar` 退出 0 | `r8-license.log` |
+
+说明：测试新增 `WorldFirstEntryServiceTest`（13→14，增加 Folia 丢任务自愈回归）、`WorldVisitStoreTest` 5、`WorldFirstEntryConfigTest` 2，扩展 `NewMechanicsTest` first-entry 池断言；最终 JDK21 干净构建 JAR 5,724,290 字节 SHA-256 `96b0a0e79b1fab534ddde934b7e7d5dbf9e4ef446cb7f22073d1b4faf09e9472`。
+
+### 0.0000000.3 真实服务端矩阵（无头机器人，当次真实运行）
+
+命令：`bash verification/run-world-first-entry-matrix.sh`（默认 Paper 26.4 + Folia 26.3；脚本 `verification/run-world-first-entry-matrix.sh`，机器人 `verification/world-first-entry-bot.js`，跨世界由 `MatrixGrant` `tp.txt` 触发真实 `teleportAsync`）。
+
+| 平台 | 场景 A：三世界独立首次进入 | 场景 B：全服首登协调 | 证据 |
+|---|---|---|---|
+| Paper 26.4 | 主世界 `-2058,118,3720` → 下界 `959,45,-4816` → 末地 `-285,66,-3587`；回主世界/再回下界/退服重进均不重复；H2 三行 DONE、0 PENDING，DB 整数坐标与机器人最终落点一致且均在 ±5000 | 全服首登落点 `-1578,64,-4161`；无按世界二次传送；`first_join` 与 `world_visits(world)` 均为 DONE 且坐标一致 | `world-first-entry-20261221-004819-Paper-26.4--*`、`r8-world-first-entry-matrix.log` |
+| Folia 26.3 | 主世界 `-121,72,-3169` → 下界 `2497,65,-4498` → 末地 `3511,63,-911`；回访/重进不重复；H2 三行 DONE、0 PENDING，坐标一致 | 全服首登落点 `-3603,66,3953`；`first_join` 与 `world_visits(world)` 一致且仅一次传送 | `world-first-entry-20261221-004819-Folia-26.3--*`、`r8-world-first-entry-matrix.log` |
+
+- 矩阵过程中真实发现并修复了一个 Folia 26.3 缺陷：区域转移期间 `runAtEntityLater` 任务可能被静默退休，导致首次进入（下界/末地或新玩家首登）偶发不触发；已用单测 `watchdogRecoversWhenWorldEntryTaskIsSilentlyDroppedDuringFoliaTransfer` 固化并在修复后的 JAR 上重跑两端全流程 PASS（失败现场日志未作为通过证据，已清理旧目录）。
+- 范围说明：本轮实机证据针对按世界首次进入与既有全服首登协调；既有延迟 RTP、配置原子迁移/损坏保留、关服排空、收费 WAL、跨服/代理三节点/权限默认值等修复未回退，均包含在 217 项默认套件与既有第 0 节历史实机记录中；本轮未另行重跑 Velocity 代理三节点与 2s 延迟 RTP 实机（不将历史结果冒充本轮复跑）。
+
 ## 0.000000 第七轮独立评审 93.0/A → P1-01/P2-01 整改验证（2026-12-20 12:20–13:40 +08:00）
 
 独立评审基线：默认分支 `main`、版本 2.3.2、源码归档 SHA-256 `5abb7506605b8865eaf507c98144657fadbc8ffe320020a7d5439a19ba4cf12a`，评审 93.0/100、等级 A、0 阻断，待整改 P1-01（旧出生事件事后 setter 冒充生效/伪记 DONE）与 P2-01（`StartupReadinessRaceTest` 反复开闭 H2 文件在隔离环境只读）。**以下均为本轮真实运行输出**，日志位于 `verification/logs/`；上一轮延迟 RTP 落点复检、配置原子迁移/损坏保留旧快照、异步就绪 Public API/`whenReady`、Paper 26 动态 Tab 补全、事件驱动 30s 启动测试全部保留并在 195 项默认套件中回归通过。

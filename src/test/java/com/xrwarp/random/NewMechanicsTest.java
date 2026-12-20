@@ -161,6 +161,15 @@ public final class NewMechanicsTest {
         assertFalse(health.shouldRefill(joinPool), "join 池仍受系统故障退避约束");
         health.recordSuccess(joinPool);
         assertTrue(health.shouldRefill(joinPool));
+
+        // first-entry 池与 join 池一样必须常驻补货，但同样受系统故障退避约束。
+        SpotPool firstEntryPool = pool("first-entry:nether", config);
+        assertTrue(health.shouldRefill(firstEntryPool), "first-entry 池不受 demand-only 需求窗口限制");
+        assertEquals(0L, health.lastDemandAt("first-entry:nether"), "豁免补货不应伪造需求时间");
+        health.recordFailure(firstEntryPool, SpotPool.Reason.OTHER);
+        assertFalse(health.shouldRefill(firstEntryPool), "first-entry 池仍受系统故障退避约束");
+        health.recordSuccess(firstEntryPool);
+        assertTrue(health.shouldRefill(firstEntryPool));
     }
 
     @Test

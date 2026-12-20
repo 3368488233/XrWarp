@@ -39,6 +39,9 @@ final class TeleportSettingsLoader {
     private volatile Boolean solidGroundCache;
     private volatile XrConfig.EnvironmentBounds environmentBoundsCache;
     private volatile Map<String, RegionSpec> regionCache;
+    private volatile Map<String, RegionSpec> worldFirstEntryRegionCache;
+    private volatile Map<String, XrConfig.WorldFirstEntrySettings> worldFirstEntryCache;
+    private volatile Map<String, XrConfig.WorldFirstEntrySettings> worldFirstEntryByWorldCache;
     private volatile XrConfig.TeleportDelaySettings teleportDelayCache;
     private final WorldSettingsLoader worldLoader;
 
@@ -461,6 +464,45 @@ final class TeleportSettingsLoader {
     Map<String, RegionSpec> rtpRegions() {
         XrConfig.SearchSettings search = search();
         return worldLoader.rtpRegions(pool(), search.minY(), search.maxY());
+    }
+
+    /** 按世界首次进入配置；独立于点池/RTP 区域表，未配置时为空。 */
+    Map<String, XrConfig.WorldFirstEntrySettings> worldFirstEntries() {
+        Map<String, XrConfig.WorldFirstEntrySettings> cached = worldFirstEntryCache;
+        if (cached != null) return cached;
+        XrConfig.SearchSettings search = search();
+        Map<String, XrConfig.WorldFirstEntrySettings> built =
+                worldLoader.worldFirstEntries(pool(), search.minY(), search.maxY());
+        Map<String, XrConfig.WorldFirstEntrySettings> byWorld = new LinkedHashMap<>();
+        for (XrConfig.WorldFirstEntrySettings entry : built.values()) {
+            String key = entry.worldName().toLowerCase(Locale.ROOT);
+            if (byWorld.putIfAbsent(key, entry) != null) {
+                plugin.getLogger().warning("按世界首次进入配置中世界 " + entry.worldName()
+                        + " 出现多次，仅第一条配置生效（id=" + entry.id() + "）");
+            }
+        }
+        worldFirstEntryByWorldCache = Collections.unmodifiableMap(byWorld);
+        worldFirstEntryCache = built;
+        return built;
+    }
+
+    Map<String, RegionSpec> worldFirstEntryRegions() {
+        Map<String, RegionSpec> cached = worldFirstEntryRegionCache;
+        if (cached != null) return cached;
+        Map<String, RegionSpec> out = new LinkedHashMap<>();
+        for (XrConfig.WorldFirstEntrySettings entry : worldFirstEntries().values()) {
+            out.put(entry.regionId(), entry.region());
+        }
+        Map<String, RegionSpec> immutable = Collections.unmodifiableMap(out);
+        worldFirstEntryRegionCache = immutable;
+        return immutable;
+    }
+
+    XrConfig.WorldFirstEntrySettings worldFirstEntry(String worldName) {
+        if (worldName == null || worldName.isBlank()) return null;
+        worldFirstEntries();
+        Map<String, XrConfig.WorldFirstEntrySettings> byWorld = worldFirstEntryByWorldCache;
+        return byWorld == null ? null : byWorld.get(worldName.trim().toLowerCase(Locale.ROOT));
     }
 
     BiomeRules biomeRules(String regionId) {

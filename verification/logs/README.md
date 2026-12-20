@@ -82,3 +82,12 @@
 - `paper26.4-2.3.1-*`、`folia26.3-2.3.1-*`、`load-paper26.4-2.3.1-*`：旧版 Paper/Folia 基线日志与 10 分钟高负载压测（120 采样点）。
 
 脱敏说明：顶层服务端矩阵日志中临时测试服端口随机，玩家名为测试生成的短名；未包含密码、令牌或外部地址。旧日志中的 `<loopback>` 等脱敏标记保持原样。最终验证命令与未验证边界见根目录 `VERIFICATION.md`。
+
+## 按世界首次进入（first-entry）与第八轮功能验收（2026-12-21）
+
+- `world-first-entry-20261221-004819-{Paper-26.4,Folia-26.3}--{A,B}-*`：`verification/run-world-first-entry-matrix.sh` 无头机器人真实服务端矩阵（Paper 26.4 / Folia 26.3）。场景 A 三世界各自首次进入一次、回主世界/再回下界/退服重进不重复、H2 `world_visits` 三行 DONE/0 PENDING 且坐标与机器人实际落点一致；场景 B 全服首登一次、`first_join` 与 `world_visits` 坐标一致。`r8-world-first-entry-matrix.log` 为脚本完整 stdout。
+- `r8-jdk17-verify.log`、`r8-jdk21-verify.log`：JDK17/JDK21 `mvn -B clean verify`，均 217 tests / 0 failures / 0 errors / 0 skipped / BUILD SUCCESS。
+- `r8-jdk21-security-verify.log`：JDK21 `mvn -B -Psecurity verify`，217 tests、SpotBugs 0、OSV 4 依赖 0 漏洞、许可证通过；首轮 OSV 外部 503 失败关闭记录未计通过，重试成功。
+- `r8-default-round2.log`、`r8-default-round3.log`：默认套件 JDK21 连续重复轮次（与 `r8-jdk21-verify.log` 合计 3 轮全绿）。
+- `r8-license.log`：`verification/verify-license.sh target/XrWarp-2.3.2.jar` 退出 0；`r8-world-first-entry-unit.log`：首次进入定向 21 tests（含 Folia 丢任务自愈回归）全绿。
+- 已清理本功能开发过程中产生的失败/过期矩阵目录（003247 等）；仅保留最终修复后一次完整 PASS 的 004819 证据。Folia 区域转移静默丢任务缺陷及其修复详见 `VERIFICATION.md` 第 0.0000000 节与 `REMEDIATION_REPORT.md`。

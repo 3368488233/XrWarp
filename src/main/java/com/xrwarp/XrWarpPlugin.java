@@ -19,6 +19,7 @@ import com.xrwarp.module.PaidRtpJournal;
 import com.xrwarp.module.RtpModule;
 import com.xrwarp.module.TeleportCountdownService;
 import com.xrwarp.module.TeleportService;
+import com.xrwarp.module.WorldFirstEntryService;
 import com.xrwarp.network.CrossServerService;
 import com.xrwarp.random.BadSpotLedger;
 import com.xrwarp.random.ChunkLoadLimiter;
@@ -31,6 +32,7 @@ import com.xrwarp.store.Database;
 import com.xrwarp.store.FirstJoinStore;
 import com.xrwarp.store.LegacyH2Migrator;
 import com.xrwarp.store.TransferRepository;
+import com.xrwarp.store.WorldVisitStore;
 import com.xrwarp.util.CombatTracker;
 import org.bukkit.event.HandlerList;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -80,7 +82,9 @@ public final class XrWarpPlugin extends JavaPlugin {
     private TeleportService teleport;
     private RtpModule rtp;
     private FirstJoinStore firstJoinStore;
+    private WorldVisitStore worldVisitStore;
     private FirstJoinService firstJoin;
+    private WorldFirstEntryService worldFirstEntry;
     private TransferRepository transferRepository;
     private LegacyH2Migrator.Report legacyH2Report = new LegacyH2Migrator.Report(0, 0, 0, 0, 0, List.of(), List.of());
     private CrossServerService crossServer;
@@ -153,7 +157,7 @@ public final class XrWarpPlugin extends JavaPlugin {
             StartupStorageLoader.Prepared prepared = StartupStorageLoader.load(
                     getDataFolder(), snapshot, openedDatabase, getLogger());
             if (disabling.get()) {
-                StartupStorageLoader.closeQuietly(prepared.store(), getLogger());
+                StartupStorageLoader.closeQuietly(prepared.store(), prepared.worldVisitStore(), getLogger());
                 closeQuietly(openedDatabase, getLogger());
                 return;
             }
@@ -230,7 +234,7 @@ public final class XrWarpPlugin extends JavaPlugin {
     private void completeStartup(XrConfig.Snapshot snapshot, Database openedDatabase,
                                  StartupStorageLoader.Prepared prepared) {
         if (disabling.get()) {
-            StartupStorageLoader.closeQuietly(prepared.store(), getLogger());
+            StartupStorageLoader.closeQuietly(prepared.store(), prepared.worldVisitStore(), getLogger());
             closeQuietly(openedDatabase, getLogger());
             return;
         }
@@ -240,13 +244,13 @@ public final class XrWarpPlugin extends JavaPlugin {
             legacyH2Report = prepared.legacyReport();
             synchronized (this) {
                 if (disabling.get() || startupState == StartupState.FAILED) {
-                    StartupStorageLoader.closeQuietly(prepared.store(), getLogger());
+                    StartupStorageLoader.closeQuietly(prepared.store(), prepared.worldVisitStore(), getLogger());
                     closeQuietly(openedDatabase, getLogger());
                     return;
                 }
                 // 与登录事件门控共用插件锁：运行时服务装配期间事件只能入队，
                 // 装配完成后同一临界区进入重放并取出快照，队列清空前保持入队，不存在监听切换丢事件窗口。
-                initializeRuntime(openedDatabase, prepared.store());
+                initializeRuntime(openedDatabase, prepared.store(), prepared.worldVisitStore());
                 StartupEventBuffer buffer = startupEventBuffer;
                 earlyEvents = buffer == null ? List.of() : buffer.completeStartupAndDrain();
                 startupState = StartupState.READY;
@@ -294,6 +298,10 @@ public final class XrWarpPlugin extends JavaPlugin {
         return animationRecovery;
     }
 
+    WorldFirstEntryService replayWorldFirstEntry() {
+        return worldFirstEntry;
+    }
+
     ExecutorService replayIoExecutor() {
         return ioExecutor;
     }
@@ -310,10 +318,13 @@ public final class XrWarpPlugin extends JavaPlugin {
         return rootMessage(error);
     }
 
-    private void initializeRuntime(Database openedDatabase, FirstJoinStore openedStore) {
+    private void initializeRuntime(Database openedDatabase, FirstJoinStore openedStore,
+                                   WorldVisitStore openedVisits) {
         database = openedDatabase;
         firstJoinStore = openedStore != null ? openedStore
                 : new FirstJoinStore(database, getLogger());
+        worldVisitStore = openedVisits != null ? openedVisits
+                : new WorldVisitStore(null, getLogger());
         transferRepository = new TransferRepository(database, getLogger());
 
         claims = new ClaimRegistry(this);
@@ -346,6 +357,10 @@ public final class XrWarpPlugin extends JavaPlugin {
         crossServer = new CrossServerService(this, scheduler, config, transferRepository, getLogger());
 
         firstJoin = new FirstJoinService(this, config, firstJoinStore, pools, engine, claims, scheduler);
+        worldFirstEntry = new WorldFirstEntryService(this, config, worldVisitStore, pools, engine, scheduler);
+        firstJoin.setLandedHook(worldFirstEntry::onGlobalFirstJoinLanded);
+        getServer().getPluginManager().registerEvents(worldFirstEntry, this);
+        worldFirstEntry.prewarm();
 
         getServer().getPluginManager().registerEvents(combat, this);
         getServer().getPluginManager().registerEvents(rtp, this);
@@ -375,6 +390,7 @@ public final class XrWarpPlugin extends JavaPlugin {
                 + "，随机传送=" + config.rtpEnabled()
                 + "，跨服=" + (crossServer.enabled() ? "开启" : "关闭")
                 + "，存储=" + firstJoinStore.backend()
+                + "，按世界首次进入=" + config.worldFirstEntries().size()
                 + "，可用领地 provider=" + claims.availableProviderCount());
     }
 
@@ -504,6 +520,7 @@ public final class XrWarpPlugin extends JavaPlugin {
         if (economy != null) economy.reload();
         engine.reload();
         pools.reload();
+        if (worldFirstEntry != null) worldFirstEntry.reload();
         if (config.joinEnabled()) {
             try {
                 pools.scan("join", Math.min(32, config.join().poolSize()));
@@ -530,12 +547,23 @@ public final class XrWarpPlugin extends JavaPlugin {
                     getLogger().warning("清除首次进服记录失败：" + rootMessage(t));
                     cleared = false;
                 }
+                boolean clearedVisits = true;
+                if (worldFirstEntry != null) worldFirstEntry.forget(uuid);
+                try {
+                    if (worldVisitStore != null) {
+                        Integer removed = worldVisitStore.removeAllAsync(uuid).get(5, TimeUnit.SECONDS);
+                        clearedVisits = removed != null && removed >= 0;
+                    }
+                } catch (Throwable t) {
+                    getLogger().warning("清除按世界首次进入记录失败：" + rootMessage(t));
+                    clearedVisits = false;
+                }
                 try {
                     if (animationRecovery != null) animationRecovery.clearAsync(uuid);
                 } catch (Throwable t) {
                     getLogger().warning("清除动画中断记录失败：" + rootMessage(t));
                 }
-                final boolean result = cleared;
+                final boolean result = cleared && clearedVisits;
                 runMain(() -> {
                     if (result) onSuccess.run();
                     else onFailure.accept("清除失败，请查看控制台");
@@ -662,6 +690,7 @@ public final class XrWarpPlugin extends JavaPlugin {
         CompletableFuture<XrWarpPlugin> ready = readyFuture;
         if (ready != null && !ready.isDone()) ready.completeExceptionally(notReady("startup"));
         // 先停业务提交口；文件/数据库收尾交给专用 IO 线程顺序执行，停止阶段不阻塞主线程数秒。
+        if (worldFirstEntry != null) worldFirstEntry.shutdown();
         if (firstJoin != null) firstJoin.shutdown();
         if (countdown != null) countdown.shutdown();
         if (teleport != null) teleport.shutdown();
@@ -684,6 +713,7 @@ public final class XrWarpPlugin extends JavaPlugin {
                         });
                         runDrainStep("FirstJoin 队列", () -> {
                             if (firstJoinStore != null) firstJoinStore.close();
+                            if (worldVisitStore != null) worldVisitStore.close();
                         });
                         runDrainStep("审计", () -> {
                             if (transferRepository != null) transferRepository.close();
@@ -733,6 +763,8 @@ public final class XrWarpPlugin extends JavaPlugin {
     public SearchDiagnostics diagnostics() { return requireReady("diagnostics", diagnostics); }
     public SchedulerAdapter scheduler() { return requireReady("scheduler", scheduler); }
     public FirstJoinStore firstJoinStore() { return requireReady("firstJoinStore", firstJoinStore); }
+    public WorldVisitStore worldVisitStore() { return requireReady("worldVisitStore", worldVisitStore); }
+    public WorldFirstEntryService worldFirstEntry() { return requireReady("worldFirstEntry", worldFirstEntry); }
 
     /** 最近一次旧 2.1 H2 自动迁移报告，供管理命令与诊断查看。 */
     public LegacyH2Migrator.Report legacyH2Report() {

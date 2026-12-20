@@ -87,6 +87,11 @@ public final class MatrixGrantPlugin extends JavaPlugin implements Listener {
 
     private synchronized void poll() {
         if (!isEnabled()) return;
+        pollGrant();
+        pollTeleport();
+    }
+
+    private void pollGrant() {
         File marker = new File(getDataFolder(), "grant.txt");
         if (!marker.isFile()) return;
         try {
@@ -101,6 +106,38 @@ public final class MatrixGrantPlugin extends JavaPlugin implements Listener {
             marker.delete();
         } catch (Exception e) {
             getLogger().warning("grant failed: " + e);
+        }
+    }
+
+    /** tp.txt: player|world|x|y|z —— 通过 Bukkit/Paper teleportAsync 真实跨世界传送，触发标准玩家事件。 */
+    private void pollTeleport() {
+        File marker = new File(getDataFolder(), "tp.txt");
+        if (!marker.isFile()) return;
+        try {
+            String line = Files.readString(marker.toPath(), StandardCharsets.UTF_8).trim();
+            //noinspection ResultOfMethodCallIgnored
+            marker.delete();
+            String[] parts = line.split("\\|");
+            if (parts.length != 5) { getLogger().warning("bad tp marker: " + line); return; }
+            String name = parts[0].trim();
+            String worldName = parts[1].trim();
+            double x = Double.parseDouble(parts[2].trim());
+            double y = Double.parseDouble(parts[3].trim());
+            double z = Double.parseDouble(parts[4].trim());
+            Player player = Bukkit.getPlayerExact(name);
+            org.bukkit.World world = Bukkit.getWorld(worldName);
+            if (player == null || world == null) {
+                getLogger().warning("tp target missing player=" + name + " world=" + worldName);
+                return;
+            }
+            final org.bukkit.Location target = new org.bukkit.Location(world, x, y, z);
+            player.getScheduler().run(this, task -> {
+                getLogger().info("teleport " + name + " -> " + worldName + " " + x + "," + y + "," + z);
+                player.teleportAsync(target, org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.PLUGIN)
+                        .whenComplete((ok, err) -> getLogger().info("teleportAsync result " + name + " ok=" + ok + " err=" + err));
+            }, null);
+        } catch (Exception e) {
+            getLogger().warning("tp failed: " + e);
         }
     }
 }

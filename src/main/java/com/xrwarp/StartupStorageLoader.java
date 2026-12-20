@@ -4,6 +4,7 @@ import com.xrwarp.config.XrConfig;
 import com.xrwarp.store.Database;
 import com.xrwarp.store.FirstJoinStore;
 import com.xrwarp.store.LegacyH2Migrator;
+import com.xrwarp.store.WorldVisitStore;
 
 import java.io.File;
 import java.util.List;
@@ -17,7 +18,8 @@ import static com.xrwarp.StartupErrors.configErrorMessage;
  */
 final class StartupStorageLoader {
 
-    record Prepared(FirstJoinStore store, LegacyH2Migrator.Report legacyReport) {
+    record Prepared(FirstJoinStore store, WorldVisitStore worldVisitStore,
+                    LegacyH2Migrator.Report legacyReport) {
     }
 
     private StartupStorageLoader() {
@@ -25,6 +27,16 @@ final class StartupStorageLoader {
 
     static Prepared load(File dataFolder, XrConfig.Snapshot snapshot, Database database, Logger logger) {
         FirstJoinStore store = new FirstJoinStore(database, logger);
+        WorldVisitStore worldVisitStore = new WorldVisitStore(database, logger);
+        boolean worldVisitsLoaded = false;
+        try {
+            worldVisitsLoaded = worldVisitStore.load();
+        } catch (Throwable t) {
+            logger.warning("按世界首次进入存储加载失败：" + configErrorMessage(t));
+        }
+        if (!worldVisitsLoaded) {
+            logger.warning("按世界首次进入存储不可用，该模块保持 fail-closed 停用");
+        }
         boolean loaded = false;
         try {
             loaded = store.load();
@@ -33,7 +45,7 @@ final class StartupStorageLoader {
         }
         if (!loaded) {
             logger.warning("首次进服存储不可用，首次进服将保持 fail-closed 默认出生");
-            return new Prepared(store, emptyReport());
+            return new Prepared(store, worldVisitStore, emptyReport());
         }
         try {
             store.migrateLegacy(new File(dataFolder, "first-join.tsv").toPath());
@@ -50,15 +62,23 @@ final class StartupStorageLoader {
         } catch (Throwable t) {
             logger.warning("旧 2.1 H2 启动迁移失败：" + configErrorMessage(t));
         }
-        return new Prepared(store, report);
+        return new Prepared(store, worldVisitStore, report);
     }
 
-    static void closeQuietly(FirstJoinStore store, Logger logger) {
-        if (store == null) return;
-        try {
-            store.close();
-        } catch (Throwable t) {
-            logger.warning("启动中止时关闭首登存储失败：" + configErrorMessage(t));
+    static void closeQuietly(FirstJoinStore store, WorldVisitStore worldVisitStore, Logger logger) {
+        if (store != null) {
+            try {
+                store.close();
+            } catch (Throwable t) {
+                logger.warning("启动中止时关闭首登存储失败：" + configErrorMessage(t));
+            }
+        }
+        if (worldVisitStore != null) {
+            try {
+                worldVisitStore.close();
+            } catch (Throwable t) {
+                logger.warning("启动中止时关闭按世界首次进入存储失败：" + configErrorMessage(t));
+            }
         }
     }
 

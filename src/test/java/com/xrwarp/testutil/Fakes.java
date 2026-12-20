@@ -90,6 +90,7 @@ public final class Fakes {
                                 (int) Math.floor(((Location) args[0]).getY()),
                                 (int) Math.floor(((Location) args[0]).getZ()));
                         case "isChunkLoaded" -> chunkLoaded;
+                        case "getChunkAtAsync" -> java.util.concurrent.CompletableFuture.completedFuture(null);
                         case "getSpawnLocation" -> new Location((World) p, 0, 64, 0);
                         case "getWorldBorder" -> (org.bukkit.WorldBorder) Proxy.newProxyInstance(
                                 org.bukkit.WorldBorder.class.getClassLoader(),
@@ -136,7 +137,7 @@ public final class Fakes {
     public static final class FakePlayer {
         public final UUID uuid;
         public final String name;
-        public final World world;
+        public World world;
         public final Location location;
         public final List<String> messages = new ArrayList<>();
         public final List<String> actionBars = new ArrayList<>();
@@ -168,13 +169,13 @@ public final class Fakes {
         public final Deque<Location> teleportHistory = new ArrayDeque<>();
         private final Player proxy;
 
-        public FakePlayer(UUID uuid, String name, World world, double x, double y, double z,
+        public FakePlayer(UUID uuid, String name, World initialWorld, double x, double y, double z,
                           float yaw, float pitch) {
             BukkitBootstrap.install();
             this.uuid = uuid;
             this.name = name;
-            this.world = world;
-            this.location = new Location(world, x, y, z, yaw, pitch);
+            this.world = initialWorld;
+            this.location = new Location(initialWorld, x, y, z, yaw, pitch);
             this.proxy = (Player) Proxy.newProxyInstance(Player.class.getClassLoader(),
                     new Class<?>[]{Player.class}, (p, method, args) -> {
                         switch (method.getName()) {
@@ -223,6 +224,7 @@ public final class Fakes {
                                     teleportHistory.add(target.clone());
                                 }
                                 if (!teleportSuccess) return false;
+                                if (target.getWorld() != null) this.world = target.getWorld();
                                 location.setWorld(target.getWorld());
                                 location.setX(target.getX());
                                 location.setY(target.getY());
@@ -242,6 +244,7 @@ public final class Fakes {
                                 if (!teleportAsyncSuccess) {
                                     return CompletableFuture.completedFuture(false);
                                 }
+                                if (target.getWorld() != null) this.world = target.getWorld();
                                 location.setWorld(target.getWorld());
                                 location.setX(target.getX());
                                 location.setY(target.getY());
@@ -300,6 +303,14 @@ public final class Fakes {
 
         public Player proxy() {
             return proxy;
+        }
+
+        public World getWorld() {
+            return world;
+        }
+
+        public Location getLocation() {
+            return location.clone();
         }
     }
 
@@ -376,6 +387,9 @@ public final class Fakes {
         public boolean folia;
         public boolean throwOnEntity;
         public boolean throwOnEntityLater;
+        /** 模拟 Folia 区域转移期间任务被静默退休：不抛异常、也不执行。 */
+        public boolean dropNextEntityLater;
+        public int droppedEntityLater;
         public int ticketsHeld;
         public int ticketsReleased;
         public final List<String> log = new ArrayList<>();
@@ -483,6 +497,7 @@ public final class Fakes {
             }
         }
         @Override public void runAtEntityLater(Player player, Runnable runnable, long delayTicks) {
+            if (dropNextEntityLater) { dropNextEntityLater = false; droppedEntityLater++; return; }
             if (throwOnEntityLater) throw new IllegalStateException("scheduler-closed");
             if (shutDown) return;
             if (onOwnerThread()) {

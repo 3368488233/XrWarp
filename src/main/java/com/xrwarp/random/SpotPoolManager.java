@@ -92,7 +92,7 @@ public final class SpotPoolManager implements PoolHost {
         this.ledger = ledger;
         this.limiter = limiter == null ? new ChunkLoadLimiter(config) : limiter;
         this.health = new PoolHealthTracker(config, plugin);
-        this.chunkLoads = new Semaphore(Math.max(1, config.pool().maxConcurrentLoads()));
+        this.chunkLoads = new Semaphore(Math.max(1, config.pool().maxConcurrentLoads()), true);
         this.pipeline = new SpotPoolCandidatePipeline(this);
     }
 
@@ -178,7 +178,7 @@ public final class SpotPoolManager implements PoolHost {
         // 先停旧周期任务：关掉点池后旧任务不能继续空转，重建成功后由 ensureTimer 重新启动。
         cancelTimer();
         // 不在这里清 busy：旧池的在途回调结束时会 release；清掉会让新操作被旧回调误释放。
-        chunkLoads = new Semaphore(Math.max(1, config.pool().maxConcurrentLoads()));
+        chunkLoads = new Semaphore(Math.max(1, config.pool().maxConcurrentLoads()), true);
         for (SpotPool pool : pools.values()) pool.shutdown();
         for (PoolAttempt attempt : new ArrayList<>(activeAttempts)) attempt.finish(SpotPool.Reason.OTHER);
         try {
@@ -247,7 +247,9 @@ public final class SpotPoolManager implements PoolHost {
         pools.clear();
         recent.clear();
         health.reset();
-        for (RegionSpec spec : config.regions().values()) {
+        List<RegionSpec> specs = new ArrayList<>(config.regions().values());
+        specs.addAll(config.worldFirstEntryRegions().values());
+        for (RegionSpec spec : specs) {
             if (Bukkit.getWorld(spec.world()) == null) {
                 plugin.getLogger().warning("预检区域 " + spec.id() + " 的世界 " + spec.world()
                         + " 未加载，暂时跳过");

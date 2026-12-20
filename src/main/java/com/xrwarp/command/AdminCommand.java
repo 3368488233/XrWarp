@@ -102,7 +102,8 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
     private void status(CommandSender sender) {
         sender.sendMessage(Messages.msg("&bXrWarp 状态"));
         sender.sendMessage("§7模块：进服=" + plugin.config().joinEnabled()
-                + "，随机传送=" + plugin.config().rtpEnabled());
+                + "，随机传送=" + plugin.config().rtpEnabled()
+                + "，按世界首次进入=" + plugin.config().worldFirstEntries().size() + " 个世界");
         sender.sendMessage("§7存储：" + plugin.firstJoinStore().backend()
                 + "，首次进服记录≈" + plugin.firstJoinStore().cachedCount() + " 条"
                 + "，状态=" + (plugin.firstJoinStore().available() ? "正常" : "不可用（进服自动落点已停用）"));
@@ -211,8 +212,8 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
         // 中断恢复记录一起清：管理员既然要求重置这个人，就不该下次上线又被送回旧出发点。
         plugin.clearPlayerDataAsync(target.getUniqueId(), args[1],
                 () -> Messages.sendOk(sender, "admin.clear-success",
-                        "已清除 {player} 的首次进服记录与动画中断记录；"
-                                + "仅从未进服的新玩家会在首次登录时随机落点", "player", args[1]),
+                        "已清除 {player} 的首次进服、按世界首次进入记录与动画中断记录",
+                        "player", args[1]),
                 error -> sender.sendMessage(Messages.error(error)));
     }
 
@@ -248,8 +249,9 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
             sender.sendMessage("§c[警告] claims.require-provider=true，但没有可用领地 provider，随机传送会暂停");
             issues++;
         }
-        for (Map.Entry<String, RegionSpec> entry : config.regions().entrySet()) {
-            RegionSpec spec = entry.getValue();
+        List<RegionSpec> specs = new ArrayList<>(config.regions().values());
+        specs.addAll(config.worldFirstEntryRegions().values());
+        for (RegionSpec spec : specs) {
             World world = Bukkit.getWorld(spec.world());
             if (world == null) {
                 sender.sendMessage("§c[警告] 区域 " + spec.id() + " 的世界 " + spec.world() + " 未加载");

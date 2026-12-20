@@ -75,86 +75,109 @@ final class SpotPoolCandidatePipeline {
         final PoolAttempt attempt = new PoolAttempt(pool, chunkKey, manager);
         manager.activeAttempts.add(attempt);
         try {
-            manager.runAsyncTracked(() -> {
-                boolean handedOff = false;
-                try {
-                    if (manager.isClosed()) {
-                        attempt.finish(SpotPool.Reason.OTHER);
-                        return;
-                    }
-                    if (tooClose(spec.world(), x, z)) {
-                        attempt.finish(SpotPool.Reason.SPACING);
-                        return;
-                    }
-                    // 不用阻塞式等待：Paper/Folia 的异步调度线程数量有限，get(8s) 会把
-                    // 线程全部占满，登录阶段的 confirm 只能排队，最终表现为首登超时。
-                    if (!loads.tryAcquire()) {
-                        attempt.finish(SpotPool.Reason.PRESSURE);
-                        return;
-                    }
-                    if (!manager.limiter().tryAcquire()) {
-                        loads.release();
-                        attempt.finish(SpotPool.Reason.PRESSURE);
-                        return;
-                    }
-                    final int chunkX = x >> 4;
-                    final int chunkZ = z >> 4;
-                    final CompletableFuture<Chunk> chunkFuture;
-                    try {
-                        chunkFuture = loadChunk(world, chunkX, chunkZ);
-                    } catch (Throwable t) {
-                        loads.release();
-                        manager.limiter().release();
-                        attempt.finish(SpotPool.Reason.OTHER);
-                        return;
-                    }
-                    if (chunkFuture == null) {
-                        loads.release();
-                        manager.limiter().release();
-                        attempt.finish(SpotPool.Reason.PRESSURE);
-                        return;
-                    }
-                    attempt.attachChunkFuture(chunkFuture);
-                    handedOff = true;
-                    chunkFuture.whenComplete((chunk, error) -> {
-                        try {
-                            if (error != null || chunk == null || manager.isClosed()
-                                    || attempt.settled.get()) {
-                                attempt.finish(SpotPool.Reason.TERRAIN);
-                                return;
-                            }
-                            // getChunkAtAsync 的 future 在个别 Paper 版本上会早于
-                            // Chunk#isLoaded() 翻转完成；此时立刻读方块会被 SafetyGate
-                            // 的“区块必须已加载”保护判成 TERRAIN，表现为点池一直
-                            // 填不满、terrain fail 暴涨。这里必须和实时搜索一样先确认。
-                            if (!chunk.isLoaded()) {
-                                attempt.finish(SpotPool.Reason.TERRAIN);
-                                return;
-                            }
-                            // Folia 的区域任务通常排到下一个 tick，若没有票据，
-                            // 刚异步加载完的区块会在检查前被卸载。future 已完成时区块
-                            // 已在内存中，此时补票据不会触发同步读盘，但能挡住卸载。
-                            attempt.holdChunk(world, chunkX, chunkZ);
-                            try {
-                                scheduleLocalCheck(pool, world, x, z, attempt);
-                            } catch (Throwable t) {
-                                attempt.finish(SpotPool.Reason.OTHER);
-                            }
-                        } finally {
-                            loads.release();
-                            manager.limiter().release();
-                        }
-                    });
-                } catch (Throwable t) {
-                    attempt.finish(SpotPool.Reason.OTHER);
-                } finally {
-                    // 区块占位由 Attempt.finish 统一释放：只有真正交给区块线程后才完成，
-                    // 超时/异常路径也必须释放，避免永久占用。不能在这里提前释放。
-                    if (!handedOff) attempt.finish(SpotPool.Reason.OTHER);
-                }
-            });
+            manager.runAsyncTracked(() -> prepareLoad(pool, world, x, z, attempt, loads, 0));
         } catch (Throwable t) {
             // 调度器在关服/重载时可能拒绝任务：release 由 Attempt.finish 统一完成。
+            attempt.finish(SpotPool.Reason.OTHER);
+        }
+    }
+
+    /** 最多等待许可约 2 秒（40 tick 重试），避免长期占住在途名额。 */
+    private static final int MAX_LOAD_RETRIES = 40;
+
+    /**
+     * 异步线程：间距检查后获取共享加载许可；并发已满时延迟重试，而不是立即丢弃候选。
+     * 立即返回 PRESSURE 会让多区域同时预热时靠前的区域抢光全部许可，靠后的区域长期挨饿。
+     */
+    private void prepareLoad(SpotPool pool, World world, int x, int z,
+                             PoolAttempt attempt, Semaphore loads, int retry) {
+        if (manager.isClosed() || pool.isClosed() || attempt.settled.get()) {
+            attempt.finish(SpotPool.Reason.OTHER);
+            return;
+        }
+        RegionSpec spec = pool.spec();
+        if (tooClose(spec.world(), x, z)) {
+            attempt.finish(SpotPool.Reason.SPACING);
+            return;
+        }
+        if (!loads.tryAcquire()) {
+            scheduleLoadRetry(pool, world, x, z, attempt, loads, retry);
+            return;
+        }
+        if (!manager.limiter().tryAcquire()) {
+            loads.release();
+            scheduleLoadRetry(pool, world, x, z, attempt, loads, retry);
+            return;
+        }
+        final int chunkX = x >> 4;
+        final int chunkZ = z >> 4;
+        final CompletableFuture<Chunk> chunkFuture;
+        try {
+            chunkFuture = loadChunk(world, chunkX, chunkZ);
+        } catch (Throwable t) {
+            loads.release();
+            manager.limiter().release();
+            attempt.finish(SpotPool.Reason.OTHER);
+            return;
+        }
+        if (chunkFuture == null) {
+            loads.release();
+            manager.limiter().release();
+            scheduleLoadRetry(pool, world, x, z, attempt, loads, retry);
+            return;
+        }
+        attempt.attachChunkFuture(chunkFuture);
+        chunkFuture.whenComplete((chunk, error) -> {
+            try {
+                if (error != null || chunk == null || manager.isClosed()
+                        || attempt.settled.get()) {
+                    attempt.finish(SpotPool.Reason.TERRAIN);
+                    return;
+                }
+                // getChunkAtAsync 的 future 在个别 Paper 版本上会早于
+                // Chunk#isLoaded() 翻转完成；此时立刻读方块会被 SafetyGate
+                // 的“区块必须已加载”保护判成 TERRAIN，表现为点池一直
+                // 填不满、terrain fail 暴涨。这里必须和实时搜索一样先确认。
+                if (!chunk.isLoaded()) {
+                    attempt.finish(SpotPool.Reason.TERRAIN);
+                    return;
+                }
+                // Folia 的区域任务通常排到下一个 tick，若没有票据，
+                // 刚异步加载完的区块会在检查前被卸载。future 已完成时区块
+                // 已在内存中，此时补票据不会触发同步读盘，但能挡住卸载。
+                attempt.holdChunk(world, chunkX, chunkZ);
+                try {
+                    scheduleLocalCheck(pool, world, x, z, attempt);
+                } catch (Throwable t) {
+                    attempt.finish(SpotPool.Reason.OTHER);
+                }
+            } finally {
+                loads.release();
+                manager.limiter().release();
+            }
+        });
+    }
+
+    private void scheduleLoadRetry(SpotPool pool, World world, int x, int z,
+                                   PoolAttempt attempt, Semaphore loads, int retry) {
+        if (retry >= MAX_LOAD_RETRIES) {
+            attempt.finish(SpotPool.Reason.PRESSURE);
+            return;
+        }
+        try {
+            manager.scheduler.runLater(() -> {
+                if (manager.isClosed() || pool.isClosed() || attempt.settled.get()) {
+                    attempt.finish(SpotPool.Reason.OTHER);
+                    return;
+                }
+                try {
+                    manager.runAsyncTracked(
+                            () -> prepareLoad(pool, world, x, z, attempt, loads, retry + 1));
+                } catch (Throwable t) {
+                    attempt.finish(SpotPool.Reason.OTHER);
+                }
+            }, 1L);
+        } catch (Throwable t) {
             attempt.finish(SpotPool.Reason.OTHER);
         }
     }

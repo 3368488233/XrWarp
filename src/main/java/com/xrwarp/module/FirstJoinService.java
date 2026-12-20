@@ -88,6 +88,8 @@ public final class FirstJoinService implements Listener {
     private final Object planLock = new Object();
     private volatile boolean spawnHookRegistered;
     private FirstJoinSpawnApi spawnApi;
+    private volatile java.util.function.BiConsumer<Player, String> landedHook;
+    public void setLandedHook(java.util.function.BiConsumer<Player, String> hook) { this.landedHook = hook; }
 
     public FirstJoinService(Plugin plugin, XrConfig config, FirstJoinStore store,
                             SpotPoolManager pools, RandomEngine engine, ClaimRegistry claims,
@@ -636,6 +638,7 @@ public final class FirstJoinService implements Listener {
                 return;
             }
             store.putAsync(doneRecord(uuid, actual, System.currentTimeMillis()));
+            notifyLanded(player, actual);
             if (startupDeferred) {
                 logger.warning("首次进服启动期出生事件已过期且补偿传送未生效；已记录真实落点 DONE，"
                         + "不写入随机重生点：" + player.getName());
@@ -666,6 +669,7 @@ public final class FirstJoinService implements Listener {
             }
         }
         store.putAsync(doneRecord(uuid, chosen, System.currentTimeMillis()));
+        notifyLanded(player, actual);
         if (config.join().sendMessage()) {
             // 被 CMI 等插件改写到别处时，重生点仍记录的是安全计划点，不能对玩家说“这里就是出生点”。
             if (matched) {
@@ -708,6 +712,11 @@ public final class FirstJoinService implements Listener {
         return world != null
                 && SafetyGate.fitsWorldFeet(world, plan.y())
                 && SafetyGate.insideBorder(world, plan.x(), plan.z(), 0);
+    }
+
+    private void notifyLanded(Player player, Location actual) {
+        var hook = landedHook;
+        if (hook != null && actual != null && actual.getWorld() != null) hook.accept(player, actual.getWorld().getName());
     }
 
     private static FirstJoinRecord pendingRecord(FirstJoinPlan plan) {

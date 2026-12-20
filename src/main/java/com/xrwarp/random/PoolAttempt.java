@@ -67,10 +67,11 @@ final class PoolAttempt {
         // 否则 reservedChunks 会永久增长，后续同区块候选点全部被当成重复。
         pool.release(chunkKey);
         if (reason == null) {
-            manager.health.recordSuccess(pool);
+            if (!manager.isClosed()) manager.health.recordSuccess(pool);
         } else {
             pool.fail(reason);
-            manager.health.recordFailure(pool, reason);
+            // 关服/重载期间被取消的在途任务不是世界或调度器故障，不能触发退避与告警。
+            if (!manager.isClosed()) manager.health.recordFailure(pool, reason);
         }
         pool.finishAttempt();
     }

@@ -388,6 +388,21 @@ public final class XrConfig {
         return teleportLoader.rtpRegions();
     }
 
+    /** 按世界首次进入的预检区域（独立于 RTP / join，不参与 /xrwarp rtp 目标解析）。 */
+    public Map<String, RegionSpec> worldFirstEntryRegions() {
+        return teleportLoader.worldFirstEntryRegions();
+    }
+
+    /** 按世界首次进入配置，按配置 id 索引；未配置时为空表。 */
+    public Map<String, WorldFirstEntrySettings> worldFirstEntries() {
+        return teleportLoader.worldFirstEntries();
+    }
+
+    /** 按实际世界名查找按世界首次进入配置（大小写不敏感）；未配置返回 null。 */
+    public WorldFirstEntrySettings worldFirstEntry(String worldName) {
+        return teleportLoader.worldFirstEntry(worldName);
+    }
+
     /** 某个区域的群系规则；区域没有单独配置时返回空规则（全放行）。 */
     public BiomeRules biomeRules(String regionId) {
         return teleportLoader.biomeRules(regionId);
@@ -450,6 +465,11 @@ public final class XrConfig {
                         int maxDistance, boolean enabled) {
             this(worldName, centerX, centerZ, minDistance, maxDistance, enabled, -1, null);
         }
+    }
+
+    /** 按世界首次进入：每个世界独立配置，每名玩家进入该世界只触发一次。 */
+    public record WorldFirstEntrySettings(String id, String regionId, String worldName,
+                                          RegionSpec region, boolean sendMessage, int timeoutMs) {
     }
 
     /** 第三方插件传送的“时间接管”开关；与动画接管 integrations 完全独立。 */

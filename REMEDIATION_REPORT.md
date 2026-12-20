@@ -4,6 +4,30 @@
 
 整改提交：首轮 `6e72d6cea7c5664f8c52237de40955dce22cf190`；真机复验追加修复 `30e3357`（Redis 订阅空闲读超时、跨服审计终态回写、MySQL/领地/真实代理证据）；发布门禁修复 `7b016d02e5793a612c86e47121ad467045d0f2b0`（`verify-license.sh` 在 `pipefail` 下 `grep -q` 管道 SIGPIPE 偶发失败）；tag `v2.3.1` 指向 `7b016d0`；最终 Release id `486741870`、run `50110763627` 与下载校验记录见第 8 节，原始日志见 `verification/logs/github-actions-release-20261218.txt`。 2.3.2 发布后的 CI 加固通过用户已登录的 GitHub 网页会话落地到 main：`05e289e`（`release.yml`）与 `d665f37`（`ci.yml`），加固 CI run `50203440732` 在 JDK17/21 实际执行 `mvn -B -Psecurity verify` 成功；首轮 `v2.3.2` tag 与 Release id `487265375` 为历史记录；2026-12-18 第二轮 P2/P3 整改后已按发布流程重建 tag 并重发 Release。
 
+## 0.0000000 按世界首次进入（first-entry）功能增强交付（2026-12-20/21）
+
+对象：`https://github.com/3368488233/XrWarp/` 版本 2.3.2，基线提交 `9714b644e36cede71903f7bc9927bada4c1bc962`。需求：主世界、下界、末地各自独立配置“玩家第一次进入该世界”的一次性随机落点，正方形 `-5000..5000`（10000×10000），并与全服首次进服同世界协调只执行一次；同时全库审计、性能优化、清理、测试、Paper 26.4 / Folia 26.3 真机验证与文档同步。
+
+### 0.0000000.1 变更位置与行为
+
+- `config/WorldSettingsLoader.java` / `XrConfig.java` / `resources/worlds.yml` / `resources/messages.yml`：顶层 `first-entry:` 解析、默认三世界 square ±5000 配置、`world-first-entry.success` 文案；不覆盖既有文件。
+- `store/Database.java` + 新增 `store/WorldVisitStore.java`：`world_visits` 表与 PENDING/DONE 认领协议（UUID+世界主键、claim_id CAS、过期认领、单线程写、关服排空）。
+- 新增 `module/WorldFirstEntryService.java`（768 行）、`module/WorldFirstEntryWatchdog.java`、`module/WorldFirstEntrySearch.java`；`module/FirstJoinService.java` 增加 `landedHook` 协调；`XrWarpPlugin.java` 接线、`AdminCommand` 文案；`SpotPoolManager`/`SpotPoolCandidatePipeline`/`PoolHealthTracker`/`PoolAttempt` 点池公平补货与关闭告警修复。
+- 测试：新增 `WorldFirstEntryServiceTest` 14 项、`WorldVisitStoreTest` 5 项、`WorldFirstEntryConfigTest` 2 项，扩展 `FirstJoinServiceTest`、`NewMechanicsTest`、`Fakes`；`ArchitectureGuardTest` 通过（主类 768 ≤ 800、SpotPoolManager 570 ≤ 600、无静默 Throwable 捕获）。
+- 真机脚本：`verification/run-world-first-entry-matrix.sh` 改造为无头机器人驱动，新增 `verification/world-first-entry-bot.js`；`verification/matrix-test-plugin` 支持 `tp.txt` 跨世界 `teleportAsync`。
+
+### 0.0000000.2 Folia 真实缺陷与修复
+
+- 现象：Folia 26.3 上 `teleportAsync` 跨世界可能不派发 `PlayerChangedWorldEvent`；即使 watchdog 发现换世界，`scheduleEntry` 投递的 `runAtEntityLater` 在区域转移期间也可能被静默退休，挂起尝试 `beginRan=false` 永久留存，导致下界/末地首次进入偶发不执行。
+- 修复：`beginAttempt` 用 `AtomicBoolean beginRan` 防重复；watchdog 每个实体线程检查发现同世界挂起且 2 秒未开始即重新投递 `runAtEntity`；取消后 5 秒冷却避免高频空转；退出/关服清空。新增 `Fakes.SyncScheduler.dropNextEntityLater` 模拟静默退休的回归测试，旧实现必然失败、修复后 14/14 通过。
+
+### 0.0000000.3 验收结果
+
+- 自动门禁：JDK17/JDK21 `mvn -B clean verify` 均 **217 tests / 0 failures / 0 errors / 0 skipped / BUILD SUCCESS**；JDK21 `-Psecurity verify` 217 tests、SpotBugs 0、OSV 4 依赖 0 漏洞；许可证通过；默认套件连续 3 轮全绿。日志 `verification/logs/r8-*`。
+- 真实矩阵：`verification/logs/world-first-entry-20261221-004819-*` 与 `r8-world-first-entry-matrix.log`：Paper 26.4 + Folia 26.3 场景 A（三世界各一次、回访/重进不重复、H2 三行 DONE/0 PENDING、DB 与实际落点一致）与场景 B（全服首登一次、first_join 与 world_visits 坐标一致）全部 PASS。
+- 产物：最终 JDK21 干净 JAR 5,724,290 字节 SHA-256 `96b0a0e79b1fab534ddde934b7e7d5dbf9e4ef446cb7f22073d1b4faf09e9472`。
+- 说明：本轮真实复跑覆盖按世界首次进入矩阵与全部 217 项自动化测试；延迟 RTP、配置迁移、损坏保留、关服排空、收费 WAL、权限默认值、许可证均继续由默认套件覆盖并通过，历史第 0.000000 节的 Paper/Folia/Velocity 代理三节点/跨服实机证据保留为上一轮记录，未冒充本轮复跑。原 93.0/A 评审结论未自行修改，仅交付本轮功能与证据。
+
 ## 0.000000 第七轮独立评审 93.0/A P1-01/P2-01 整改交付（2026-12-20）
 
 评审基线：`https://github.com/3368488233/XrWarp/` 默认分支 `main`、版本 2.3.2、源码归档 SHA-256 `5abb7506605b8865eaf507c98144657fadbc8ffe320020a7d5439a19ba4cf12a`；评审 93.0/100、等级 A、0 阻断，待整改 P1-01（旧出生事件事后 setter 冒充生效/伪记 DONE）与 P2-01（启动竞态测试夹具反复开闭同一 H2 文件导致隔离环境只读）。已确认关闭的延迟 RTP 落点复检、配置原子迁移/损坏保留旧快照、未就绪公共 getter/`whenReady`、Paper 26 动态 Tab 补全、30 秒事件驱动测试全部保留且未回退。

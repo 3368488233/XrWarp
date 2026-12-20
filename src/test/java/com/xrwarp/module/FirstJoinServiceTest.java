@@ -156,6 +156,46 @@ public final class FirstJoinServiceTest {
         }
     }
 
+    @Test
+    void landedHookReceivesActualWorldOnceWhenFirstJoinRecordFinalizes() throws Exception {
+        Fx f = new Fx(TestSupport.defaultYaml());
+        try {
+            java.util.concurrent.atomic.AtomicInteger calls =
+                    new java.util.concurrent.atomic.AtomicInteger();
+            java.util.concurrent.atomic.AtomicReference<String> hookedWorld =
+                    new java.util.concurrent.atomic.AtomicReference<>();
+            java.util.concurrent.atomic.AtomicReference<Player> hookedPlayer =
+                    new java.util.concurrent.atomic.AtomicReference<>();
+            f.service.setLandedHook((player, world) -> {
+                calls.incrementAndGet();
+                hookedPlayer.set(player);
+                hookedWorld.set(world);
+            });
+            UUID id = UUID.randomUUID();
+            assertTrue(f.store.put(new FirstJoinRecord(id, "world", 1.5, 80, 2.5,
+                    30f, 10f, FirstJoinRecord.State.PENDING, System.currentTimeMillis())));
+            Fakes.offlineHasPlayedBefore = false;
+            f.service.onPreLogin(allowed(id));
+            Fakes.FakePlayer player = new Fakes.FakePlayer(id, "Hooked", f.world.proxy(),
+                    1.5, 80, 2.5, 30f, 10f);
+            f.players.put(id, player.proxy());
+            f.service.onJoin(new PlayerJoinEvent(player.proxy(), Component.empty()));
+            f.scheduler.advanceTicks(2);
+            assertEquals(1, calls.get(), "首登真实落定后应通知一次按世界首次进入模块");
+            assertEquals("world", hookedWorld.get());
+            assertTrue(hookedPlayer.get() == player.proxy());
+            long deadline = System.currentTimeMillis() + 2000;
+            while (System.currentTimeMillis() < deadline) {
+                if (f.store.get(id).map(r -> r.state() == FirstJoinRecord.State.DONE).orElse(false)) break;
+                Thread.sleep(10);
+            }
+            assertEquals(FirstJoinRecord.State.DONE, f.store.get(id).orElseThrow().state());
+            assertEquals(1, calls.get(), "最终写 DONE 不能重复通知");
+        } finally {
+            f.close();
+        }
+    }
+
     private record UuidState(UUID id) {
     }
 

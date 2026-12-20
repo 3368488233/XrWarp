@@ -30,7 +30,7 @@ admin:
   clear-usage: "用法：/xrwarpadmin clear <玩家>"
   player-not-found: "找不到该玩家"
   player-no-record: "找不到该玩家（服务器里没有进服记录）"
-  clear-success: "已清除 {player} 的首次进服记录与动画中断记录；仅从未进服的新玩家会在首次登录时随机落点"
+  clear-success: "已清除 {player} 的首次进服、按世界首次进入记录与动画中断记录"
   doctor-no-issues: "未发现配置或运行异常"
   doctor-issues: "发现 {count} 项需要处理，请按上面警告修改配置或加载世界"
   check-usage: "用法：/xrwarpadmin check <世界> <x> <z> [minY maxY]"
@@ -97,6 +97,9 @@ countdown:
 join:
   success: "你已在新世界安家，这里就是你的出生点。"
   success-respawn: "你已在新世界安家，重生点已设置为安全位置。"
+
+world-first-entry:
+  success: "你第一次来到这个世界，已在随机落点安家。"
 
 animation:
   game-mode-locked: "传送动画期间不能切换游戏模式"

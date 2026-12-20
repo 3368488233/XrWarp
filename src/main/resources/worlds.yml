@@ -60,3 +60,57 @@ world:
   # biome-weights:
   #   plains: 3
   #   forest: 1
+
+
+# ============================================================
+# 按世界首次进入（可选，独立于上面的 RTP 目标，也不是全服首次进服）
+# ------------------------------------------------------------
+# 每个子段配置一个真实世界：玩家（包括老玩家）第一次进入这个世界时，
+# 在该世界自己的随机区域内找安全落点并传送一次；按“玩家 UUID + 世界”记录，
+# 每个世界独立一次，退出重进/跨世界回来不会重复触发。
+# 不配置 first-entry 段时行为与旧版本完全一致。
+#
+# 常用字段：
+#   world: 实际世界名（子段 key 与真实世界名不同时填写）
+#   enabled: true / false
+#   shape: square | circle | rectangle | polygon
+#   min-x / max-x / min-z / max-z: square 的 10000×10000 范围示例：
+#       -5000 到 5000（中心 0，边长 10000）；也可以写 0 到 10000
+#   center-x / center-z + min-radius / max-radius: circle / square 半径范围
+#   min-y / max-y: 允许落点高度（下界建议不超过 110）
+#   pool-size: 该世界点池目标库存（默认 8，且不超过 rtp.pool.target-size）
+#   timeout-ms: 单次安全点搜索预算（500..15000，默认 3000）
+#   send-message: 成功传送后是否提示玩家（默认 true）
+#   biomes / biome-weights: 可选群系过滤，语法与 RTP 区域相同
+#
+# 示例（取消注释即可启用主世界、下界、末地三个世界）：
+# first-entry:
+#   world:
+#     world: world
+#     shape: square
+#     min-x: -5000
+#     max-x: 5000
+#     min-z: -5000
+#     max-z: 5000
+#     min-y: 30
+#     max-y: 200
+#     pool-size: 8
+#     timeout-ms: 3000
+#   nether:
+#     world: world_nether
+#     shape: square
+#     min-x: -5000
+#     max-x: 5000
+#     min-z: -5000
+#     max-z: 5000
+#     min-y: 30
+#     max-y: 110
+#   end:
+#     world: world_the_end
+#     shape: square
+#     min-x: -5000
+#     max-x: 5000
+#     min-z: -5000
+#     max-z: 5000
+#     min-y: 30
+#     max-y: 200

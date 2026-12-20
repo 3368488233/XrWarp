@@ -1,5 +1,25 @@
 # 版本变更记录
 
+## 2.3.2 — 2026-12-20 按世界首次进入（first-entry）功能增强、Folia 自愈与全库优化
+
+### 新增
+
+- **按世界首次进入（独立模块）**：`worlds.yml` 顶层 `first-entry:` 按真实世界独立配置（主世界、下界、末地各一段），支持 `square`/`circle`/`rectangle`/`polygon`、`min-x/max-x/min-z/max-z`（默认示例三世界均为 `-5000..5000`，即 10000×10000）、`min-y/max-y`、群系过滤、`pool-size`、`timeout-ms`、`send-message`。每玩家每世界只触发一次，按 `(player_uuid, world_name)` 持久化到新表 `world_visits`（`PENDING → DONE`），真实 `teleportAsync` 并核对 4 格容差后才写 DONE；任一次失败/退出/切世界/重载/关服释放认领可重试，瞬时写库失败重试 3 次仍失败则运行期抑制重复传送并告警。老玩家首次进入下界/末地同样触发；未配置世界零行为变化；不设置床或重生点。新增 `WorldFirstEntryService`、`WorldVisitStore`、`WorldFirstEntryWatchdog`、`WorldFirstEntrySearch` 及配置解析/消息键 `world-first-entry.success`。
+- **与全服首登协调**：`FirstJoinService` 增加 `landedHook`，同世界全服首登成功后直接把实际落点登记为 `world_visits` DONE 并抑制按世界首次二次传送；`modules.join=false` 时独立模块照常工作。
+- **点池可靠性修复**：`SpotPoolManager` 公平信号量 + `SpotPoolCandidatePipeline` 满许可 1 tick 延迟重试（最多 40 次，解决 Folia 多区域预热时后面的 `first-entry:nether` 长期拿不到并发许可）；`PoolHealthTracker` 对 `join` 与 `first-entry:*` 池豁免 demand-only 需求窗口（仍受系统故障退避约束）；`PoolAttempt.finish` 在关闭/重载期间不记失败/成功，避免取消任务误触发连续失败告警。
+- **Folia 26.3 真实世界守护自愈**：针对 Folia `teleportAsync` 跨世界可能不派发 `PlayerChangedWorldEvent`，1 秒周期 watchdog 读取玩家真实世界；若区域转移导致首投递的延迟任务被静默退休，watchdog 对尚未开始的挂起尝试重新投递 `beginAttempt`，失败尝试 5 秒冷却，避免首次进入永久丢失；退出/关服清理全部状态。
+
+### 清理与优化
+
+- 清除 `WorldFirstEntryService` 全部临时 `[DBG]` 日志，拆分 `WorldFirstEntryWatchdog` 与 `WorldFirstEntrySearch` 使编排类保持 768 行（上限 800），`SpotPoolManager` 570 行（上限 600）；架构守卫、线程/存储亲和测试全过。
+
+### 验证
+
+- 默认测试 **217 项 / 0 failures / 0 errors / 0 skipped**（JDK17/JDK21 `mvn -B clean verify`；JDK21 `-Psecurity verify` SpotBugs 0、OSV 4 个运行时依赖 0 漏洞；许可证校验通过；默认套件 JDK21 连续 3 轮全绿）。新增 `WorldFirstEntryServiceTest` 14 项（含 Folia watchdog 静默换世界与投递被静默丢弃自愈回归）、`WorldVisitStoreTest` 5 项、`WorldFirstEntryConfigTest` 2 项。
+- 真实矩阵 `verification/run-world-first-entry-matrix.sh`（无头机器人，日志 `verification/logs/world-first-entry-20261221-004819-*`）Paper 26.4 与 Folia 26.3 全 PASS：三世界各触发一次、回主世界/再回下界与退服重进不重复、实际落点在 ±5000 且 H2 `world_visits` 三行 DONE/0 PENDING、DB 坐标与机器人最终落点一致；场景 B 全服首登一次且 `first_join` 与 `world_visits` 坐标一致。
+- 最终 JDK21 干净构建 JAR 5,724,290 字节 SHA-256 `96b0a0e79b1fab534ddde934b7e7d5dbf9e4ef446cb7f22073d1b4faf09e9472`；测试日志 `r8-jdk17-verify.log`、`r8-jdk21-verify.log`、`r8-jdk21-security-verify.log`、`r8-license.log`、`r8-world-first-entry-matrix.log`。
+
+
 ## 2.3.2 — 2026-12-20 第七轮独立评审 93.0/A P1-01/P2-01 整改
 
 ### 修复

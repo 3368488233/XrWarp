@@ -43,13 +43,47 @@ final class WorldSettingsLoader {
         if (cached != null) return cached;
         Map<String, ConfigurationSection> out = new LinkedHashMap<>();
         for (String key : worldsCfg.getKeys(false)) {
-            if (key == null || key.isBlank() || "version".equalsIgnoreCase(key)) continue;
+            if (key == null || key.isBlank() || "version".equalsIgnoreCase(key)
+                    || "first-entry".equalsIgnoreCase(key)) continue;
             ConfigurationSection section = worldsCfg.getConfigurationSection(key);
             if (section != null) out.put(key, section);
         }
         Map<String, ConfigurationSection> immutable = Collections.unmodifiableMap(out);
         worldsFileEntriesCache = immutable;
         return immutable;
+    }
+
+    /** worlds.yml 顶层 first-entry 段：每个子段是一个独立世界的首次进入配置。 */
+    private Map<String, ConfigurationSection> firstEntryEntries() {
+        ConfigurationSection root = worldsCfg.getConfigurationSection("first-entry");
+        if (root == null) return Map.of();
+        Map<String, ConfigurationSection> out = new LinkedHashMap<>();
+        for (String key : root.getKeys(false)) {
+            if (key == null || key.isBlank()) continue;
+            ConfigurationSection section = root.getConfigurationSection(key);
+            if (section != null) out.put(key, section);
+        }
+        return Collections.unmodifiableMap(out);
+    }
+
+    /** 按世界首次进入配置；每个配置项生成独立区域 id，绝不混入 RTP 目标表。 */
+    Map<String, XrConfig.WorldFirstEntrySettings> worldFirstEntries(XrConfig.PoolSettings pool,
+                                                                     int defaultMinY, int defaultMaxY) {
+        Map<String, XrConfig.WorldFirstEntrySettings> out = new LinkedHashMap<>();
+        for (Map.Entry<String, ConfigurationSection> entry : firstEntryEntries().entrySet()) {
+            String id = entry.getKey().trim();
+            ConfigurationSection section = entry.getValue();
+            if (id.isEmpty() || !section.getBoolean("enabled", true)) continue;
+            String world = trimWorld(section.getString("world", id));
+            if (world.isEmpty()) world = id;
+            String regionId = "first-entry:" + id;
+            RegionSpec region = buildRegion(regionId, section, pool, defaultMinY, defaultMaxY,
+                    0, 7000, Math.max(1, Math.min(8, pool.targetSize())));
+            int timeoutMs = clamp(section.getInt("timeout-ms", 3000), 500, 15_000);
+            out.put(regionId, new XrConfig.WorldFirstEntrySettings(id, regionId, world,
+                    region, section.getBoolean("send-message", true), timeoutMs));
+        }
+        return Collections.unmodifiableMap(out);
     }
 
     /** 简单世界目标表：旧版 rtp.worlds 先加载，新 worlds.yml 同名项覆盖。 */
@@ -354,17 +388,61 @@ final class WorldSettingsLoader {
     private RegionSpec buildRegion(String id, ConfigurationSection section,
                                    XrConfig.PoolSettings pool,
                                    int defaultMinY, int defaultMaxY) {
+        return buildRegion(id, section, pool, defaultMinY, defaultMaxY, 1000, 7000,
+                pool.targetSize());
+    }
+
+    private RegionSpec buildRegion(String id, ConfigurationSection section,
+                                   XrConfig.PoolSettings pool,
+                                   int defaultMinY, int defaultMaxY,
+                                   int defaultMinRadius, int defaultMaxRadius,
+                                   int defaultPoolSize) {
         String world = trimWorld(section.getString("world", id));
         if (world.isEmpty()) world = id;
         RegionSpec.Shape shape = shapeOf(section.getString("shape", "circle"));
         RegionSpec.Spread spread = spreadOf(section.getString("spread", "uniform"));
         int minY = section.getInt("min-y", defaultMinY);
         int maxY = section.getInt("max-y", defaultMaxY);
-        int poolSize = section.getInt("pool-size", pool.targetSize());
+        int poolSize = section.getInt("pool-size", defaultPoolSize);
         int minRadius = section.contains("min-radius")
-                ? section.getInt("min-radius", 1000) : section.getInt("min-distance", 1000);
+                ? section.getInt("min-radius", defaultMinRadius)
+                : section.getInt("min-distance", defaultMinRadius);
         int maxRadius = section.contains("max-radius")
-                ? section.getInt("max-radius", 7000) : section.getInt("max-distance", 7000);
+                ? section.getInt("max-radius", defaultMaxRadius)
+                : section.getInt("max-distance", defaultMaxRadius);
+        int centerX = section.getInt("center-x", 0);
+        int centerZ = section.getInt("center-z", 0);
+        if (shape == RegionSpec.Shape.SQUARE && hasSquareBounds(section)) {
+            // 允许方形直接写 min-x/min-z/max-x/max-z（例如 -5000..5000 = 10000×10000）。
+            // 内部仍转换为切比雪夫 center/radius，保持既有 square 数学语义与单测不变。
+            int minX = clamp(section.getInt("min-x", -7000), -30_000_000, 30_000_000);
+            int maxX = clamp(section.getInt("max-x", 7000), -30_000_000, 30_000_000);
+            int minZ = clamp(section.getInt("min-z", -7000), -30_000_000, 30_000_000);
+            int maxZ = clamp(section.getInt("max-z", 7000), -30_000_000, 30_000_000);
+            if (maxX < minX) { int swap = minX; minX = maxX; maxX = swap; }
+            if (maxZ < minZ) { int swap = minZ; minZ = maxZ; maxZ = swap; }
+            int width = maxX - minX;
+            int height = maxZ - minZ;
+            if (width <= 0) width = 1;
+            if (height <= 0) height = 1;
+            if (width != height) {
+                plugin.getLogger().warning("区域 " + id + " 的 square 边界宽高不一致（"
+                        + width + "×" + height + "），按较小边生成正方形；需要矩形请改 shape=rectangle");
+            }
+            int side = Math.min(width, height);
+            centerX = minX + width / 2;
+            centerZ = minZ + height / 2;
+            maxRadius = Math.max(1, side / 2);
+            if (!section.contains("min-radius") && !section.contains("min-distance")) {
+                minRadius = 0;
+            }
+            if (minRadius >= maxRadius) {
+                int adjusted = Math.max(0, maxRadius - 1);
+                plugin.getLogger().warning("区域 " + id + " 的 min-radius(" + minRadius
+                        + ") 不小于边界可容纳的最大半径(" + maxRadius + ")，已收紧为 " + adjusted);
+                minRadius = adjusted;
+            }
+        }
 
         List<Double> polygonX = new ArrayList<>();
         List<Double> polygonZ = new ArrayList<>();
@@ -391,7 +469,7 @@ final class WorldSettingsLoader {
         return RegionSpec.builder(id, world)
                 .shape(shape)
                 .spread(spread)
-                .center(section.getInt("center-x", 0), section.getInt("center-z", 0))
+                .center(centerX, centerZ)
                 .radius(minRadius, maxRadius)
                 .rect(section.getInt("min-x", -7000), section.getInt("min-z", -7000),
                         section.getInt("max-x", 7000), section.getInt("max-z", 7000))
@@ -401,6 +479,11 @@ final class WorldSettingsLoader {
                 .build();
     }
 
+    private static boolean hasSquareBounds(ConfigurationSection section) {
+        return section.contains("min-x") || section.contains("max-x")
+                || section.contains("min-z") || section.contains("max-z");
+    }
+
     /** 某个区域的群系规则；区域没有单独配置时返回空规则（全放行）。 */
     BiomeRules biomeRules(String regionId) {
         return biomeRuleCache.computeIfAbsent(regionId == null ? "" : regionId, this::buildBiomeRules);
@@ -408,7 +491,7 @@ final class WorldSettingsLoader {
 
     private BiomeRules buildBiomeRules(String regionId) {
         // 新 worlds.yml 显式写了 biomes / biome-weights 时优先；没写则继续兼容旧配置。
-        ConfigurationSection section = worldsCfg.getConfigurationSection(regionId);
+        ConfigurationSection section = regionSection(regionId);
         if (section == null || (!section.contains("biomes") && !section.contains("biome-weights"))) {
             section = cfg.getConfigurationSection("rtp.regions." + regionId);
             if (section == null) {
@@ -429,6 +512,14 @@ final class WorldSettingsLoader {
             }
         }
         return new BiomeRules(biomes, weights);
+    }
+
+    private ConfigurationSection regionSection(String regionId) {
+        if (regionId == null) return null;
+        if (regionId.startsWith("first-entry:")) {
+            return firstEntryEntries().get(regionId.substring("first-entry:".length()));
+        }
+        return worldsCfg.getConfigurationSection(regionId);
     }
 
     private static int clamp(int value, int lo, int hi) {
