@@ -26,6 +26,7 @@
 - 自动门禁：JDK17/JDK21 `mvn -B clean verify` 均 **217 tests / 0 failures / 0 errors / 0 skipped / BUILD SUCCESS**；JDK21 `-Psecurity verify` 217 tests、SpotBugs 0、OSV 4 依赖 0 漏洞；许可证通过；默认套件连续 3 轮全绿。日志 `verification/logs/r8-*`。
 - 真实矩阵：`verification/logs/world-first-entry-20261221-004819-*` 与 `r8-world-first-entry-matrix.log`：Paper 26.4 + Folia 26.3 场景 A（三世界各一次、回访/重进不重复、H2 三行 DONE/0 PENDING、DB 与实际落点一致）与场景 B（全服首登一次、first_join 与 world_visits 坐标一致）全部 PASS。
 - 产物：最终 JDK21 干净 JAR 5,724,290 字节 SHA-256 `96b0a0e79b1fab534ddde934b7e7d5dbf9e4ef446cb7f22073d1b4faf09e9472`。
+- 发布：提交 `dd24023`，tag `v2.3.2`，Release id `490222564`，CI run `50653841846` / Release run `50653867420` 均 success；资产 JAR、source zip（`db455302…6825b`）、SHA256SUMS 下载后校验 OK，许可证通过（`verification/logs/github-actions-release-2.3.2-first-entry.txt`）。
 - 说明：本轮真实复跑覆盖按世界首次进入矩阵与全部 217 项自动化测试；延迟 RTP、配置迁移、损坏保留、关服排空、收费 WAL、权限默认值、许可证均继续由默认套件覆盖并通过，历史第 0.000000 节的 Paper/Folia/Velocity 代理三节点/跨服实机证据保留为上一轮记录，未冒充本轮复跑。原 93.0/A 评审结论未自行修改，仅交付本轮功能与证据。
 
 ## 0.000000 第七轮独立评审 93.0/A P1-01/P2-01 整改交付（2026-12-20）

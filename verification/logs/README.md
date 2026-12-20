@@ -90,4 +90,5 @@
 - `r8-jdk21-security-verify.log`：JDK21 `mvn -B -Psecurity verify`，217 tests、SpotBugs 0、OSV 4 依赖 0 漏洞、许可证通过；首轮 OSV 外部 503 失败关闭记录未计通过，重试成功。
 - `r8-default-round2.log`、`r8-default-round3.log`：默认套件 JDK21 连续重复轮次（与 `r8-jdk21-verify.log` 合计 3 轮全绿）。
 - `r8-license.log`：`verification/verify-license.sh target/XrWarp-2.3.2.jar` 退出 0；`r8-world-first-entry-unit.log`：首次进入定向 21 tests（含 Folia 丢任务自愈回归）全绿。
+- `github-actions-release-2.3.2-first-entry.txt`：提交 `dd24023` 的最终发布记录（tag `v2.3.2`、Release id `490222564`、CI run `50653841846`、Release run `50653867420`、三资产大小与 SHA-256、下载 `sha256sum -c` 两项 OK）；`r8-license-final-release.log`：下载后的 Release JAR 许可证校验退出 0。
 - 已清理本功能开发过程中产生的失败/过期矩阵目录（003247 等）；仅保留最终修复后一次完整 PASS 的 004819 证据。Folia 区域转移静默丢任务缺陷及其修复详见 `VERIFICATION.md` 第 0.0000000 节与 `REMEDIATION_REPORT.md`。

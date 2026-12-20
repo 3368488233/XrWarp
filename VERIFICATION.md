@@ -28,6 +28,8 @@
 | 按世界首次进入定向测试 | `WorldFirstEntryServiceTest` 14、`WorldVisitStoreTest` 5、`WorldFirstEntryConfigTest` 2、`NewMechanicsTest` 5、`ArchitectureGuardTest` 2 全绿 | `r8-world-first-entry-unit.log`、`r8-jdk21-verify.log` |
 | 许可证 | `bash verification/verify-license.sh target/XrWarp-2.3.2.jar` 退出 0 | `r8-license.log` |
 
+**发布**：提交 `dd2402344f47a50f5dc0cf87a498741f34966fe9`（main），annotated tag `v2.3.2` 已迁移到该提交；CI run `50653841846` 与 Release run `50653867420` 均 completed success；Release id `490222564`（旧 `489741266` 已删除）。Release 资产下载后 `sha256sum -c SHA256SUMS.txt` 两项 OK（JAR 5,724,290 字节 `96b0a0e7…e9472`、source zip 7,432,325 字节 `db45530209f2e1a6b8cfcf918596cf0d14447b57f39647fb6722c6b51e16825b`），下载 JAR 再经 `verify-license.sh` 退出 0；source zip 685 文件含 `WorldFirstEntryWatchdog.java` 与 r8 测试日志，记录见 `verification/logs/github-actions-release-2.3.2-first-entry.txt`、`r8-license-final-release.log`。
+
 说明：测试新增 `WorldFirstEntryServiceTest`（13→14，增加 Folia 丢任务自愈回归）、`WorldVisitStoreTest` 5、`WorldFirstEntryConfigTest` 2，扩展 `NewMechanicsTest` first-entry 池断言；最终 JDK21 干净构建 JAR 5,724,290 字节 SHA-256 `96b0a0e79b1fab534ddde934b7e7d5dbf9e4ef446cb7f22073d1b4faf09e9472`。
 
 ### 0.0000000.3 真实服务端矩阵（无头机器人，当次真实运行）
