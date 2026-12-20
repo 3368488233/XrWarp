@@ -8,6 +8,10 @@
 - **P2-01 启动竞态测试夹具稳固化**：`StartupReadinessRaceTest.Harness` 每个测试使用独立 H2 内存库 `mem:xrwarp_race_<uuid>`，`ensureSeedStore()` 只打开一次 `Database`/`FirstJoinStore` 并复用于全部 `seedPending`，`Harness.close` 清理，不再对同一 H2 文件反复 open/close；不降低断言、不跳过测试。
 - **新增回归**：`StartupReadinessRaceTest` 从 3 项扩充到 10 项，覆盖服务器在旧 spawn 返回后立即固定真实落点、仅 spawn+join、补偿失败如实记录真实落点、重复登录/退出只结算最新会话、旧 `HandlerList` 快照事件不丢且实时同步改写、`hasPlayedBefore` 翻转仍建立首登计划、并发派发与 `completeStartup` 不丢不重。默认套件 188 → **195 tests / 67 个测试类**（另有 `RedisBusRealServerTest` 2 项由跨服矩阵运行）。
 
+### 发布
+
+- 第七轮提交 `627398c762a9a585f86cfe11476efa6ef2a4a2cd`；tag `v2.3.2` 对象 `03e1a5c7c20b228d570ea7428db4d7c4fb51458f`；Release id `489741266`；CI `50586905090`、Release Actions `50586930227` 均 completed/success；下载 JAR SHA-256 `3e2dced7f303956afefffd673b353578e93bab41169ce1855642ebf479f4c4ce`、source zip SHA-256 `63a41a3b76ac9505b97c5044b4d133e53e24c9ca87165b63435b5ba0332be419`，`sha256sum -c` 与许可证校验通过。详见 `verification/logs/github-actions-release-2.3.2-r7.txt`。
+
 ### 验证
 
 - 先失败：`verification/logs/r7-baseline-new-regressions-fail.log` 记录旧代码 7 tests / 4 failures（旧事件被事后改写、仅 spawn+join 被改写、重复会话位置未补偿、旧快照事件丢失）；修复后 10/10 通过。P2-01 Linux 基线 3/3 绿（未复现 Windows 只读），按根因修复后以连续多轮及独立仓库验证。

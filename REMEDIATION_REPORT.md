@@ -26,6 +26,12 @@
 - **统一验收**：JDK17/JDK21 `mvn -B clean verify` 均 **195 tests / 0 failures / 0 errors / 0 skipped**；JDK17/JDK21 `-Psecurity verify` 均 195 tests、SpotBugs 0、OSV 4 依赖 0 漏洞；默认套件 JDK21 连续 3 轮均 195 tests 全绿；定向评审 6 类 **24 tests** 全绿（`r7-targeted-six.log`）；许可证与权限默认值校验通过；全新空仓库 JDK21 `mvn -B -Dmaven.repo.local=/tmp/xrwarp-m2-r7-clean clean verify` 亦 **BUILD SUCCESS / 195 tests / 05:56 min**（`r7-customrepo-jdk21.log`）。
 - **真实矩阵**：Paper 26.4 + Folia 26.3（`server-matrix-20261220-132531-*`）全 PASS，含 2s 延迟 RTP（Paper 等待 4s、Folia 等待 35s）、首登 DONE=1、错误关键词 0；首轮 Folia 冷启动搜索预算耗尽现场保留 `observed-flake-r7-server-matrix.log`，随后重跑通过。Velocity 4.3.1 + 3×Folia 26.3 + MariaDB 10.11.20（utf8mb4）+ Redis 7.2.5 三节点 PASS（`proxy-e2e-2.3.2-r7-*`，`SUCCESS detail=目标服已接受传送`、三后端错误关键词 0）；跨服三节点/Redis 安全矩阵 PASS（`cross-server-matrix-20261220-132835.log`）。
 
+### 0.000000.4 第七轮发布记录（2026-12-20 13:40 +08:00）
+
+- GitHub Actions：main CI `50586905090` completed/success（JDK17/21）；Release `50586930227` completed/success（JDK17/21 gate + Build and publish release）。
+- 提交 `627398c762a9a585f86cfe11476efa6ef2a4a2cd`；tag `v2.3.2` 对象 `03e1a5c7c20b228d570ea7428db4d7c4fb51458f`；Release id `489741266`；published_at `2026-12-20T05:40:21Z`；URL `https://github.com/3368488233/XrWarp/releases/tag/v2.3.2`。
+- 资产：`XrWarp-2.3.2.jar` 5,685,705 字节 SHA-256 `3e2dced7f303956afefffd673b353578e93bab41169ce1855642ebf479f4c4ce`（与本地干净 JDK21 构建字节一致）；`XrWarp-source-2.3.2.zip` 7,290,605 字节 SHA-256 `63a41a3b76ac9505b97c5044b4d133e53e24c9ca87165b63435b5ba0332be419`；`SHA256SUMS.txt` 173 字节；下载校验两项 OK、许可证校验通过。详见 `verification/logs/github-actions-release-2.3.2-r7.txt`。
+
 ### 0.000000.3 剩余风险、回滚与验收边界
 
 - **剩余风险**：Folia 冷启动首次实时搜索耗时固有抖动（失败现场保留、重跑通过）；启动期旧出生事件按明确降级路径落地后 1 tick 补偿传送并核对实际位置（失败如实记录真实落点、不写随机重生点）；启动窗口每玩家最多缓存 32 条事件；`whenReady()` 回调在服务器线程完成；Velocity 4.3.1 协议上限保持 MC 26.3；Windows/H2 复现不在本 Linux 环境，已在 Linux JDK17/21 连续多轮与独立仓库验证。

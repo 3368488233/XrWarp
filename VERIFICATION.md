@@ -48,6 +48,13 @@
 
 **环境抖动保留**：首轮 Folia 矩阵（13:21–13:24）第一次 RTP 成功后第二次延迟 RTP 的 24 秒实时搜索预算耗尽，客户端提示“未找到安全落点”，无 ThreadAccess/ERROR/Exception；按既有已知冷启动搜索抖动处理，失败现场保留为 `observed-flake-r7-server-matrix.log`，未计入通过证据。随后重跑 `r7-server-matrix.log` 全流程 PASS。
 
+### 0.000000.5 第七轮 GitHub Actions 与 Release 发布记录（2026-12-20 13:37–13:40 +08:00）
+
+- 提交 `627398c762a9a585f86cfe11476efa6ef2a4a2cd`；annotated tag `v2.3.2` 对象 `03e1a5c7c20b228d570ea7428db4d7c4fb51458f`；旧 tag 对象 `5d03125fc8e357f946d6432b9a48a719c2848253` 与旧 Release id `489196357` 已删除并由本次取代。
+- main CI run `50586905090` completed/success（JDK17、JDK21 均 success）；Release run `50586930227` completed/success（JDK17/21 gate 与 Build and publish release 均 success）。
+- Release id `489741266`，tag `v2.3.2`，published_at `2026-12-20T05:40:21Z`（13:40:21 +08:00），URL `https://github.com/3368488233/XrWarp/releases/tag/v2.3.2`。
+- 下载资产：`XrWarp-2.3.2.jar` 5,685,705 字节 SHA-256 `3e2dced7f303956afefffd673b353578e93bab41169ce1855642ebf479f4c4ce`（与本地 `target/XrWarp-2.3.2.jar` `cmp` 字节一致）；`XrWarp-source-2.3.2.zip` 7,290,605 字节 SHA-256 `63a41a3b76ac9505b97c5044b4d133e53e24c9ca87165b63435b5ba0332be419`；`SHA256SUMS.txt` 173 字节；`sha256sum -c` 两项均 OK；下载 JAR 许可证校验通过。完整记录见 `verification/logs/github-actions-release-2.3.2-r7.txt`（发布后补记于 main，不写入 tag 内 source zip）。
+
 ### 0.000000.4 剩余风险、回滚与满分边界
 
 - **剩余风险**：Folia 冷启动/首次实时搜索存在已知耗时抖动（本轮首次失败现场已保留，立即重跑通过）；启动窗口每玩家最多缓存 32 条事件；启动期旧出生事件采用明确降级路径——玩家先在服务器已固定的默认出生点出现，1 tick 后补偿传送到计划点并核对实际位置，失败则如实记录真实落点、不写随机重生点/不发成功文案；`whenReady()` 回调在服务器线程完成；Velocity 4.3.1 代理协议上限仍为 MC 26.3（历史边界不变）；Windows 环境/Windows H2 只读复现不在本 Linux 执行环境内，已通过独立内存库消除同文件反复 open/close 根因并在 Linux JDK17/21 连续多轮验证，不宣称本地复跑过 Windows。

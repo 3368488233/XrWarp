@@ -1,0 +1,33 @@
+XrWarp 2.3.2 第七轮独立评审 P1-01/P2-01 整改 GitHub Actions / Release 记录（2026-12-20 13:37–13:40 +08:00）
+
+提交: 627398c762a9a585f86cfe11476efa6ef2a4a2cd（作者/提交者 X_Rui <3368488233@qq.com>）
+标签: v2.3.2（annotated tag 对象 03e1a5c7c20b228d570ea7428db4d7c4fb51458f -> 提交 627398c762a9a585f86cfe11476efa6ef2a4a2cd；旧 tag 对象 5d03125fc8e357f946d6432b9a48a719c2848253 与旧 Release id 489196357 已删除并由本次取代）
+main CI run: 50586905090 completed/success，https://github.com/3368488233/XrWarp/actions/runs/50586905090
+  - Verify & Security (JDK 21): completed/success
+  - Verify & Security (JDK 17): completed/success
+Release run: 50586930227 completed/success，https://github.com/3368488233/XrWarp/actions/runs/50586930227
+  - Tests / Security / License gate (JDK 17): completed/success
+  - Tests / Security / License gate (JDK 21): completed/success
+  - Build and publish release: completed/success
+Release id: 489741266；tag v2.3.2；target_commitish main；published_at 2026-12-20T05:40:21Z（13:40:21 +08:00）
+Release URL: https://github.com/3368488233/XrWarp/releases/tag/v2.3.2
+
+资产下载目录 /tmp/xr-release-r7：
+  - XrWarp-2.3.2.jar: 5,685,705 字节；SHA-256 3e2dced7f303956afefffd673b353578e93bab41169ce1855642ebf479f4c4ce（与本地干净源码 JDK21 构建 JAR 字节一致，cmp IDENTICAL）
+  - XrWarp-source-2.3.2.zip: 7,290,605 字节；SHA-256 63a41a3b76ac9505b97c5044b4d133e53e24c9ca87165b63435b5ba0332be419
+  - SHA256SUMS.txt: 173 字节；SHA-256 见下载目录；内容为以上两项 SHA-256
+校验：cd /tmp/xr-release-r7 && sha256sum -c SHA256SUMS.txt
+  XrWarp-2.3.2.jar: OK
+  XrWarp-source-2.3.2.zip: OK
+JAR 检查：bash verification/verify-license.sh 对下载 JAR 输出“LICENSE 校验通过”。
+
+本地干净复现：cd repo && JAVA_HOME=/home/user/tools/jdk-21.0.13+9 mvn -B -Psecurity verify
+  target/XrWarp-2.3.2.jar SHA-256 3e2dced7f303956afefffd673b353578e93bab41169ce1855642ebf479f4c4ce（5,685,705 字节）；全新空仓库 JDK21 clean verify 同样得到相同 SHA-256。
+  本地 JDK17/JDK21 clean verify 与 security verify 均 195 tests / 0 failures / 0 errors / 0 skipped；默认套件 JDK21 连续 3 轮 195 tests 全绿；定向 6 测试类 24 tests 全绿。
+
+最终矩阵/代理均使用该干净 JAR（SHA-256 3e2dced7…c4ce）：
+  - Paper 26.4-53 + MC 26.4 PASS：首登 DONE=1、RTP、2s 延迟 RTP 实测等待 4s、权限拒绝/授权 send、admin status/reload、重进、关服；server.log 错误关键词 0（server-matrix-20261220-132531-Paper-26.4--*）。
+  - Folia 26.3-8 + MC 26.3 PASS：首登 DONE=1、RTP、2s 延迟 RTP 实测等待 35s、权限/send/admin/重进/关服；server.log 错误关键词 0（server-matrix-20261220-132531-Folia-26.3--*）。
+  - Velocity 4.3.1 + 3×Folia 26.3 + MariaDB 10.11.20 utf8mb4 + Redis 7.2.5 + MC 26.3 PASS：审计 SUCCESS detail=目标服已接受传送、player_uuid=6a8802cd-4587-3b93-920f-cf1cad7bba11、三后端错误关键词 0（proxy-e2e-2.3.2-r7-*）。
+  - 跨服三节点/Redis 安全矩阵 PASS（cross-server-matrix-20261220-132835.log）。
+  - 过程中保留环境/随机落点抖动现场：observed-flake-r7-server-matrix.log（首轮 Folia 冷启动搜索预算耗尽，无 ThreadAccess/ERROR/Exception，未计入通过证据；随后重跑 r7-server-matrix.log 全流程 PASS）。
