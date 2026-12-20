@@ -390,6 +390,10 @@ public final class Fakes {
         /** 模拟 Folia 区域转移期间任务被静默退休：不抛异常、也不执行。 */
         public boolean dropNextEntityLater;
         public int droppedEntityLater;
+        /** 模拟异步回调投递到实体线程的任务被静默退休（任意线程或仅非主测试线程）。 */
+        public boolean dropNextEntity;
+        public boolean dropNextForeignEntity;
+        public int droppedEntity;
         public int ticketsHeld;
         public int ticketsReleased;
         public final List<String> log = new ArrayList<>();
@@ -483,6 +487,12 @@ public final class Fakes {
 
         @Override public void runGlobal(Runnable runnable) { runOrEnqueue(runnable); }
         @Override public void runAtEntity(Player player, Runnable runnable) {
+            if (dropNextEntity || (dropNextForeignEntity && !onOwnerThread())) {
+                dropNextEntity = false;
+                dropNextForeignEntity = false;
+                droppedEntity++;
+                return;
+            }
             if (throwOnEntity) throw new IllegalStateException("scheduler-closed");
             runOrEnqueue(runnable);
         }

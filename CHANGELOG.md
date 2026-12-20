@@ -1,10 +1,23 @@
 # 版本变更记录
 
+## 2.3.2 — 2026-12-21 第二轮深审：Folia 阶段级丢任务自愈与首入可靠性加固
+
+### 修复与加固
+
+- **Folia 阶段级任务丢失自愈**：继续审计发现原 watchdog 仅恢复 `beginRan=false` 的首投递；认领回调后启动搜索、搜索/区块加载后回实体线程、`teleportAsync` 成功后的落点核对任务若被静默退休，尝试会永久停留在 active/PENDING（玩家退出后更无 watchdog 可用）。`WorldFirstEntryService` 增加阶段机与每阶段时间戳，`WorldFirstEntryWatchdog` 对 CLAIMING/SEARCH_QUEUED（2 秒）、SEARCHING（搜索预算+3.5 秒）、CHUNK_WAIT（7 秒）、TELEPORTING（12 秒）执行释放旧认领并重新进入/失败收口，对 VERIFYING（1.5 秒）重新投递真实落点核对；传送成功回调另加 2 秒兜底、退出/关服对已接受传送直接收口 DONE，绝不重复传送或遗留 PENDING。
+- **极致性能**：`WorldFirstEntryWatchdog.poll` 在 Paper 主线程直接检查在线玩家（零额外调度任务）；Folia 按预算轮转分片（≤16 人每秒全量，大服约 10 秒一轮），消除每玩家每秒一个实体任务的风暴；`WorldFirstEntrySearch` 集中承载落点合法性/预热点池/缺失世界告警，主服务 793 行（≤800）。
+- **真实矩阵脚本可靠性**：场景 B 按 `config.yml` 默认 join 圆环 1000..7000 校验（修复原脚本误用 ±5000 导致的随机失败，未放宽业务断言）；失败退出自动清理服务端/机器人/临时目录；失败时打印服务端日志上下文；最终 PASS 输出标明实际平台列表。
+- **文档纠偏**：明确 `worlds.yml` 自带的三世界 `-5000..5000` 为注释模板（默认不自动开启，取消注释即启用，符合 `WorldFirstEntryConfigTest` 与“未配置零行为变化”）。
+
+### 验证
+
+- 先新增 2 项阶段丢任务回归并在修复前稳定失败（`WorldFirstEntryServiceTest` 16 项中 2 项 FAILURE：认领后启动搜索任务被丢弃、传送后落点核对任务被丢弃均无法 DONE），修复后通过；随后补充退出收口回归（修复后 17 项全绿，未在旧代码单独运行）；默认测试 **220 项 / 71 个测试类**。JDK17/JDK21 `clean verify`、JDK21 `-Psecurity verify`（SpotBugs 0、OSV 0 漏洞）、许可证与 Paper 26.4 + Folia 26.3 无头机器人矩阵均通过（日志 `verification/logs/r9-*`、`world-first-entry-20261221-*`）。
+
 ## 2.3.2 — 2026-12-20 按世界首次进入（first-entry）功能增强、Folia 自愈与全库优化
 
 ### 新增
 
-- **按世界首次进入（独立模块）**：`worlds.yml` 顶层 `first-entry:` 按真实世界独立配置（主世界、下界、末地各一段），支持 `square`/`circle`/`rectangle`/`polygon`、`min-x/max-x/min-z/max-z`（默认示例三世界均为 `-5000..5000`，即 10000×10000）、`min-y/max-y`、群系过滤、`pool-size`、`timeout-ms`、`send-message`。每玩家每世界只触发一次，按 `(player_uuid, world_name)` 持久化到新表 `world_visits`（`PENDING → DONE`），真实 `teleportAsync` 并核对 4 格容差后才写 DONE；任一次失败/退出/切世界/重载/关服释放认领可重试，瞬时写库失败重试 3 次仍失败则运行期抑制重复传送并告警。老玩家首次进入下界/末地同样触发；未配置世界零行为变化；不设置床或重生点。新增 `WorldFirstEntryService`、`WorldVisitStore`、`WorldFirstEntryWatchdog`、`WorldFirstEntrySearch` 及配置解析/消息键 `world-first-entry.success`。
+- **按世界首次进入（独立模块）**：`worlds.yml` 顶层 `first-entry:` 按真实世界独立配置（主世界、下界、末地各一段），支持 `square`/`circle`/`rectangle`/`polygon`、`min-x/max-x/min-z/max-z`（自带三世界注释模板均为 `-5000..5000`，即 10000×10000；默认不自动开启，取消注释即启用）、`min-y/max-y`、群系过滤、`pool-size`、`timeout-ms`、`send-message`。每玩家每世界只触发一次，按 `(player_uuid, world_name)` 持久化到新表 `world_visits`（`PENDING → DONE`），真实 `teleportAsync` 并核对 4 格容差后才写 DONE；任一次失败/退出/切世界/重载/关服释放认领可重试，瞬时写库失败重试 3 次仍失败则运行期抑制重复传送并告警。老玩家首次进入下界/末地同样触发；未配置世界零行为变化；不设置床或重生点。新增 `WorldFirstEntryService`、`WorldVisitStore`、`WorldFirstEntryWatchdog`、`WorldFirstEntrySearch` 及配置解析/消息键 `world-first-entry.success`。
 - **与全服首登协调**：`FirstJoinService` 增加 `landedHook`，同世界全服首登成功后直接把实际落点登记为 `world_visits` DONE 并抑制按世界首次二次传送；`modules.join=false` 时独立模块照常工作。
 - **点池可靠性修复**：`SpotPoolManager` 公平信号量 + `SpotPoolCandidatePipeline` 满许可 1 tick 延迟重试（最多 40 次，解决 Folia 多区域预热时后面的 `first-entry:nether` 长期拿不到并发许可）；`PoolHealthTracker` 对 `join` 与 `first-entry:*` 池豁免 demand-only 需求窗口（仍受系统故障退避约束）；`PoolAttempt.finish` 在关闭/重载期间不记失败/成功，避免取消任务误触发连续失败告警。
 - **Folia 26.3 真实世界守护自愈**：针对 Folia `teleportAsync` 跨世界可能不派发 `PlayerChangedWorldEvent`，1 秒周期 watchdog 读取玩家真实世界；若区域转移导致首投递的延迟任务被静默退休，watchdog 对尚未开始的挂起尝试重新投递 `beginAttempt`，失败尝试 5 秒冷却，避免首次进入永久丢失；退出/关服清理全部状态。

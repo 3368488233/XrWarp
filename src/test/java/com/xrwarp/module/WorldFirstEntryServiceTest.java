@@ -576,6 +576,98 @@ public final class WorldFirstEntryServiceTest {
         }
     }
 
+    @Test
+    void watchdogRecoversWhenAsyncContinuationTaskIsSilentlyDroppedAfterClaim() {
+        Harness h = new Harness();
+        try {
+            UUID id = UUID.randomUUID();
+            Fakes.FakePlayer player = h.player(id, h.nether, 0, 140, 0);
+            h.responder.set(() -> CompletableFuture.completedFuture(holder("world_nether", 321, 80, -654)));
+            // 认领在写线程完成后，回实体线程启动搜索的 runAtEntity 可能被 Folia 静默退休。
+            h.scheduler.dropNextForeignEntity = true;
+            h.service.onJoin(new PlayerJoinEvent(player.proxy(), Component.empty()));
+            assertTrue(h.await(() -> "PENDING".equals(h.store.visitState(id, "world_nether"))),
+                    "认领应先落库 PENDING");
+            assertTrue(h.await(() -> h.scheduler.droppedEntity == 1),
+                    "认领回调投递到实体线程的任务应被静默丢弃");
+            assertEquals(0, h.sourceCalls.get(), "首投递被丢弃时尚未开始搜索");
+            h.scheduler.advanceTicks(25);
+            assertTrue(h.await(() -> h.store.visited(id, "world_nether")),
+                    "守护必须识别停留在认领后阶段的尝试并释放旧认领、重新进入，不能永久卡住");
+            assertTrue(h.await(() -> player.teleports == 1));
+            assertEquals(321, player.getLocation().getX(), 1e-9);
+            assertEquals(1, h.sourceCalls.get());
+        } finally {
+            h.close();
+        }
+    }
+
+    @Test
+    void watchdogRecoversWhenPostTeleportVerificationTaskIsSilentlyDropped() {
+        Harness h = new Harness();
+        try {
+            UUID id = UUID.randomUUID();
+            Fakes.FakePlayer player = h.player(id, h.world, 0, 64, 0);
+            player.holdTeleportAsync = true;
+            h.responder.set(() -> CompletableFuture.completedFuture(holder("world", 250, 80, -250)));
+            h.service.onJoin(new PlayerJoinEvent(player.proxy(), Component.empty()));
+            h.scheduler.advanceTicks(2);
+            assertTrue(h.await(() -> player.pendingTeleportAsync != null));
+            assertTrue(h.await(() -> "PENDING".equals(h.store.visitState(id, "world"))));
+
+            // teleportAsync 已成功返回，但回实体线程核对实际落点的任务被静默退休。
+            h.scheduler.dropNextEntity = true;
+            player.world = h.world.proxy();
+            player.location.setWorld(h.world.proxy());
+            player.location.setX(250);
+            player.location.setY(80);
+            player.location.setZ(-250);
+            player.pendingTeleportAsync.complete(true);
+            assertEquals(1, h.scheduler.droppedEntity, "传送成功后的核对任务应被静默丢弃");
+            h.scheduler.advanceTicks(2);
+            assertFalse(h.store.visited(id, "world"), "核对任务尚未执行前不能提前写 DONE");
+
+            h.scheduler.advanceTicks(25);
+            assertTrue(h.await(() -> h.store.visited(id, "world")),
+                    "守护或兜底回调必须补做传送后核对并写 DONE，不能永远卡在传送中");
+            assertEquals(1, player.teleports, "恢复只能写 DONE，不能再次传送");
+            assertEquals(250, player.getLocation().getX(), 1e-9);
+            assertTrue(player.messages.stream().anyMatch(m -> m.contains("第一次来到这个世界")));
+        } finally {
+            h.close();
+        }
+    }
+
+    @Test
+    void quitAfterAcceptedTeleportSettlesDoneEvenIfVerifyTaskWasDropped() {
+        Harness h = new Harness();
+        try {
+            UUID id = UUID.randomUUID();
+            Fakes.FakePlayer player = h.player(id, h.world, 0, 64, 0);
+            player.holdTeleportAsync = true;
+            h.responder.set(() -> CompletableFuture.completedFuture(holder("world", 250, 80, -250)));
+            h.service.onJoin(new PlayerJoinEvent(player.proxy(), Component.empty()));
+            h.scheduler.advanceTicks(2);
+            assertTrue(h.await(() -> player.pendingTeleportAsync != null));
+            h.scheduler.dropNextEntity = true;
+            player.world = h.world.proxy();
+            player.location.setWorld(h.world.proxy());
+            player.location.setX(250);
+            player.location.setY(80);
+            player.location.setZ(-250);
+            player.pendingTeleportAsync.complete(true);
+            assertEquals(1, h.scheduler.droppedEntity);
+            // 传送已接受但核对任务被丢弃时退出：必须立即按已确认传送收口 DONE 并清理，不能挂着 PENDING。
+            h.service.onQuit(new PlayerQuitEvent(player.proxy(), Component.empty()));
+            assertTrue(h.await(() -> h.store.visited(id, "world")),
+                    "退出清理必须把已接受的传送落盘 DONE，而不是留下无法收口的在途尝试");
+            assertEquals(1, player.teleports);
+            assertTrue(player.messages.isEmpty(), "退出后的收口不能再发成功文案");
+        } finally {
+            h.close();
+        }
+    }
+
     private static final class Harness {
         final Fakes.FakeWorld world = Fakes.world("world");
         final Fakes.FakeWorld nether = Fakes.world("world_nether");

@@ -1,18 +1,59 @@
 package com.xrwarp.module;
 
+import com.xrwarp.config.XrConfig;
 import com.xrwarp.model.SearchTicket;
 import com.xrwarp.random.PoolSpot;
 import com.xrwarp.random.RandomEngine;
 import com.xrwarp.random.RegionSpec;
+import com.xrwarp.random.SafetyGate;
 import com.xrwarp.random.SpotPoolManager;
+import org.bukkit.Bukkit;
+import org.bukkit.World;
 
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.logging.Logger;
 
 /** 按世界首次进入的安全落点来源：优先预检点池，点池无货/超时再回退实时搜索。 */
 final class WorldFirstEntrySearch {
     private WorldFirstEntrySearch() {
+    }
+
+    static boolean validHolder(SearchTicket.LocationHolder holder, String worldName, RegionSpec region) {
+        if (holder == null || holder.world == null || !holder.world.equalsIgnoreCase(worldName)
+                || !Double.isFinite(holder.x) || !Double.isFinite(holder.y) || !Double.isFinite(holder.z)
+                || !Float.isFinite(holder.yaw) || !Float.isFinite(holder.pitch) || region == null) {
+            return false;
+        }
+        if (!region.contains(holder.x, holder.z)) return false;
+        if (holder.y < region.minY() - 1 || holder.y > region.maxY() + 1) return false;
+        World world = Bukkit.getWorld(holder.world);
+        return world != null && holder.y >= world.getMinHeight() && holder.y < world.getMaxHeight()
+                && SafetyGate.insideBorder(world, holder.x, holder.z, 0);
+    }
+
+    /** 启动/重载后按需提交少量点池候选；未配置 first-entry 时零操作。 */
+    static void prewarm(XrConfig config, SpotPoolManager pools, Logger logger) {
+        if (config == null || pools == null || pools.isClosed()) return;
+        for (XrConfig.WorldFirstEntrySettings settings : config.worldFirstEntries().values()) {
+            RegionSpec region = settings.region();
+            if (Bukkit.getWorld(region.world()) == null || !pools.has(region.id())) continue;
+            try {
+                pools.scan(region.id(), Math.min(32, region.targetSize()));
+            } catch (Throwable t) {
+                logger.warning("按世界首次进入点池预热失败：" + region.id() + "：" + t.getMessage());
+            }
+        }
+    }
+
+    static void warnMissingWorlds(XrConfig config, Logger logger) {
+        for (XrConfig.WorldFirstEntrySettings settings : config.worldFirstEntries().values()) {
+            if (Bukkit.getWorld(settings.worldName()) == null) {
+                logger.warning("按世界首次进入配置 " + settings.id() + " 的世界 "
+                        + settings.worldName() + " 未加载，进入该世界时暂不触发");
+            }
+        }
     }
 
     static WorldFirstEntryService.SpotSource defaultSource(SpotPoolManager pools, RandomEngine engine) {

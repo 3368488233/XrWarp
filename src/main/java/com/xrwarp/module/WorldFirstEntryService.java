@@ -53,11 +53,17 @@ public final class WorldFirstEntryService implements Listener {
     private static final long TELEPORT_TIMEOUT_SECONDS = 10L;
     private static final double LANDING_TOLERANCE = 4.0;
 
-    private static final class Attempt {
+    enum Stage { QUEUED, CLAIMING, SEARCH_QUEUED, SEARCHING, CHUNK_WAIT, TELEPORTING, VERIFYING }
+
+    static final class Attempt {
         final UUID uuid;
         final String key;
         final String worldName;
         final long createdAt = System.currentTimeMillis();
+        volatile Stage stage = Stage.QUEUED;
+        volatile long stageAt = createdAt;
+        volatile SearchTicket.LocationHolder targetHolder;
+        volatile World targetWorld;
         final AtomicBoolean beginRan = new AtomicBoolean();
         final String claimId = UUID.randomUUID().toString();
         final AtomicBoolean releaseSubmitted = new AtomicBoolean();
@@ -73,20 +79,26 @@ public final class WorldFirstEntryService implements Listener {
             this.key = key;
             this.worldName = worldName;
         }
+
+        void markStage(Stage next) {
+            stage = next;
+            stageAt = System.currentTimeMillis();
+        }
     }
 
-    private final XrConfig config;
+    final XrConfig config;
     private final WorldVisitStore store;
     private final SpotPoolManager pools;
-    private final SchedulerAdapter scheduler;
+    final SchedulerAdapter scheduler;
     private final SpotSource source;
-    private final Logger logger;
+    final Logger logger;
     private final ConcurrentHashMap<UUID, Attempt> active = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, Long> handled = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, String> lastKnownWorld = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, Long> retryAfter = new ConcurrentHashMap<>();
+    private final WorldFirstEntryWatchdog watchdog;
     private final Runnable watchdogHandle;
-    private volatile boolean closed;
+    volatile boolean closed;
     private volatile long lastWarnAt;
     private volatile long lastPruneAt;
 
@@ -104,13 +116,13 @@ public final class WorldFirstEntryService implements Listener {
         this.scheduler = scheduler;
         this.source = source == null ? (p, u, r, t) -> CompletableFuture.completedFuture(null) : source;
         this.logger = plugin.getLogger();
-        warnMissingWorlds();
+        WorldFirstEntrySearch.warnMissingWorlds(config, logger);
         if (!config.worldFirstEntries().isEmpty() && (store == null || !store.available())) {
             logger.warning("按世界首次进入存储不可用，按世界首次进入保持停用（fail-closed，不会跳过校验传送）");
         }
         Runnable handle = null;
+        this.watchdog = new WorldFirstEntryWatchdog(this, scheduler);
         try {
-            WorldFirstEntryWatchdog watchdog = new WorldFirstEntryWatchdog(this, scheduler);
             handle = scheduler.runTimer(watchdog::poll, 20L, 20L);
         } catch (Throwable timerError) {
             logger.log(Level.FINE, "按世界首次进入世界变化守护定时器启动失败", timerError);
@@ -147,12 +159,16 @@ public final class WorldFirstEntryService implements Listener {
         Attempt existing = active.get(uuid);
         if (existing != null && !existing.finished && !existing.cancelled
                 && existing.worldName.equalsIgnoreCase(current)) {
-            if (!existing.beginRan.get() && now - existing.createdAt > 2000L) {
-                try {
-                    scheduler.runAtEntity(player, () -> beginAttempt(player, existing));
-                } catch (Throwable retryError) {
-                    logger.log(Level.FINE, "按世界首次进入守护重投递失败，下一次周期重试", retryError);
+            if (!existing.beginRan.get()) {
+                if (now - existing.createdAt > 2000L) {
+                    try {
+                        scheduler.runAtEntity(player, () -> beginAttempt(player, existing));
+                    } catch (Throwable retryError) {
+                        logger.log(Level.FINE, "按世界首次进入守护重投递失败，下一次周期重试", retryError);
+                    }
                 }
+            } else {
+                watchdog.recoverStalled(player, world, existing, now);
             }
             return;
         }
@@ -193,7 +209,17 @@ public final class WorldFirstEntryService implements Listener {
         if (player == null) return;
         lastKnownWorld.remove(player.getUniqueId());
         Attempt attempt = active.get(player.getUniqueId());
-        if (attempt != null) cancelAttempt(attempt);
+        if (attempt == null) return;
+        if (attempt.stage == Stage.VERIFYING && attempt.targetHolder != null && attempt.targetWorld != null) {
+            XrConfig.WorldFirstEntrySettings settings = config.worldFirstEntry(attempt.worldName);
+            if (settings != null) {
+                SearchTicket.LocationHolder holder = attempt.targetHolder;
+                finishTeleportSuccess(attempt, settings, holder.x, holder.y, holder.z,
+                        player.getName(), null);
+                return;
+            }
+        }
+        cancelAttempt(attempt);
     }
 
     /**
@@ -250,7 +276,7 @@ public final class WorldFirstEntryService implements Listener {
         });
     }
 
-    private void scheduleEntry(Player player, World world, long delayTicks) {
+    void scheduleEntry(Player player, World world, long delayTicks) {
         if (closed || player == null || world == null) return;
         UUID uuid = player.getUniqueId();
         String worldName = world.getName();
@@ -303,6 +329,7 @@ public final class WorldFirstEntryService implements Listener {
             return;
         }
         attempt.claimSubmitted = true;
+        attempt.markStage(Stage.CLAIMING);
         long now = System.currentTimeMillis();
         CompletableFuture<WorldVisitStore.ClaimOutcome> claim;
         try {
@@ -326,6 +353,7 @@ public final class WorldFirstEntryService implements Listener {
                 releaseClaim(attempt);
                 return;
             }
+            attempt.markStage(Stage.SEARCH_QUEUED);
             try {
                 scheduler.runAtEntity(player, () -> {
                     if (!isActive(player, attempt)) {
@@ -356,6 +384,7 @@ public final class WorldFirstEntryService implements Listener {
             return;
         }
         attempt.searchAttempt++;
+        attempt.markStage(Stage.SEARCHING);
         long timeout = attempt.searchAttempt == 1
                 ? settings.timeoutMs() : Math.max(500, settings.timeoutMs() / 2);
         CompletableFuture<SearchTicket.LocationHolder> future;
@@ -397,7 +426,7 @@ public final class WorldFirstEntryService implements Listener {
             cancelAttempt(attempt);
             return;
         }
-        if (holder == null || !validHolder(holder, attempt.worldName, settings.region())) {
+        if (holder == null || !WorldFirstEntrySearch.validHolder(holder, attempt.worldName, settings.region())) {
             retryOrRelease(player, attempt);
             return;
         }
@@ -423,6 +452,7 @@ public final class WorldFirstEntryService implements Listener {
             return;
         }
         CompletableFuture<Chunk> chunkFuture;
+        attempt.markStage(Stage.CHUNK_WAIT);
         try {
             chunkFuture = world.getChunkAtAsync(chunkX, chunkZ, true);
         } catch (Throwable chunkApiError) {
@@ -473,6 +503,9 @@ public final class WorldFirstEntryService implements Listener {
                 return;
             }
             attempt.teleporting = true;
+            attempt.targetHolder = holder;
+            attempt.targetWorld = world;
+            attempt.markStage(Stage.TELEPORTING);
             try {
                 future = player.teleportAsync(target, TeleportCause.PLUGIN);
             } catch (Throwable teleportError) {
@@ -498,9 +531,20 @@ public final class WorldFirstEntryService implements Listener {
                                     SearchTicket.LocationHolder holder, World world, String playerName) {
         // teleportAsync 已成功：即便期间切世界使 active 表被新尝试替换，也必须收口这次在途传送与认领。
         if (attempt == null || attempt.finished || attempt.cancelled) return;
+        attempt.markStage(Stage.VERIFYING);
         try {
             scheduler.runAtEntity(player,
                     () -> verifyTeleportResult(player, attempt, settings, holder, world, playerName));
+            try {
+                scheduler.runLater(() -> {
+                    if (stillTracked(attempt) && attempt.stage == Stage.VERIFYING) {
+                        finishTeleportSuccess(attempt, settings, holder.x, holder.y, holder.z,
+                                playerName, player);
+                    }
+                }, 40L);
+            } catch (Throwable fallbackError) {
+                logger.log(Level.FINE, "按世界首次进入核对兜底调度失败", fallbackError);
+            }
         } catch (Throwable scheduleError) {
             // 玩家已离线或调度器已关闭：teleportAsync 已确认成功，按目标落点落盘避免下次重复传送。
             logger.log(Level.FINE, "按世界首次进入落点核对调度失败，按已确认传送落盘", scheduleError);
@@ -508,7 +552,7 @@ public final class WorldFirstEntryService implements Listener {
         }
     }
 
-    private void verifyTeleportResult(Player player, Attempt attempt, XrConfig.WorldFirstEntrySettings settings,
+    void verifyTeleportResult(Player player, Attempt attempt, XrConfig.WorldFirstEntrySettings settings,
                                       SearchTicket.LocationHolder holder, World world, String playerName) {
         synchronized (attempt) {
             if (attempt.finished || attempt.cancelled) return;
@@ -534,7 +578,7 @@ public final class WorldFirstEntryService implements Listener {
                 playerName, player);
     }
 
-    private void failTeleport(Attempt attempt, String playerName) {
+    void failTeleport(Attempt attempt, String playerName) {
         synchronized (attempt) {
             if (attempt.finished || attempt.cancelled) return;
             attempt.teleporting = false;
@@ -620,19 +664,6 @@ public final class WorldFirstEntryService implements Listener {
         cancelAttempt(attempt);
     }
 
-    private boolean validHolder(SearchTicket.LocationHolder holder, String worldName, RegionSpec region) {
-        if (holder == null || holder.world == null || !holder.world.equalsIgnoreCase(worldName)
-                || !Double.isFinite(holder.x) || !Double.isFinite(holder.y) || !Double.isFinite(holder.z)
-                || !Float.isFinite(holder.yaw) || !Float.isFinite(holder.pitch) || region == null) {
-            return false;
-        }
-        if (!region.contains(holder.x, holder.z)) return false;
-        if (holder.y < region.minY() - 1 || holder.y > region.maxY() + 1) return false;
-        World world = Bukkit.getWorld(holder.world);
-        return world != null && holder.y >= world.getMinHeight() && holder.y < world.getMaxHeight()
-                && SafetyGate.insideBorder(world, holder.x, holder.z, 0);
-    }
-
     /** 线程安全状态检查：可在任意线程调用，不触碰 Bukkit 玩家/世界对象。 */
     private boolean stillTracked(Attempt attempt) {
         return !closed && stillTrackedForTeleport(attempt);
@@ -651,7 +682,7 @@ public final class WorldFirstEntryService implements Listener {
         return world != null && world.getName().equalsIgnoreCase(attempt.worldName);
     }
 
-    private void cancelAttempt(Attempt attempt) {
+    void cancelAttempt(Attempt attempt) {
         if (attempt == null) return;
         boolean release;
         synchronized (attempt) {
@@ -708,31 +739,14 @@ public final class WorldFirstEntryService implements Listener {
     public void reload() {
         for (Attempt attempt : new java.util.ArrayList<>(active.values())) cancelAttempt(attempt);
         pruneHandled(System.currentTimeMillis());
-        warnMissingWorlds();
+        WorldFirstEntrySearch.warnMissingWorlds(config, logger);
         prewarm();
     }
 
     /** 启动/重载后按需提交少量点池候选；未配置 first-entry 时零操作。 */
     public void prewarm() {
-        if (closed || pools == null || pools.isClosed()) return;
-        for (XrConfig.WorldFirstEntrySettings settings : config.worldFirstEntries().values()) {
-            RegionSpec region = settings.region();
-            if (Bukkit.getWorld(region.world()) == null || !pools.has(region.id())) continue;
-            try {
-                pools.scan(region.id(), Math.min(32, region.targetSize()));
-            } catch (Throwable t) {
-                logger.warning("按世界首次进入点池预热失败：" + region.id() + "：" + t.getMessage());
-            }
-        }
-    }
-
-    private void warnMissingWorlds() {
-        for (XrConfig.WorldFirstEntrySettings settings : config.worldFirstEntries().values()) {
-            if (Bukkit.getWorld(settings.worldName()) == null) {
-                logger.warning("按世界首次进入配置 " + settings.id() + " 的世界 "
-                        + settings.worldName() + " 未加载，进入该世界时暂不触发");
-            }
-        }
+        if (closed) return;
+        WorldFirstEntrySearch.prewarm(config, pools, logger);
     }
 
     /** 插件关闭：取消全部尝试并释放 PENDING；写线程由关服排空步骤关闭。 */
@@ -747,7 +761,18 @@ public final class WorldFirstEntryService implements Listener {
         }
         lastKnownWorld.clear();
         retryAfter.clear();
-        for (Attempt attempt : new java.util.ArrayList<>(active.values())) cancelAttempt(attempt);
+        for (Attempt attempt : new java.util.ArrayList<>(active.values())) {
+            SearchTicket.LocationHolder holder = attempt.targetHolder;
+            if (attempt.stage == Stage.VERIFYING && holder != null && attempt.targetWorld != null) {
+                XrConfig.WorldFirstEntrySettings settings = config.worldFirstEntry(attempt.worldName);
+                if (settings != null) {
+                    finishTeleportSuccess(attempt, settings, holder.x, holder.y, holder.z,
+                            "", null);
+                    continue;
+                }
+            }
+            cancelAttempt(attempt);
+        }
         handled.clear();
     }
 

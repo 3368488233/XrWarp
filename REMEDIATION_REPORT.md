@@ -4,6 +4,26 @@
 
 整改提交：首轮 `6e72d6cea7c5664f8c52237de40955dce22cf190`；真机复验追加修复 `30e3357`（Redis 订阅空闲读超时、跨服审计终态回写、MySQL/领地/真实代理证据）；发布门禁修复 `7b016d02e5793a612c86e47121ad467045d0f2b0`（`verify-license.sh` 在 `pipefail` 下 `grep -q` 管道 SIGPIPE 偶发失败）；tag `v2.3.1` 指向 `7b016d0`；最终 Release id `486741870`、run `50110763627` 与下载校验记录见第 8 节，原始日志见 `verification/logs/github-actions-release-20261218.txt`。 2.3.2 发布后的 CI 加固通过用户已登录的 GitHub 网页会话落地到 main：`05e289e`（`release.yml`）与 `d665f37`（`ci.yml`），加固 CI run `50203440732` 在 JDK17/21 实际执行 `mvn -B -Psecurity verify` 成功；首轮 `v2.3.2` tag 与 Release id `487265375` 为历史记录；2026-12-18 第二轮 P2/P3 整改后已按发布流程重建 tag 并重发 Release。
 
+## 0.00000000 第二轮深审交付：Folia 阶段级丢任务自愈与首入可靠性加固（2026-12-21）
+
+对象：`https://github.com/3368488233/XrWarp/` 版本保持 2.3.2；本轮承接按世界首次进入功能，继续深审并修复真实残留缺陷，未回退既有修复。
+
+### 0.00000000.1 变更位置
+
+- `src/main/java/com/xrwarp/module/WorldFirstEntryService.java`（793 行）：阶段状态机 `Stage`、阶段时间戳、`attempt.markStage`、退出/关服对 VERIFYING 已接受传送收口 DONE、传送后 2 秒兜底、认领/搜索/区块阶段进入时打标；`WorldFirstEntryWatchdog`/`WorldFirstEntrySearch` 同包协作。
+- `src/main/java/com/xrwarp/module/WorldFirstEntryWatchdog.java`：阶段级 `recoverStalled`/`resetStalled`/`retryVerify`；Paper 直接主线程检查、Folia 预算轮转分片（≤16 人每秒全量，大服约 10 秒一轮），消除每玩家每秒调度任务。
+- `src/main/java/com/xrwarp/module/WorldFirstEntrySearch.java`：集中 `validHolder`、`prewarm`、`warnMissingWorlds`，控制编排类体积并保持职责清晰。
+- 测试：`WorldFirstEntryServiceTest` 14 → 17 项；`Fakes.SyncScheduler` 增加 `dropNextEntity`/`dropNextForeignEntity`/`droppedEntity` 模拟 Folia 异步回调后实体任务被静默退休。修复前新增 2 项稳定失败（16 tests / 2 failures），修复后 17 项全绿。
+- 脚本：`verification/run-world-first-entry-matrix.sh` 场景 B 改用 join 圆环 `assert_join_range`（1000..7000）、`trap cleanup_matrix EXIT`、失败打印日志上下文、最终平台列表。
+- 文档：README/CHANGELOG/VERIFICATION/tutorial 明确三世界为注释模板（默认不自动开启）；修正验证与证据索引。
+
+### 0.00000000.2 验收结果
+
+- 自动门禁：JDK17/JDK21 `mvn -B clean verify` 均 **220 tests / 0 failures / 0 errors / 0 skipped**；JDK21 `-Psecurity clean verify` 220 tests、SpotBugs 0、OSV 4 依赖 0 漏洞；默认套件连续 3 轮全绿；定向 31 tests 全绿；许可证通过。
+- 真机矩阵：`verification/logs/world-first-entry-20261221-014010-*` 与 `r9-world-first-entry-matrix.log`，Paper 26.4 + Folia 26.3 场景 A/B 全部 PASS。
+- 最终干净 JDK21 JAR **5,729,841 字节 SHA-256 `fc23bf4d5bb532d2dd8cb06a8cd917543eff0ba937bd208051ec31f280c8a727`**。
+- 说明：本轮真实复跑为按世界首次进入矩阵与 220 项自动化门禁；Velocity 代理三节点与 2s 延迟 RTP 真机未在本轮另行复跑，历史记录保留且不冒充本轮结果。
+
 ## 0.0000000 按世界首次进入（first-entry）功能增强交付（2026-12-20/21）
 
 对象：`https://github.com/3368488233/XrWarp/` 版本 2.3.2，基线提交 `9714b644e36cede71903f7bc9927bada4c1bc962`。需求：主世界、下界、末地各自独立配置“玩家第一次进入该世界”的一次性随机落点，正方形 `-5000..5000`（10000×10000），并与全服首次进服同世界协调只执行一次；同时全库审计、性能优化、清理、测试、Paper 26.4 / Folia 26.3 真机验证与文档同步。

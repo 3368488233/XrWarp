@@ -92,3 +92,13 @@
 - `r8-license.log`：`verification/verify-license.sh target/XrWarp-2.3.2.jar` 退出 0；`r8-world-first-entry-unit.log`：首次进入定向 21 tests（含 Folia 丢任务自愈回归）全绿。
 - `github-actions-release-2.3.2-first-entry.txt`：提交 `dd24023` 的最终发布记录（tag `v2.3.2`、Release id `490222564`、CI run `50653841846`、Release run `50653867420`、三资产大小与 SHA-256、下载 `sha256sum -c` 两项 OK）；`r8-license-final-release.log`：下载后的 Release JAR 许可证校验退出 0。
 - 已清理本功能开发过程中产生的失败/过期矩阵目录（003247 等）；仅保留最终修复后一次完整 PASS 的 004819 证据。Folia 区域转移静默丢任务缺陷及其修复详见 `VERIFICATION.md` 第 0.0000000 节与 `REMEDIATION_REPORT.md`。
+
+## 第二轮深审（Folia 阶段级丢任务自愈与首入可靠性加固，2026-12-21）
+
+- `world-first-entry-20261221-014010-{Paper-26.4,Folia-26.3}--{A,B}-*`：最终干净 JDK21 JAR 上无头机器人真实矩阵，Paper 26.4 + Folia 26.3 场景 A（三世界各一次、回访/退服重进不重复、H2 三行 DONE/0 PENDING、坐标一致）与场景 B（全服首登按 join 圆环 1000..7000、仅一次、first_join 与 world_visits 一致）全 PASS；`r9-world-first-entry-matrix.log` 为完整 stdout。旧 `004819` 为上一轮历史 PASS 证据保留。
+- `r9-jdk17-verify.log`、`r9-jdk21-verify.log`：JDK17/JDK21 `mvn -B clean verify`，均 220 tests / 0 failures / 0 errors / 0 skipped / BUILD SUCCESS。
+- `r9-jdk21-security-verify.log`：JDK21 `mvn -B -Psecurity clean verify`，220 tests、`BugInstance size is 0`、OSV 4 个运行时依赖 0 漏洞、许可证通过。
+- `r9-default-round2.log`、`r9-default-round3.log`：JDK21 默认套件连续重复轮次（与 `r9-jdk21-verify.log` 合计 3 轮全绿）。
+- `r9-world-first-entry-unit.log`：定向 31 tests 全绿（WorldFirstEntryServiceTest 17 含 3 项新回归、WorldVisitStoreTest 5、WorldFirstEntryConfigTest 2、NewMechanicsTest 5、ArchitectureGuardTest 2）。
+- `r9-license.log`：`verify-license.sh target/XrWarp-2.3.2.jar` 退出 0；`r9-final-sha.txt`：最终 JAR SHA-256 `fc23bf4d5bb532d2dd8cb06a8cd917543eff0ba937bd208051ec31f280c8a727`。
+- 失败/调试中间日志（012943 部分环节、013632 单 Paper 调试）已删除，不计入最终验收。

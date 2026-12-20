@@ -4,6 +4,52 @@
 
 > 版本说明：本文件顶部新增“第 0 节 2.3.2 最终验收”，这是 2.3.2 的最终有效证据。第 1–6 节保留为 2.3.1 已发布版本的完整历史验证记录（含其 115 tests 与 2.3.1 Release 信息）；凡与 2.3.2 冲突处，以第 0 节与 2.3.2 构建/真机日志为准。
 
+## 0.00000000 第二轮深审：Folia 阶段级丢任务自愈与首入可靠性加固（2026-12-21 01:10 – 02:00 +08:00）
+
+本节是在上一节按世界首次进入功能交付后的继续深审加固，针对“极致性能、全功能正确、可维护、可测试”的追加检查；未回退上一节及更早已有关闭项。
+
+### 0.00000000.1 审计发现与“先失败 → 修复”
+
+- **发现（Folia 阶段级静默丢任务）**：原 watchdog 只恢复 `beginRan=false` 的首投递；若认领回调后回实体线程启动搜索、搜索/区块加载后回实体线程、`teleportAsync` 成功后的落点核对任务被 Folia 静默退休，尝试会永久停在 `active`/PENDING（玩家退出后 watchdog 不再扫描，更无法恢复）。此外传送已接受但核对任务丢失时，退出路径因 `teleporting=true` 仅标记取消而不收口。
+- **先失败证据**：修改生产代码前新增 2 项回归并运行 `mvn -B -Dtest=WorldFirstEntryServiceTest test`，结果 **16 tests / 2 failures / 0 errors**：
+  - `watchdogRecoversWhenAsyncContinuationTaskIsSilentlyDroppedAfterClaim`：断言 `world_nether` 最终 DONE 失败（认领成功后实体任务被丢弃，旧 watchdog 不处理 `beginRan=true`）。
+  - `watchdogRecoversWhenPostTeleportVerificationTaskIsSilentlyDropped`：断言最终 DONE 失败（`teleportAsync` 成功但落点核对任务被丢弃，旧代码永久卡住）。
+- **修复**：
+  - `WorldFirstEntryService` 增加 `Stage`（QUEUED/CLAIMING/SEARCH_QUEUED/SEARCHING/CHUNK_WAIT/TELEPORTING/VERIFYING）与每阶段时间戳；`WorldFirstEntryWatchdog.recoverStalled` 按阶段处理：CLAIMING/SEARCH_QUEUED 超 2 秒释放旧认领重新进入；SEARCHING 超 `timeout-ms+3.5s`、CHUNK_WAIT 超 7 秒同样释放重试；TELEPORTING 超 12 秒失败收口；VERIFYING 超 1.5 秒重新投递 `verifyTeleportResult`。
+  - `onTeleportAccepted` 记录阶段并追加 40 tick（2 秒）兜底收口；`onQuit` 对已接受传送（VERIFYING）立即按目标落点写 DONE 且不发成功文案；`shutdown` 对已接受传送在关闭写线程前写 DONE，其余释放认领。
+  - 拆分职责：`WorldFirstEntrySearch` 承载 `validHolder`/`prewarm`/`warnMissingWorlds`，`WorldFirstEntryService` **793 行**（上限 800）。
+- **后续回归**：修复后补充 `quitAfterAcceptedTeleportSettlesDoneEvenIfVerifyTaskWasDropped`（该测试在修复后新增，未在旧代码单独运行），验证退出时已接受传送立即 DONE、无 PENDING 泄漏、不再发文案；`WorldFirstEntryServiceTest` 17 项全绿。
+
+### 0.00000000.2 性能与测试脚本加固
+
+- **Watchdog 调度降载**：Paper/Spigot 的全局周期任务本身就在主线程，直接检查在线玩家（零额外调度任务）；Folia 改为按预算轮转分片（≤16 人每秒全量，大服预算 `max(16, ceil(N/10))`/秒，约 10 秒一轮），不再每秒为每个在线玩家投递实体任务；`PlayerChangedWorldEvent`/`onJoin`/退出即时路径不受影响。
+- **实机矩阵脚本可靠性**：场景 B 全服首登使用 `config.yml` 默认 join 圆环（1000..7000），原脚本误用 `±5000` 断言导致随机落点 5284 时误报失败；改为独立 `assert_join_range` 校验真实圆环与 Y 范围（未放宽 first-entry ±5000 与数据库一致断言）。新增 `trap cleanup_matrix EXIT` 防止失败遗留服务端/机器人/临时目录；失败输出服务端日志上下文；最终 PASS 行标明实际平台矩阵；清理失败/调试遗留日志（012943、013632）。
+- **文档纠偏**：`worlds.yml` 三世界模板为注释状态（默认不自动开启，与 `WorldFirstEntryConfigTest.bundledConfigHasNoActiveFirstEntryAndMessagesProvideDefaultKey` 一致），修正 README/CHANGELOG/VERIFICATION/教程中“默认启用三世界”的错误表述。
+
+### 0.00000000.3 自动化门禁真实结果
+
+| 命令 | 结果 | 证据 |
+|---|---|---|
+| JDK21 `mvn -B clean verify` | **BUILD SUCCESS**；**220 tests / 0 failures / 0 errors / 0 skipped**；01:05 min | `r9-jdk21-verify.log` |
+| JDK17 `mvn -B clean verify` | **BUILD SUCCESS**；**220 tests / 0 failures / 0 errors / 0 skipped**；01:05 min | `r9-jdk17-verify.log` |
+| JDK21 `mvn -B -Psecurity clean verify` | **BUILD SUCCESS**；220 tests；`BugInstance size is 0`；OSV 4 个运行时依赖 0 漏洞；许可证通过；01:25 min | `r9-jdk21-security-verify.log` |
+| 默认套件 JDK21 连续 3 轮 | 3/3 轮 220 tests / 0 failures / 0 errors / 0 skipped | `r9-jdk21-verify.log`、`r9-default-round2.log`、`r9-default-round3.log` |
+| 定向回归 | `WorldFirstEntryServiceTest` 17、`WorldVisitStoreTest` 5、`WorldFirstEntryConfigTest` 2、`NewMechanicsTest` 5、`ArchitectureGuardTest` 2，共 31 tests 全绿 | `r9-world-first-entry-unit.log` |
+| 许可证 | `verify-license.sh target/XrWarp-2.3.2.jar` 退出 0 | `r9-license.log` |
+| 最终构建 | 干净 JDK21 JAR **5,729,841 字节**，SHA-256 `fc23bf4d5bb532d2dd8cb06a8cd917543eff0ba937bd208051ec31f280c8a727` | `r9-final-sha.txt`、`r9-jdk21-verify.log` |
+
+### 0.00000000.4 真实服务端矩阵（无头机器人，当次真实运行）
+
+命令：`bash verification/run-world-first-entry-matrix.sh`，日志目录 `verification/logs/world-first-entry-20261221-014010-*` 与 `r9-world-first-entry-matrix.log`（最终干净 JDK21 JAR）。
+
+| 平台 | 场景 A：三世界独立首次进入 | 场景 B：全服首登协调 |
+|---|---|---|
+| Paper 26.4 | 主世界 `-3285,72,-241` → 下界 `301,58,4927` → 末地 `608,64,-4304`；回访/退服重进不重复；H2 三行 DONE、0 PENDING，DB 与机器人落点一致 | 全服首登 `-6152.50,90,1711.50`（距圆心 6386.1 在 1000..7000 内）；仅一次、无二次传送；`first_join=(-6153,90,1712)` 与 `world_visits` 一致 |
+| Folia 26.3 | 主世界 `2526,63,4912` → 下界 `2716,86,3186` → 末地 `668,63,850`；回访/退服重进不重复；H2 三行 DONE、0 PENDING，DB 与机器人落点一致 | 全服首登 `3624.50,71,608.50`（距圆心 3675.2）；`first_join=(3625,71,609)` 与 `world_visits` 一致 |
+
+- 调试过程中一次场景 B 因旧脚本误用 ±5000 断言报错（落点 `2031.5,64,5284.5`，距圆心 6330 属合法 join 圆环），已修复为按 join 圆环校验并重跑两端全流程 PASS；失败目录/单端调试日志未作为最终验收证据（已删除）。
+- 本轮未重跑 Velocity 代理三节点与 2s 延迟 RTP 真机（历史第 0.000000 节记录保留，不冒充本轮复跑）；相关逻辑继续由 220 项默认套件覆盖。
+
 ## 0.0000000 按世界首次进入（first-entry）功能增强与全库验收（2026-12-20 23:40 – 2026-12-21 01:05 +08:00）
 
 本节为 2.3.2 当前最终代码的功能增强与验收记录，覆盖独立“按世界首次进入”模块、Folia 26.3 watchdog 自愈、点池公平补货修复、全量测试门禁与真实服务端矩阵。此前第七轮 P1-01/P2-01 整改结论与第一至五轮修复均保持未回退，完整历史见下文第 0.000000 节及以后。

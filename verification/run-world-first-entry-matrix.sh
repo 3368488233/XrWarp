@@ -48,6 +48,19 @@ if not (float(min_y) - 2 <= y <= float(max_y) + 2): raise SystemExit(f'{label} Y
 print(f'{label} 坐标在界内：{x:.2f} {y:.2f} {z:.2f} ({where})')
 PY
 }
+assert_join_range() { python3 - "$1" "$2" "$3" <<'PY'
+import math, sys
+label, xyz, where = sys.argv[1:]
+parts = xyz.split()
+if len(parts) != 3: raise SystemExit(f'{label} 坐标缺失：{xyz!r}')
+x, y, z = map(float, parts)
+d = math.hypot(x, z)
+# 场景 B 使用 config.yml 默认 join 圆环：min-distance=1000、max-distance=7000、Y 30..200，与 first-entry ±5000 无关。
+if not (998.0 <= d <= 7002.0): raise SystemExit(f'{label} 距圆心超出 1000..7000：d={d:.2f} {xyz}')
+if not (28.0 <= y <= 202.0): raise SystemExit(f'{label} Y 超出 30..200：{y}')
+print(f'{label} 坐标符合 join 圆环 1000..7000：{x:.2f} {y:.2f} {z:.2f} d={d:.1f} ({where})')
+PY
+}
 write_configs() {
   local work="$1" join_enabled="$2" world_mode="$3"
   cp "$ROOT/src/main/resources/config.yml" "$work/plugins/XrWarp/config.yml"
@@ -134,6 +147,14 @@ kill_bot() {
   fi
   BOT_PID=""
 }
+cleanup_matrix() {
+  set +e
+  kill_bot 2>/dev/null || true
+  stop_server 2>/dev/null || true
+  rm -rf "$TMP_ROOT" 2>/dev/null || true
+}
+trap cleanup_matrix EXIT
+
 start_bot() {
   local port="$1" player="$2" mcver="$3" log="$4" life="$5" stopf="$6"
   rm -f "$stopf"
@@ -144,7 +165,11 @@ check_server_log_clean() {
   local log="$1"
   local bad
   bad="$(grep -naE 'Exception|ERROR|SEVERE|ThreadAccess|调度失败|未处理异常|Error occurred while enabling|Could not load' "$log" | head -20 || true)"
-  if [ -n "$bad" ]; then echo "服务端日志存在异常/错误：${bad}" >&2; return 1; fi
+  if [ -n "$bad" ]; then
+    echo "服务端日志存在异常/错误：${bad}" >&2
+    sed -n '44,56p' "$log" >&2 || true
+    return 1
+  fi
 }
 query_db() {
   local work="$1" sql="$2"
@@ -270,7 +295,7 @@ PY
   sleep 4
   if grep -qa '你第一次来到这个世界' "$bot3"; then echo "场景 B 在全服首登后重复触发按世界首次进入" >&2; kill_bot; stop_server || true; return 1; fi
   local pos_join; pos_join="$(last_pos_of "$bot3" overworld)" || { echo '场景 B 无 POS' >&2; return 1; }
-  assert_range "全服首登落点" "$pos_join" 30 200 "$label-B"
+  assert_join_range "全服首登落点" "$pos_join" "$label-B"
   kill_bot
   stop_server || { echo "场景 B 服务端未正常关闭" >&2; return 1; }
   check_server_log_clean "$server_log"
@@ -308,4 +333,4 @@ for item in "${ITEMS[@]}"; do
   run_platform "$label" "$source_dir" "$mc_version"
 done
 rm -rf "$TMP_ROOT"
-echo "按世界首次进入实机矩阵全部 PASS（Paper 26.4 + Folia 26.3）"
+echo "按世界首次进入实机矩阵全部 PASS（平台：${MATRIX}）"
