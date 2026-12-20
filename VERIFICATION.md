@@ -4,6 +4,56 @@
 
 > 版本说明：本文件顶部新增“第 0 节 2.3.2 最终验收”，这是 2.3.2 的最终有效证据。第 1–6 节保留为 2.3.1 已发布版本的完整历史验证记录（含其 115 tests 与 2.3.1 Release 信息）；凡与 2.3.2 冲突处，以第 0 节与 2.3.2 构建/真机日志为准。
 
+## 0.000000 第七轮独立评审 93.0/A → P1-01/P2-01 整改验证（2026-12-20 12:20–13:40 +08:00）
+
+独立评审基线：默认分支 `main`、版本 2.3.2、源码归档 SHA-256 `5abb7506605b8865eaf507c98144657fadbc8ffe320020a7d5439a19ba4cf12a`，评审 93.0/100、等级 A、0 阻断，待整改 P1-01（旧出生事件事后 setter 冒充生效/伪记 DONE）与 P2-01（`StartupReadinessRaceTest` 反复开闭 H2 文件在隔离环境只读）。**以下均为本轮真实运行输出**，日志位于 `verification/logs/`；上一轮延迟 RTP 落点复检、配置原子迁移/损坏保留旧快照、异步就绪 Public API/`whenReady`、Paper 26 动态 Tab 补全、事件驱动 30s 启动测试全部保留并在 195 项默认套件中回归通过。
+
+### 0.000000.1 先失败后修复证据与修改位置
+
+- **P1-01 旧出生事件语义失败回归**：先在未修复生产代码上新增真实服务器消费时序回归，`r7-baseline-new-regressions-fail.log` 记录 `StartupReadinessRaceTest` 7 tests / 4 failures：旧异步出生事件在派发返回后被事后改写为计划点、仅 spawn+join 同样被改写、重复登录会话实际位置仍为默认点、`completeStartup` 前取得的旧 `HandlerList` 快照事件在 ready 后丢失（位置 0）。修复后同组回归及新增语义回归共 **10 项 / 0 failures**（`r7-targeted-six.log`、`r7-jdk21-verify.log`）。原 Linux 基线 `r7-baseline-current-isolated.log` 3 tests 全绿（评审所述 Windows/H2 只读问题本机 Linux 不复现，故 P2-01 不伪造本地失败现场，直接按代码根因修复并在下文以连续多轮与独立仓库验证）。
+- **P1-01 常驻事件门控、显式降级补偿与并发边界**：
+  - `StartupEventBuffer.java:171-268`：启动期缓冲监听在成功启用期间**常驻不注销**；启动期、重放期、实时路径共用 `route()`/插件锁。`completeStartupAndDrain()` 在运行时装配完成后取走快照；若快照非空则保持重放态，新事件继续入同队列；`finishReplayBatchAndDrain()` 逐批排空，队列为空时在同一把插件锁内原子置 `live=true`，之后事件在原回调栈实时直通。`completeStartup` 与任何已取得旧 `HandlerList` 快照的并发派发不会丢事件或重复处理。
+  - `StartupEventBuffer.java:188-203` 与 `StartupReplayCoordinator.java:88-145`：实时路径 prelogin→`FirstJoinService.onPreLogin`、spawn→`handleLiveSpawn`（仍在原生回调栈内同步 setter）、join→`AnimationRecovery.onJoin` + `FirstJoinService.onJoin`、quit→`FirstJoinService.onQuit`；插件不再注册第二套首登/动画恢复 join 监听，`FirstJoinService.registerBridged` 只初始化反射桥。
+  - `FirstJoinService.java:272-306` 与 `FirstJoinCompensation.java`：启动期已派发完毕的 spawn 重放改走 `observeStartupSpawn`，**绝不调用旧事件 setter**，只登记 `SpawnObservation(rewrote=false, startupDeferred=true)`；进服 1 tick 后 `finalizeFirstJoin`（`:614-695`）通过 `FirstJoinCompensation.compensate` 执行真实 `player.teleport(target, TeleportCause.PLUGIN)` 并核对 4 格容差。成功才写计划点为 DONE/重生点并通知“安家”；失败不写重生点、不发成功消息，如实把真实落点写 DONE 并警告。
+  - `FirstJoinService.java:257-270,357-368,614-695`：会话令牌 `sessions` 在退出/重新登录/新计划发布时替换或清除，迟到的 1 tick 回调校验令牌，确保重复登录/退出旧会话不污染新会话；`StartupReplayCoordinator.java:48-65,115-145` 将启动期 spawn 的 `newPlayerHint` 传给 prelogin 重放，避免真实服务端已把 `hasPlayedBefore` 落盘为 true 时误走老玩家分支。
+  - `StartupStorageLoader.java` + `XrWarpPlugin.java:140-160,230-282`：首登存储 `load()`、旧 TSV 与 2.1 H2 迁移提前到启动 IO 阶段，`READY` 发布前完成，避免 live prelogin 撞上“已 READY 但存储未加载”假就绪窗口；`replayBatchComplete()` 接续排空重放期间新入队事件。
+  - 新增支撑类：`FirstJoinCompensation.java`（补偿传送与位置核对，失败如实返回）、`FirstJoinSpawnApi.java`（异步出生事件反射解析/改写）、`StartupStorageLoader.java`（启动期首登存储准备）；`FirstJoinService.java` 790 行、`XrWarpPlugin.java` 767 行，均在架构守卫上限内。
+- **P2-01 种子夹具修复**：`StartupReadinessRaceTest.java:897-915` 每个 Harness 使用独立 H2 内存库 `mem:xrwarp_race_<uuid>`（`DB_CLOSE_DELAY=-1`），`ensureSeedStore()` 只打开一次 `Database`/`FirstJoinStore` 并复用于全部 `seedPending`，在 `Harness.close` 统一清理；断言失败信息明确区分“同一存储实例连续 seed 不得降级为只读”。不再对同一文件反复 open/close，不降低断言、不跳过测试。
+- **新增回归**：`StartupReadinessRaceTest.java:247-617` 覆盖旧事件派发返回后立即固定 `serverChosenLocation`、仅 spawn+join、补偿传送失败如实记录真实落点、重复登录/退出只结算最新会话、`completeStartup` 前旧 `HandlerList` 快照不丢且在实时回调栈改写有效落点、启动期间 `hasPlayedBefore` 翻转仍建立首登计划、8 个玩家事件与 `completeStartup` 并发派发不丢不重；另保留取消/损坏启动清理测试。类内共 **10 tests**。
+
+### 0.000000.2 统一验收命令真实结果
+
+| 命令/项目 | 真实结果 | 证据 |
+|---|---|---|
+| JDK17 `mvn -B clean verify` | **BUILD SUCCESS**；**195 tests / 0 failures / 0 errors / 0 skipped**；10 组 JaCoCo 全部通过；许可证校验通过；总耗时 01:00 min | `r7-jdk17-verify.log` |
+| JDK21 `mvn -B clean verify` | **BUILD SUCCESS**；**195 tests / 0 failures / 0 errors / 0 skipped**；总耗时 01:01 min | `r7-jdk21-verify.log` |
+| JDK17/JDK21 `mvn -B -Psecurity verify` | 均 **BUILD SUCCESS**；195 tests；SpotBugs 0；OSV 4 个运行时依赖 0 漏洞；许可证通过；分别 01:12 / 01:12 min | `r7-jdk17-security-verify.log`、`r7-jdk21-security-verify.log` |
+| 默认套件连续 3 轮 `mvn -B test`（JDK21） | 3/3 轮均 **195 tests / 0 failures / 0 errors / 0 skipped**，BUILD SUCCESS | `r7-default-suite-3x.log` |
+| 定向 6 测试类（评审指定命令） | **BUILD SUCCESS**；24 tests / 0 failures / 0 errors / 0 skipped（StartupReadinessRace 10、PluginStartupLifecycle 3、PaperCommandBridge 2、DelayedRtpLandingRecheck 5、PluginConfigFiles 3、ConfigReloadFailure 1） | `r7-targeted-six.log` |
+| 定向补充（含 FirstJoinService/MainThreadStorageAffinity/ArchitectureGuard） | 28 tests / 0 failures / 0 errors / 0 skipped，BUILD SUCCESS | `r7-targeted-after-refactor.log` |
+| 全新空本地仓库 JDK21 `mvn -B -Dmaven.repo.local=/tmp/xrwarp-m2-r7-clean clean verify` | **BUILD SUCCESS**；195 tests / 0 failures / 0 errors / 0 skipped；10 组 JaCoCo 与许可证通过；`DependencyLockTest` 通过，不依赖 `~/.m2`；总耗时 05:56 min | `r7-customrepo-jdk21.log` |
+| `bash verification/verify-license.sh target/XrWarp-2.3.2.jar` | 退出 0；`LICENSE 校验通过` | `r7-license.log` |
+| 权限默认值断言 | `version: 2.3.2`、`api-version: '1.20'`；`xrwarp.rtp=true`、`xrwarp.crossserver=false`、`xrwarp.admin=false`、三个 bypass 均 false；Redis 弱密钥 fail-closed 由默认套件与跨服矩阵复验 | `r7-permission-defaults.log` |
+
+说明：默认套件 195 项运行 67 个测试类；另有真实 Redis 集成测试类 `RedisBusRealServerTest` 2 项由 `run-cross-server-matrix.sh` 单独运行，合计 197 项均有真实通过记录。最终 JDK21 干净 JAR 5,685,705 字节 SHA-256 `3e2dced7f303956afefffd673b353578e93bab41169ce1855642ebf479f4c4ce`（`clean verify` 与全新空仓库 `clean verify` 两次 JDK21 构建的 JAR 大小/哈希一致；最终发布记录以 `github-actions-release-2.3.2-r7.txt` 为准）。
+
+### 0.000000.3 真实服务端、代理与跨服矩阵
+
+| 项目 | 真实结果 | 证据 |
+|---|---|---|
+| Paper 26.4-53 + 真实客户端 26.4 | **PASS**：首登、RTP、2s 延迟 RTP 实测等待 4s、未授权 OP send 拒绝、授权 send、admin status/reload、退服重进、正常关服；首登 DONE=1；H2 36864 字节；server.log 错误关键词 0 命中 | `server-matrix-20261220-132531-Paper-26.4--*`、`r7-server-matrix.log` |
+| Folia 26.3-8 + 真实客户端 26.3 | **PASS**：全流程通过；2s 延迟 RTP 实测等待 35s；首登 DONE=1；H2 36864 字节；错误关键词 0 命中 | `server-matrix-20261220-132531-Folia-26.3--*`、`r7-server-matrix.log` |
+| 代理三节点端到端 | **PASS**：Velocity 4.3.1 + 3×Folia 26.3 a/b/c + MariaDB 10.11.20（`--skip-name-resolve --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci`）+ Redis 7.2.5 + MC 26.3；b 离开/c 加入；`xrwarp_transfers` 终态 `SUCCESS detail=目标服已接受传送`、`player_uuid=6a8802cd-4587-3b93-920f-cf1cad7bba11`；三后端错误关键词 0 | `proxy-e2e-2.3.2-r7-summary.log`、`-a/b/c-server.log`、`-client.log`、`-velocity.log`、`-db-query.txt` |
+| 跨服三节点/Redis 安全矩阵 | **PASS**：`A_SUCCESS=1 B_CONNECT=1 HLD=1 RES_OK=1 RES_FAIL=0 audit=SUCCESS`，弱密钥 4 例 fail-closed，HMAC/伪造/过期/重放拒绝，真实 Redis 回环与空闲读超时保活全部通过 | `cross-server-matrix-20261220-132835.log`、`r7-cross-server-matrix.log` |
+
+**环境抖动保留**：首轮 Folia 矩阵（13:21–13:24）第一次 RTP 成功后第二次延迟 RTP 的 24 秒实时搜索预算耗尽，客户端提示“未找到安全落点”，无 ThreadAccess/ERROR/Exception；按既有已知冷启动搜索抖动处理，失败现场保留为 `observed-flake-r7-server-matrix.log`，未计入通过证据。随后重跑 `r7-server-matrix.log` 全流程 PASS。
+
+### 0.000000.4 剩余风险、回滚与满分边界
+
+- **剩余风险**：Folia 冷启动/首次实时搜索存在已知耗时抖动（本轮首次失败现场已保留，立即重跑通过）；启动窗口每玩家最多缓存 32 条事件；启动期旧出生事件采用明确降级路径——玩家先在服务器已固定的默认出生点出现，1 tick 后补偿传送到计划点并核对实际位置，失败则如实记录真实落点、不写随机重生点/不发成功文案；`whenReady()` 回调在服务器线程完成；Velocity 4.3.1 代理协议上限仍为 MC 26.3（历史边界不变）；Windows 环境/Windows H2 只读复现不在本 Linux 执行环境内，已通过独立内存库消除同文件反复 open/close 根因并在 Linux JDK17/21 连续多轮验证，不宣称本地复跑过 Windows。
+- **回滚方案**：回退本轮到第七轮前提交 `3b9eb61`（第六轮最终发布提交）；本轮无数据库 schema、数据格式、配置键、命令/权限/消息占位符变化；`StartupStorageLoader`/`FirstJoinCompensation`/`FirstJoinSpawnApi` 为新增内部类，`FirstJoinService` 公开兼容入口与 `whenReady`/NotReady 契约保持不变。回滚后启动仍按第六轮行为运行，已有 `messages.yml`/`worlds.yml` 不覆盖语义不变。
+- **满分边界**：本报告仅提交整改证据与可复制命令，不自行修改独立评审分数；是否达到 100 分由评审方按以上日志复核。
+
 ## 0.00000 第六轮独立评审 93.0/A → P1/P2 整改验证（2026-12-19 22:40–23:40 +08:00）
 
 独立评审基线：默认分支 `main`、版本 2.3.2、源码归档 SHA-256 `84e76996789587ff13852222a688183cfbd6ab5bcdc24a18b7b40b42a6541661`，评审结论 93.0/100、等级 A、0 阻断，待整改 P1-01、P2-01、P2-02。**以下均为本轮真实运行输出**，日志在 `verification/logs/`；上一轮延迟 RTP 地形重验、配置临时文件+force+原子迁移、损坏辅助配置 fail-closed 全部保留并回归通过。当前最终源码默认测试 **188 项 / 68 个测试类**（基线 183 项，新增 `StartupReadinessRaceTest` 3 + `PaperCommandBridgeTest` 2）。

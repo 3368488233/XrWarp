@@ -1,0 +1,23 @@
+permissions:
+  xrwarp.rtp:
+    description: 允许使用随机传送
+    default: true
+  xrwarp.crossserver:
+    description: 允许使用 /xrwarp send 跨服传送（必须由权限插件显式授予）
+    default: false
+  xrwarp.admin:
+    description: 允许使用 XrWarp 管理命令（必须由权限插件显式授予）
+    default: false
+  xrwarp.rtp.animation.bypass:
+    description: 跳过随机传送动画，直接传送到落点
+    default: false
+version: 2.3.2
+main: com.xrwarp.XrWarpPlugin
+api-version: '1.20'
+    permission: xrwarp.admin
+  xrwarp.rtp:
+  xrwarp.crossserver:
+  xrwarp.admin:
+  xrwarp.rtp.animation.bypass:
+  xrwarp.animation.bypass:
+  xrwarp.delay.bypass:

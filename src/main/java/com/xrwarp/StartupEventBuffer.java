@@ -1,5 +1,7 @@
 package com.xrwarp;
 
+import com.xrwarp.animation.AnimationRecovery;
+import com.xrwarp.module.FirstJoinService;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
@@ -24,14 +26,19 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * P1-01：最早注册的纯内存启动事件缓冲。
+ * P1-01：最早注册且在成功启用期间常驻的登录事件门控。
  *
- * <p>onEnable 在提交配置/数据库启动 IO 之前注册本监听器，只做内存记录、不触碰磁盘：
- * 早登录玩家的 AsyncPlayerPreLoginEvent、AsyncPlayerSpawnLocationEvent/旧 PlayerSpawnLocationEvent、
- * PlayerJoinEvent、PlayerQuitEvent 按玩家原顺序缓存。配置与数据库完全就绪、运行时监听器
- * 全部注册后，插件在同一把锁内关闭缓冲并取出事件队列，随后在就绪后按原顺序重放：
- * prelogin 在启动 IO 线程补跑（原登录线程语义，避免主线程 JDBC），spawn/join 回到主线程；
- * 只有 spawn/join 而没有 prelogin 的新玩家会先补跑一次登录计划，保证首次进服只处理一次。</p>
+ * <p>启动期（配置/数据库 IO 与运行时装配期间）只做内存缓冲，不触碰磁盘。配置与数据库
+ * 完全就绪、运行时服务装配完成后，插件在同一把锁内进入重放阶段并取走快照；重放期间
+ * 新到的登录事件继续进入同一队列，由 {@link #finishReplayBatchAndDrain()} 接续重放，
+ * 直到队列清空才原子切换到实时直通。运行时首登监听不再单独注册，所有 prelogin/spawn/
+ * join/quit 都经由本门控唯一分派，因此在 completeStartup 与 HandlerList 快照并发时
+ * 不存在“缓冲已关闭但运行时监听尚未进入旧快照”的丢事件窗口，也不会重复处理。</p>
+ *
+ * <p>启动期已派发完毕的旧 AsyncPlayerSpawnLocationEvent/PlayerSpawnLocationEvent 不会被
+ * 事后 setter 改写：服务器在监听器返回时已经固定了真实初始落点。重放只登记“启动期出生
+ * 事件已过期”的事实，由首登服务在玩家进服后通过明确补偿传送到计划点并核对实际位置，
+ * 绝不伪造 DONE/已改写。就绪后的实时出生事件仍在原回调栈内同步改写有效落点。</p>
  */
 @SuppressWarnings("deprecation")
 final class StartupEventBuffer implements Listener {
@@ -48,7 +55,9 @@ final class StartupEventBuffer implements Listener {
 
     private final XrWarpPlugin plugin;
     private final LinkedHashMap<UUID, ArrayDeque<BufferedEvent>> pending = new LinkedHashMap<>();
-    private boolean accepting = true;
+    /** 仅在队列已清空且启动完成时置 true；此后事件在回调线程实时直通。 */
+    private boolean live;
+    private boolean closed;
     private boolean registered;
 
     private Method asyncIsNewPlayer;
@@ -60,12 +69,13 @@ final class StartupEventBuffer implements Listener {
         this.plugin = plugin;
     }
 
-    /** 尽早注册：注解事件负责 prelogin/join/quit，出生事件按 FirstJoinService 相同优先级反射注册。 */
+    /** 尽早注册：注解事件负责 prelogin/join/quit，出生事件按首登服务相同优先级反射注册。 */
     void register() {
         PluginManager manager = Bukkit.getPluginManager();
         if (manager == null) return;
         synchronized (plugin) {
-            accepting = true;
+            closed = false;
+            live = false;
             pending.clear();
         }
         try {
@@ -116,30 +126,26 @@ final class StartupEventBuffer implements Listener {
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPreLogin(AsyncPlayerPreLoginEvent event) {
         if (event == null || event.getUniqueId() == null) return;
-        capture(event.getUniqueId(), Kind.PRELOGIN, event, false);
+        route(event.getUniqueId(), Kind.PRELOGIN, event, false);
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onJoin(PlayerJoinEvent event) {
         if (event == null || event.getPlayer() == null) return;
         Player player = event.getPlayer();
-        capture(player.getUniqueId(), Kind.JOIN, event, !player.hasPlayedBefore());
+        route(player.getUniqueId(), Kind.JOIN, event, !player.hasPlayedBefore());
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onQuit(PlayerQuitEvent event) {
         if (event == null || event.getPlayer() == null) return;
-        UUID uuid = event.getPlayer().getUniqueId();
-        synchronized (plugin) {
-            if (!accepting) return;
-            pending.remove(uuid);
-        }
+        route(event.getPlayer().getUniqueId(), Kind.QUIT, event, false);
     }
 
     private void captureLegacySpawn(PlayerSpawnLocationEvent event) {
         if (event == null || event.getPlayer() == null) return;
         Player player = event.getPlayer();
-        capture(player.getUniqueId(), Kind.SPAWN, event, !player.hasPlayedBefore());
+        route(player.getUniqueId(), Kind.SPAWN, event, !player.hasPlayedBefore());
     }
 
     private void captureAsyncSpawn(Event event) {
@@ -155,45 +161,93 @@ final class StartupEventBuffer implements Listener {
             if (profile == null) return;
             Object id = profileGetId.invoke(profile);
             if (id instanceof UUID uuid) {
-                capture(uuid, Kind.SPAWN, event, isNew);
+                route(uuid, Kind.SPAWN, event, isNew);
             }
         } catch (Throwable failure) {
             logger().log(Level.FINE, "启动缓冲读取异步出生事件失败，已忽略本次捕获", failure);
         }
     }
 
-    private void capture(UUID uuid, Kind kind, Event event, boolean newPlayerHint) {
+    private void route(UUID uuid, Kind kind, Event event, boolean newPlayerHint) {
         if (uuid == null || event == null) return;
         synchronized (plugin) {
-            if (!accepting) return;
-            ArrayDeque<BufferedEvent> queue = pending.computeIfAbsent(uuid, key -> new ArrayDeque<>());
-            // 单个玩家启动窗口内的登录链路最多几个事件；设置上限避免异常重放导致无界缓存。
-            if (queue.size() < 32) {
-                queue.addLast(new BufferedEvent(kind, event, newPlayerHint));
+            if (closed) return;
+            if (!live) {
+                ArrayDeque<BufferedEvent> queue = pending.computeIfAbsent(uuid, key -> new ArrayDeque<>());
+                // 单个玩家启动窗口内的登录链路最多几个事件；设置上限避免异常重放导致无界缓存。
+                if (queue.size() < 32) {
+                    queue.addLast(new BufferedEvent(kind, event, newPlayerHint));
+                }
+                return;
             }
+        }
+        dispatchLive(kind, event);
+    }
+
+    /** 实时路径：回调线程同步执行，出生事件必须在服务器读取 getSpawnLocation 之前完成改写。 */
+    private void dispatchLive(Kind kind, Event event) {
+        if (!plugin.replayActive()) return;
+        try {
+            FirstJoinService firstJoin = plugin.replayFirstJoin();
+            if (kind == Kind.PRELOGIN && event instanceof AsyncPlayerPreLoginEvent preLogin) {
+                if (firstJoin != null) firstJoin.onPreLogin(preLogin);
+            } else if (kind == Kind.SPAWN) {
+                if (firstJoin != null) firstJoin.handleLiveSpawn(event);
+            } else if (kind == Kind.JOIN && event instanceof PlayerJoinEvent join) {
+                AnimationRecovery recovery = plugin.replayAnimationRecovery();
+                if (recovery != null) recovery.onJoin(join);
+                if (firstJoin != null) firstJoin.onJoin(join);
+            } else if (kind == Kind.QUIT && event instanceof PlayerQuitEvent quit) {
+                if (firstJoin != null) firstJoin.onQuit(quit);
+            }
+        } catch (Throwable dispatchError) {
+            logger().log(Level.WARNING, "实时处理登录事件失败（kind=" + kind + "）："
+                    + plugin.replayRootMessage(dispatchError), dispatchError);
         }
     }
 
     /**
-     * 必须在持有插件锁且运行时监听器已全部注册后调用：同一临界区关闭 accepting 并取走快照，
-     * 此后新事件只走运行时监听器，不会与重放重复。
+     * 必须在持有插件锁且运行时服务全部装配后调用：关闭启动缓冲并取走早期快照。
+     * 若快照非空则门控保持重放态（新事件继续入队），由重放协调器逐批接续；若为空则立即切实时。
      */
-    List<PlayerEvents> finishAndDrain() {
+    List<PlayerEvents> completeStartupAndDrain() {
         synchronized (plugin) {
-            accepting = false;
-            List<PlayerEvents> out = new ArrayList<>(pending.size());
-            for (Map.Entry<UUID, ArrayDeque<BufferedEvent>> entry : pending.entrySet()) {
-                out.add(new PlayerEvents(entry.getKey(), List.copyOf(entry.getValue())));
-            }
-            pending.clear();
+            if (closed) return List.of();
+            List<PlayerEvents> out = drainPendingLocked();
+            live = out.isEmpty();
             return out;
         }
     }
 
-    /** 停用/启动失败清理：关闭缓冲、取消注册所有早期监听，不遗留任何线程或事件。 */
+    /**
+     * 重放协调器完成一批事件后调用：取走重放期间新入队的事件；队列为空时原子切换实时直通。
+     * 因与 route() 共用插件锁，不会在“最后一次排空”和“开启实时”之间丢事件。
+     */
+    List<PlayerEvents> finishReplayBatchAndDrain() {
+        synchronized (plugin) {
+            if (closed) return List.of();
+            List<PlayerEvents> out = drainPendingLocked();
+            if (out.isEmpty()) live = true;
+            return out;
+        }
+    }
+
+    private List<PlayerEvents> drainPendingLocked() {
+        List<PlayerEvents> out = new ArrayList<>(pending.size());
+        for (Map.Entry<UUID, ArrayDeque<BufferedEvent>> entry : pending.entrySet()) {
+            if (!entry.getValue().isEmpty()) {
+                out.add(new PlayerEvents(entry.getKey(), List.copyOf(entry.getValue())));
+            }
+        }
+        pending.clear();
+        return out;
+    }
+
+    /** 停用/启动失败清理：关闭门控、取消注册所有早期监听，不遗留任何线程或事件。 */
     void shutdown() {
         synchronized (plugin) {
-            accepting = false;
+            closed = true;
+            live = false;
             pending.clear();
         }
         try {

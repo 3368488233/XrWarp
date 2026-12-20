@@ -1,5 +1,20 @@
 # 版本变更记录
 
+## 2.3.2 — 2026-12-20 第七轮独立评审 93.0/A P1-01/P2-01 整改
+
+### 修复
+
+- **P1-01 启动期旧出生事件不再事后改写冒充生效**：`StartupEventBuffer` 改为成功启用期间常驻事件门控，启动/重放/实时共用同一队列与插件锁；`completeStartupAndDrain()` 取启动快照后若队列非空保持重放态，`finishReplayBatchAndDrain()` 逐批排空并在队列为空时同一锁内原子切实时，关闭旧 `HandlerList` 快照与 `completeStartup` 并发丢事件窗口。启动期已派发完毕的旧 `AsyncPlayerSpawnLocationEvent`/旧 `PlayerSpawnLocationEvent` 只登记过期事实，绝不调用旧 setter；进服 1 tick 后由新增 `FirstJoinCompensation` 真实传送到计划点并核对实际位置，成功才写计划点 DONE/重生点与“安家”提示，失败则如实记录真实落点 DONE、不写随机重生点、不发成功文案。新增会话令牌防止重复登录/退出旧回调污染新会话；启动期 spawn 的 `newPlayerHint` 传入 prelogin 重放，避免 `hasPlayedBefore` 翻转误走老玩家分支。新增 `StartupStorageLoader` 在启动 IO 阶段完成首登存储加载/旧 TSV/2.1 H2 迁移，`READY` 前无假就绪窗口；新增 `FirstJoinSpawnApi` 封装异步出生事件反射桥。运行时不再注册第二套首登/动画恢复 join 监听，统一由门控分派。
+- **P2-01 启动竞态测试夹具稳固化**：`StartupReadinessRaceTest.Harness` 每个测试使用独立 H2 内存库 `mem:xrwarp_race_<uuid>`，`ensureSeedStore()` 只打开一次 `Database`/`FirstJoinStore` 并复用于全部 `seedPending`，`Harness.close` 清理，不再对同一 H2 文件反复 open/close；不降低断言、不跳过测试。
+- **新增回归**：`StartupReadinessRaceTest` 从 3 项扩充到 10 项，覆盖服务器在旧 spawn 返回后立即固定真实落点、仅 spawn+join、补偿失败如实记录真实落点、重复登录/退出只结算最新会话、旧 `HandlerList` 快照事件不丢且实时同步改写、`hasPlayedBefore` 翻转仍建立首登计划、并发派发与 `completeStartup` 不丢不重。默认套件 188 → **195 tests / 67 个测试类**（另有 `RedisBusRealServerTest` 2 项由跨服矩阵运行）。
+
+### 验证
+
+- 先失败：`verification/logs/r7-baseline-new-regressions-fail.log` 记录旧代码 7 tests / 4 failures（旧事件被事后改写、仅 spawn+join 被改写、重复会话位置未补偿、旧快照事件丢失）；修复后 10/10 通过。P2-01 Linux 基线 3/3 绿（未复现 Windows 只读），按根因修复后以连续多轮及独立仓库验证。
+- JDK17/JDK21 `mvn -B clean verify` 均 BUILD SUCCESS，**195 tests / 0 failures / 0 errors / 0 skipped**，10 组 JaCoCo 与许可证通过；JDK17/JDK21 `-Psecurity verify` 均 195 tests、SpotBugs 0、OSV 4 依赖 0 漏洞；默认套件 JDK21 连续 3 轮 195 tests 全绿；评审指定定向 6 类 24 tests 全绿；许可证校验退出 0；权限默认值不变。
+- 真实矩阵：Paper 26.4-53 + MC 26.4 与 Folia 26.3-8 + MC 26.3 全 PASS（含 2s 延迟 RTP 等待 4s/35s、首登 DONE=1、错误关键词 0）；Velocity 4.3.1 + 3×Folia 26.3 + MariaDB 10.11.20（utf8mb4）+ Redis 7.2.5 三节点 PASS（`SUCCESS detail=目标服已接受传送`）；跨服三节点/Redis 安全矩阵 PASS。首轮 Folia 冷启动搜索预算抖动现场保留 `observed-flake-r7-server-matrix.log`，重跑通过。
+- 最终 JDK21 JAR 哈希与发布记录见 `VERIFICATION.md` 第 0.000000 节、`REMEDIATION_REPORT.md` 第 0.000000 节及 `verification/logs/github-actions-release-2.3.2-r7.txt`。
+
 ## 2.3.2 — 2026-12-19 第六轮独立评审 93.0/A P1/P2 整改
 
 ### 修复

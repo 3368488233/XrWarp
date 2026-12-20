@@ -147,16 +147,17 @@ public final class XrWarpPlugin extends JavaPlugin {
             if (disabling.get()) return;
             Database openedDatabase = openDatabaseOnStartupIo(snapshot);
             if (disabling.get()) {
-                if (openedDatabase != null) {
-                    try {
-                        openedDatabase.close();
-                    } catch (Throwable closeError) {
-                        getLogger().warning("启动中止时关闭数据库失败：" + rootMessage(closeError));
-                    }
-                }
+                closeQuietly(openedDatabase, getLogger());
                 return;
             }
-            runMain(() -> completeStartup(snapshot, openedDatabase));
+            StartupStorageLoader.Prepared prepared = StartupStorageLoader.load(
+                    getDataFolder(), snapshot, openedDatabase, getLogger());
+            if (disabling.get()) {
+                StartupStorageLoader.closeQuietly(prepared.store(), getLogger());
+                closeQuietly(openedDatabase, getLogger());
+                return;
+            }
+            runMain(() -> completeStartup(snapshot, openedDatabase, prepared));
         } catch (Throwable t) {
             handleStartupFailure(t);
         }
@@ -226,24 +227,28 @@ public final class XrWarpPlugin extends JavaPlugin {
     }
 
     /** 主线程只发布已加载的不可变快照并完成内存服务接线，不再接触配置文件/数据库 IO。 */
-    private void completeStartup(XrConfig.Snapshot snapshot, Database openedDatabase) {
+    private void completeStartup(XrConfig.Snapshot snapshot, Database openedDatabase,
+                                 StartupStorageLoader.Prepared prepared) {
         if (disabling.get()) {
+            StartupStorageLoader.closeQuietly(prepared.store(), getLogger());
             closeQuietly(openedDatabase, getLogger());
             return;
         }
         List<StartupEventBuffer.PlayerEvents> earlyEvents;
         try {
             config.applySnapshot(snapshot);
+            legacyH2Report = prepared.legacyReport();
             synchronized (this) {
                 if (disabling.get() || startupState == StartupState.FAILED) {
+                    StartupStorageLoader.closeQuietly(prepared.store(), getLogger());
                     closeQuietly(openedDatabase, getLogger());
                     return;
                 }
-                // 与早登录缓冲共用插件锁：运行时监听器注册期间事件只能被缓冲，
-                // 注册完成后同一临界区关闭缓冲并取出快照，保证不丢且不重复。
-                initializeRuntime(openedDatabase);
+                // 与登录事件门控共用插件锁：运行时服务装配期间事件只能入队，
+                // 装配完成后同一临界区进入重放并取出快照，队列清空前保持入队，不存在监听切换丢事件窗口。
+                initializeRuntime(openedDatabase, prepared.store());
                 StartupEventBuffer buffer = startupEventBuffer;
-                earlyEvents = buffer == null ? List.of() : buffer.finishAndDrain();
+                earlyEvents = buffer == null ? List.of() : buffer.completeStartupAndDrain();
                 startupState = StartupState.READY;
                 enabled.set(true);
             }
@@ -260,12 +265,21 @@ public final class XrWarpPlugin extends JavaPlugin {
         }
         CompletableFuture<XrWarpPlugin> future = readyFuture;
         if (future != null) future.complete(this);
-        replayEarlyEvents(earlyEvents);
+        if (!earlyEvents.isEmpty()) replayEarlyEvents(earlyEvents);
     }
 
     /** 按玩家原事件顺序重放启动窗口事件：委托给独立协调器，避免主类膨胀。 */
     private void replayEarlyEvents(List<StartupEventBuffer.PlayerEvents> events) {
         new StartupReplayCoordinator(this).replay(events);
+    }
+
+    /** 重放协调器完成一批事件后，继续排空重放期间新入队事件；队列清空才切换实时直通。 */
+    void replayBatchComplete() {
+        if (disabling.get()) return;
+        StartupEventBuffer buffer = startupEventBuffer;
+        if (buffer == null) return;
+        List<StartupEventBuffer.PlayerEvents> next = buffer.finishReplayBatchAndDrain();
+        if (!next.isEmpty() && replayActive()) replayEarlyEvents(next);
     }
 
     boolean replayActive() {
@@ -296,40 +310,10 @@ public final class XrWarpPlugin extends JavaPlugin {
         return rootMessage(error);
     }
 
-    private void initializeRuntime(Database openedDatabase) {
+    private void initializeRuntime(Database openedDatabase, FirstJoinStore openedStore) {
         database = openedDatabase;
-        firstJoinStore = new FirstJoinStore(database, getLogger());
-        // 表结构校验、旧 TSV 与旧 2.1 H2 迁移全部在专用 IO 线程串行执行，启动主线程零 JDBC。
-        submitIo("启动存储加载与旧数据迁移", () -> {
-            boolean loaded = false;
-            try {
-                loaded = firstJoinStore.load();
-            } catch (Throwable t) {
-                getLogger().warning("首次进服存储加载失败：" + rootMessage(t));
-            }
-            if (!loaded) {
-                getLogger().warning("首次进服存储不可用，首次进服将保持 fail-closed 默认出生");
-                return;
-            }
-            try {
-                firstJoinStore.migrateLegacy(new File(getDataFolder(), "first-join.tsv").toPath());
-            } catch (Throwable t) {
-                getLogger().warning("旧 TSV 首登记录迁移失败：" + rootMessage(t));
-            }
-            if (disabling.get()) return;
-            try {
-                LegacyH2Migrator.Report report = LegacyH2Migrator.migrateAll(getDataFolder().toPath(),
-                        LegacyH2Migrator.targetFile(getDataFolder().toPath(), config.storage()),
-                        firstJoinStore, getLogger());
-                legacyH2Report = report;
-                if (report.
-                        scannedFiles() > 0) {
-                    getLogger().info("旧 2.1 H2 迁移完成：" + report.summary());
-                }
-            } catch (Throwable t) {
-                getLogger().warning("旧 2.1 H2 启动迁移失败：" + rootMessage(t));
-            }
-        });
+        firstJoinStore = openedStore != null ? openedStore
+                : new FirstJoinStore(database, getLogger());
         transferRepository = new TransferRepository(database, getLogger());
 
         claims = new ClaimRegistry(this);
@@ -368,8 +352,9 @@ public final class XrWarpPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(animation, this);
         getServer().getPluginManager().registerEvents(countdown, this);
         getServer().getPluginManager().registerEvents(integration, this);
-        getServer().getPluginManager().registerEvents(animationRecovery, this);
-        firstJoin.register(this);
+        // 登录/进服/退出与两版出生事件统一由常驻 StartupEventBuffer 分派（含动画恢复 join），
+        // 首登服务只初始化桥接句柄，不再注册第二套监听，避免缓冲切换窗口丢失或重复处理。
+        firstJoin.registerBridged(this);
         crossServer.start();
 
         XrWarpCommand playerCommand = new XrWarpCommand(rtp, crossServer);

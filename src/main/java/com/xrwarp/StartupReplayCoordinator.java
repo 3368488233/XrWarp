@@ -7,18 +7,21 @@ import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Level;
 
 /**
  * P1-01 启动事件补偿执行器：按玩家原始事件顺序重放早登录事件。
  *
- * <p>prelogin 在启动 IO 线程（位于首登存储加载之后）执行，出生/进服事件回到主线程执行；
- * 没有 prelogin 但确认为新玩家的链路先补跑一次登录计划，保证首次进服只处理一次。
- * 所有执行步骤都重新检查插件 active（未停用且已就绪），启动取消/失败时不处理缓存。</p>
+ * <p>prelogin 在启动 IO 线程执行，出生/进服/退出事件回到主线程执行；没有 prelogin 但
+ * 确认为新玩家的链路先补跑一次登录计划，保证首次进服只处理一次。启动期已经派发完毕的
+ * 出生事件只登记“改写已过期、需进服后补偿传送”，绝不对旧事件对象调用 setter。
+ * 每批全部处理完成后通知门控继续排空重放期间新入队的事件，队列清空才切入实时直通。</p>
  */
 final class StartupReplayCoordinator {
 
@@ -30,44 +33,66 @@ final class StartupReplayCoordinator {
 
     void replay(List<StartupEventBuffer.PlayerEvents> events) {
         if (events == null) return;
+        List<StartupEventBuffer.PlayerEvents> chains = new ArrayList<>();
         for (StartupEventBuffer.PlayerEvents playerEvents : events) {
             if (playerEvents == null || playerEvents.playerId() == null) continue;
             List<StartupEventBuffer.BufferedEvent> list = playerEvents.events();
-            if (list == null || list.isEmpty()) continue;
+            if (list != null && !list.isEmpty()) chains.add(playerEvents);
+        }
+        if (chains.isEmpty()) {
+            plugin.replayBatchComplete();
+            return;
+        }
+        AtomicInteger remaining = new AtomicInteger(chains.size());
+        Runnable batchDone = () -> {
+            if (remaining.decrementAndGet() == 0) plugin.replayBatchComplete();
+        };
+        for (StartupEventBuffer.PlayerEvents playerEvents : chains) {
+            List<StartupEventBuffer.BufferedEvent> list = playerEvents.events();
             boolean hasPreLogin = false;
             boolean hasNewHint = false;
             for (StartupEventBuffer.BufferedEvent event : list) {
                 if (event.kind() == StartupEventBuffer.Kind.PRELOGIN) hasPreLogin = true;
                 if (event.newPlayerHint()) hasNewHint = true;
             }
-            if (!hasPreLogin && hasNewHint) {
-                runPreLogin(playerEvents.playerId(), null,
-                        () -> plugin.replayRunMain(() -> replayOnMain(playerEvents.playerId(), list, 0)));
+            UUID playerId = playerEvents.playerId();
+            boolean knownNew = hasNewHint;
+            if (!hasPreLogin && knownNew) {
+                runPreLogin(playerId, null, true, () -> plugin.replayRunMain(
+                        () -> replayOnMain(playerId, list, 0, knownNew, batchDone)));
             } else {
-                plugin.replayRunMain(() -> replayOnMain(playerEvents.playerId(), list, 0));
+                plugin.replayRunMain(() -> replayOnMain(playerId, list, 0, knownNew, batchDone));
             }
         }
     }
 
-    private void replayOnMain(UUID playerId, List<StartupEventBuffer.BufferedEvent> events, int index) {
-        if (!plugin.replayActive()) return;
-        while (index < events.size()) {
-            StartupEventBuffer.BufferedEvent event = events.get(index++);
+    private void replayOnMain(UUID playerId, List<StartupEventBuffer.BufferedEvent> events,
+                              int index, boolean knownNewPlayer, Runnable batchDone) {
+        if (!plugin.replayActive()) {
+            batchDone.run();
+            return;
+        }
+        int cursor = index;
+        while (cursor < events.size()) {
+            StartupEventBuffer.BufferedEvent event = events.get(cursor++);
             if (event.kind() == StartupEventBuffer.Kind.PRELOGIN) {
-                int nextIndex = index;
-                runPreLogin(playerId, event.event(), () -> plugin.replayRunMain(
-                        () -> replayOnMain(playerId, events, nextIndex)));
+                int nextIndex = cursor;
+                runPreLogin(playerId, event.event(), knownNewPlayer, () -> plugin.replayRunMain(
+                        () -> replayOnMain(playerId, events, nextIndex, knownNewPlayer, batchDone)));
                 return;
             }
             dispatch(playerId, event);
         }
+        batchDone.run();
     }
 
     private void dispatch(UUID playerId, StartupEventBuffer.BufferedEvent event) {
         try {
             FirstJoinService firstJoin = plugin.replayFirstJoin();
             if (event.kind() == StartupEventBuffer.Kind.SPAWN && firstJoin != null) {
-                firstJoin.replayStartupSpawn(event.event());
+                // 启动期事件已经派发结束，旧 setter 不再生效；只登记过期事实，
+                // join 时通过真实传送补偿并核对实际位置，绝不伪报已改写/DONE。
+                firstJoin.observeStartupSpawn(event.event(), event.newPlayerHint());
             } else if (event.kind() == StartupEventBuffer.Kind.JOIN
                     && event.event() instanceof PlayerJoinEvent join) {
                 AnimationRecovery recovery = plugin.replayAnimationRecovery();
@@ -87,16 +112,16 @@ final class StartupReplayCoordinator {
         }
     }
 
-    private void runPreLogin(UUID playerId, Event event, Runnable after) {
+    private void runPreLogin(UUID playerId, Event event, boolean knownNewPlayer, Runnable after) {
         Runnable task = () -> {
-            if (!plugin.replayActive()) return;
             try {
+                if (!plugin.replayActive()) return;
                 FirstJoinService firstJoin = plugin.replayFirstJoin();
                 if (firstJoin == null) return;
                 if (event instanceof AsyncPlayerPreLoginEvent preLogin) {
-                    firstJoin.onPreLogin(preLogin);
+                    firstJoin.replayPreLoginEventForStartup(preLogin, knownNewPlayer);
                 } else {
-                    firstJoin.replayPreLoginForStartup(playerId);
+                    firstJoin.replayPreLoginForStartup(playerId, knownNewPlayer);
                 }
             } catch (Throwable replayError) {
                 plugin.getLogger().log(Level.WARNING,

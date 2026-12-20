@@ -13,7 +13,6 @@ import com.xrwarp.store.FirstJoinStore;
 import com.xrwarp.util.Messages;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
-import org.bukkit.OfflinePlayer;
 import org.bukkit.World;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
@@ -29,7 +28,6 @@ import org.bukkit.plugin.PluginManager;
 import org.spigotmc.event.player.PlayerSpawnLocationEvent;
 
 import java.io.File;
-import java.lang.reflect.Method;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -53,9 +51,9 @@ import java.util.logging.Logger;
  * <p>床、重生锚、CMI 等正常方式设置的重生点优先：本插件只在首次进服时设置一次
  * respawn，之后不再覆盖。退服重进完全交给服务端 last location，本插件不干预。</p>
  *
- * <p>点池拿不到点时会用实时搜索兜底（采样、区块加载、WorldGuard、领地规则与 RTP 完全一致），
- * 预算受 {@code join.prepare-timeout-ms} 约束；仍然拿不到就保持默认出生，不做
- * “先站着再传送”的兜底——宁可本次不生效，也不会出现玩家明确拒绝的可见停留。</p>
+ * <p>点池拿不到点时用实时搜索兜底；仍拿不到就保持默认出生。唯一例外是异步启动窗口内
+ * 已派发完毕的旧出生事件：旧 setter 无消费者，绝不伪装已改写，而是进服后补偿传送到计划点
+ * 并核对实际位置；补偿失败如实记录真实落点，不写入从未到达的随机重生点。</p>
  */
 @SuppressWarnings("deprecation")
 public final class FirstJoinService implements Listener {
@@ -76,22 +74,20 @@ public final class FirstJoinService implements Listener {
     private final SchedulerAdapter scheduler;
     private final Logger logger;
     private final ConcurrentHashMap<UUID, FirstJoinPlan> plans = new ConcurrentHashMap<>();
-    /** 正在预取的登录令牌；退出/重登时用令牌取消旧回调，避免旧结果污染新登录。 */
+    /** 预取令牌与创建时间：退出/重登取消旧回调并清理卡死登录。 */
     private final Map<UUID, Object> preparing = new ConcurrentHashMap<>();
-    /** 预取令牌的创建时间，用于清理始终不完成的失败登录。 */
     private final Map<UUID, Long> preparingStarted = new ConcurrentHashMap<>();
-    /** 本次登录是否已经经过出生事件；value 是标记时间，用于清理失败登录留下的死 UUID。 */
-    private final Map<UUID, Long> spawnSeen = new ConcurrentHashMap<>();
+    /** 本次登录的出生事件观察结果：实时改写是否成功，或启动期旧事件已过期需补偿传送。 */
+    private record SpawnObservation(long at, boolean rewrote, boolean startupDeferred) {
+    }
+    /** 本次登录是否已经经过出生事件（含启动期旧事件过期标记），用于清理失败登录留下的死 UUID。 */
+    private final Map<UUID, SpawnObservation> spawnSeen = new ConcurrentHashMap<>();
+    /** 每个首登计划的会话令牌：退出/重新登录会替换令牌，使迟到的补偿回调不会污染新会话。 */
+    private final Map<UUID, Object> sessions = new ConcurrentHashMap<>();
     /** 出生事件与异步预取完成之间的极短临界区，保证“标记已出生”和“发布计划”不会互相插队。 */
     private final Object planLock = new Object();
-    /** 出生事件是否注册成功；失败时不再预取，避免玩家落地后被误判为“被其他插件改写”。 */
     private volatile boolean spawnHookRegistered;
-    /** Folia 的异步出生事件（Paper 内部 API）反射句柄；只在检测到 Folia 时初始化。 */
-    private Method asyncIsNewPlayer;
-    private Method asyncGetConnection;
-    private Method asyncSetSpawnLocation;
-    private Method connectionGetProfile;
-    private Method profileGetId;
+    private FirstJoinSpawnApi spawnApi;
 
     public FirstJoinService(Plugin plugin, XrConfig config, FirstJoinStore store,
                             SpotPoolManager pools, RandomEngine engine, ClaimRegistry claims,
@@ -113,14 +109,7 @@ public final class FirstJoinService implements Listener {
         }
     }
 
-    /**
-     * 注册监听。
-     *
-     * <p>Paper 26.4 的配置阶段只触发 {@code AsyncPlayerSpawnLocationEvent}；旧的
-     * {@code PlayerSpawnLocationEvent} 在真实首登中不再触发（已实测），因此优先反射注册
-     * 异步事件，只有异步事件不可用时才回退旧事件。异步事件带有连接资料，可在玩家落地前
-     * 直接改写初始出生坐标。</p>
-     */
+    /** 独立注册入口：优先异步出生事件，不可用时回退旧版出生事件。 */
     public void register(Plugin plugin) {
         PluginManager pluginManager = Bukkit.getPluginManager();
         pluginManager.registerEvents(this, plugin);
@@ -128,13 +117,34 @@ public final class FirstJoinService implements Listener {
         if (!spawnHookRegistered) {
             spawnHookRegistered = registerLegacySpawn(plugin);
         }
-        if (config.joinEnabled()) {
-            if (spawnHookRegistered) {
-                logger.info("首次进服自动落点已开启：只对从未进服的玩家生效，直接改写初始出生位置，不会先落地再传送。");
-            } else {
-                logger.warning("出生事件注册失败，首次进服自动落点不会生效；"
-                        + "玩家仍会按服务端默认出生点进入。");
+        logSpawnHookState();
+    }
+
+    /**
+     * 插件运行时桥接注册：由常驻 {@code StartupEventBuffer} 唯一分派 prelogin/spawn/join/quit，
+     * 本服务只初始化出生事件反射句柄，不向 Bukkit 注册第二套监听，避免启动门控切换窗口丢/重事件。
+     */
+    public void registerBridged(Plugin plugin) {
+        spawnApi = FirstJoinSpawnApi.probe(logger);
+        spawnHookRegistered = spawnApi != null;
+        if (!spawnHookRegistered) {
+            try {
+                Class.forName("org.spigotmc.event.player.PlayerSpawnLocationEvent");
+                spawnHookRegistered = true;
+            } catch (Throwable unavailable) {
+                logger.log(Level.FINE, "旧版出生事件不可用", unavailable);
             }
+        }
+        logSpawnHookState();
+    }
+
+    private void logSpawnHookState() {
+        if (!config.joinEnabled()) return;
+        if (spawnHookRegistered) {
+            logger.info("首次进服自动落点已开启：只对从未进服的玩家生效，同步改写初始出生位置或进服后补偿传送。");
+        } else {
+            logger.warning("出生事件注册失败，首次进服自动落点不会生效；"
+                    + "玩家仍会按服务端默认出生点进入。");
         }
     }
 
@@ -157,16 +167,11 @@ public final class FirstJoinService implements Listener {
     /** 反射注册 Paper 异步出生事件；Paper 与 Folia 26.x 共用这条路径。 */
     @SuppressWarnings("unchecked")
     private boolean registerAsyncSpawn(Plugin plugin) {
+        spawnApi = FirstJoinSpawnApi.probe(logger);
+        if (spawnApi == null) return false;
         try {
             Class<? extends Event> eventClass = (Class<? extends Event>) Class.forName(
                     "io.papermc.paper.event.player.AsyncPlayerSpawnLocationEvent");
-            Class<?> connectionClass = Class.forName("io.papermc.paper.connection.PlayerConfigurationConnection");
-            Class<?> profileClass = Class.forName("com.destroystokyo.paper.profile.PlayerProfile");
-            asyncIsNewPlayer = eventClass.getMethod("isNewPlayer");
-            asyncGetConnection = eventClass.getMethod("getConnection");
-            asyncSetSpawnLocation = eventClass.getMethod("setSpawnLocation", Location.class);
-            connectionGetProfile = connectionClass.getMethod("getProfile");
-            profileGetId = profileClass.getMethod("getId");
             Bukkit.getPluginManager().registerEvent(eventClass, this, EventPriority.MONITOR,
                     (listener, event) -> handleAsyncSpawn(event), plugin);
             logger.info("异步出生事件已注册：首次进服会在落地前改写初始位置。");
@@ -177,71 +182,8 @@ public final class FirstJoinService implements Listener {
         }
     }
 
-    /** 配置阶段没有 Player，按 UUID 取预取计划，直接改写登录出生坐标。 */
-    private void handleAsyncSpawn(Event event) {
-        UUID eventId = null;
-        try {
-            if (!Boolean.TRUE.equals(asyncIsNewPlayer.invoke(event))) return;
-            Object connection = asyncGetConnection.invoke(event);
-            if (connection == null) return;
-            Object profile = connectionGetProfile.invoke(connection);
-            if (profile == null) return;
-            Object id = profileGetId.invoke(profile);
-            if (!(id instanceof UUID uuid)) return;
-            eventId = uuid;
-            if (!config.joinEnabled()
-                    || (config.requireProvider() && !claims.hasAvailableProvider())) {
-                plans.remove(uuid);
-                return;
-            }
-            FirstJoinPlan plan;
-            synchronized (planLock) {
-                spawnSeen.put(uuid, System.currentTimeMillis());
-                plan = plans.get(uuid);
-            }
-            if (plan == null) return;
-            if (!plan.fresh(System.currentTimeMillis(), PLAN_TTL_MILLIS) || !validPlan(plan)) {
-                plans.remove(uuid, plan);
-                return;
-            }
-            // PENDING 已在异步登录阶段原子写入共享数据库；同步出生事件只读内存计划，绝不执行 JDBC。
-            World world = Bukkit.getWorld(plan.world());
-            if (world == null) {
-                plans.remove(uuid, plan);
-                return;
-            }
-            asyncSetSpawnLocation.invoke(event,
-                    new Location(world, plan.x(), plan.y(), plan.z(), plan.yaw(), plan.pitch()));
-            logger.fine("已改写首次出生位置：" + uuid + " -> " + plan.world());
-        } catch (Throwable t) {
-            // 事件改写未确定成功时，不能保留“已改写”标记；否则 onJoin 会把玩家
-            // 实际所在的默认出生点误判成“被其他插件改写”，转而写入随机重生点。
-            if (eventId != null) spawnSeen.remove(eventId);
-            // 内部 API 随版本变化时不能影响登录：忽略本次改写，玩家仍按默认出生点进入。
-            logger.log(Level.FINE, "异步出生事件处理失败，已回退默认出生点", t);
-        }
-    }
-
-    @EventHandler(priority = EventPriority.MONITOR)
-    public void onPreLogin(AsyncPlayerPreLoginEvent event) {
-        if (event == null) return;
-        UUID uuid = event.getUniqueId();
-        if (uuid == null) return;
-        // 登录被拒/功能关闭/存储不可用时也要清掉上一轮失败登录留下的计划。
-        handlePreLogin(uuid, event.getLoginResult() == AsyncPlayerPreLoginEvent.Result.ALLOWED);
-    }
-
-    /**
-     * 启动异步就绪补偿入口：早登录事件只捕获了连接资料、未注入原生 AsyncPlayerPreLoginEvent 时，
-     * 由启动缓冲按原顺序在非主线程补跑同一登录计划；保持与原 onPreLogin 完全一致的校验逻辑。
-     */
-    public void replayPreLoginForStartup(UUID uuid) {
-        if (uuid == null) return;
-        handlePreLogin(uuid, true);
-    }
-
-    /** 启动异步就绪补偿入口：重放早登录的 Paper 异步出生事件（不读盘、不阻塞同步事件线程）。 */
-    public void replayStartupSpawn(Event event) {
+    /** 实时出生事件入口：当前事件仍在原生回调栈内，同步改写会被服务器立即消费。 */
+    public void handleLiveSpawn(Event event) {
         if (event == null) return;
         if (event instanceof PlayerSpawnLocationEvent legacy) {
             handleSpawn(legacy);
@@ -250,7 +192,121 @@ public final class FirstJoinService implements Listener {
         }
     }
 
-    private void handlePreLogin(UUID uuid, boolean allowed) {
+    /** 配置阶段没有 Player，按 UUID 取预取计划，直接改写当前正在派发的登录出生坐标。 */
+    private void handleAsyncSpawn(Event event) {
+        UUID eventId = null;
+        try {
+            if (spawnApi == null) return;
+            FirstJoinSpawnApi.Parsed parsed = spawnApi.parse(event);
+            if (parsed == null || !parsed.newPlayer() || parsed.uuid() == null) return;
+            UUID uuid = parsed.uuid();
+            eventId = uuid;
+            if (!config.joinEnabled()
+                    || (config.requireProvider() && !claims.hasAvailableProvider())) {
+                plans.remove(uuid);
+                sessions.remove(uuid);
+                return;
+            }
+            FirstJoinPlan plan;
+            synchronized (planLock) {
+                spawnSeen.put(uuid, new SpawnObservation(System.currentTimeMillis(), false, false));
+                plan = plans.get(uuid);
+            }
+            if (plan == null) return;
+            if (!plan.fresh(System.currentTimeMillis(), PLAN_TTL_MILLIS) || !validPlan(plan)) {
+                plans.remove(uuid, plan);
+                sessions.remove(uuid);
+                return;
+            }
+            // PENDING 已在异步登录阶段原子写入共享数据库；同步出生事件只读内存计划，绝不执行 JDBC。
+            World world = Bukkit.getWorld(plan.world());
+            if (world == null) {
+                plans.remove(uuid, plan);
+                sessions.remove(uuid);
+                return;
+            }
+            spawnApi.setSpawnLocation(event,
+                    new Location(world, plan.x(), plan.y(), plan.z(), plan.yaw(), plan.pitch()));
+            long now = System.currentTimeMillis();
+            synchronized (planLock) {
+                if (spawnSeen.containsKey(uuid)) {
+                    spawnSeen.put(uuid, new SpawnObservation(now, true, false));
+                }
+            }
+            logger.fine("已改写首次出生位置：" + uuid + " -> " + plan.world());
+        } catch (Throwable t) {
+            // 事件改写未确定成功时，不能保留“已改写”标记；否则 onJoin 会把玩家
+            // 实际所在的默认出生点误判成“被其他插件改写”，转而写入随机重生点。
+            if (eventId != null) {
+                spawnSeen.remove(eventId);
+                sessions.remove(eventId);
+            }
+            // 内部 API 随版本变化时不能影响登录：忽略本次改写，玩家仍按默认出生点进入。
+            logger.log(Level.FINE, "异步出生事件处理失败，已回退默认出生点", t);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onPreLogin(AsyncPlayerPreLoginEvent event) {
+        if (event == null || event.getUniqueId() == null) return;
+        handlePreLogin(event.getUniqueId(),
+                event.getLoginResult() == AsyncPlayerPreLoginEvent.Result.ALLOWED, false);
+    }
+
+    /** 启动异步就绪补偿入口：由启动门控在非主线程补跑原登录计划。 */
+    public void replayPreLoginForStartup(UUID uuid) {
+        replayPreLoginForStartup(uuid, false);
+    }
+
+    public void replayPreLoginForStartup(UUID uuid, boolean knownNewPlayer) {
+        if (uuid != null) handlePreLogin(uuid, true, knownNewPlayer);
+    }
+
+    public void replayPreLoginEventForStartup(AsyncPlayerPreLoginEvent event, boolean knownNewPlayer) {
+        if (event == null || event.getUniqueId() == null) return;
+        handlePreLogin(event.getUniqueId(),
+                event.getLoginResult() == AsyncPlayerPreLoginEvent.Result.ALLOWED, knownNewPlayer);
+    }
+
+    /** 启动重放：旧出生事件已派发完毕，绝不调用 setter 冒充生效，只登记进服后补偿需求。 */
+    public void observeStartupSpawn(Event event, boolean newPlayerHint) {
+        if (event == null) return;
+        UUID uuid = null;
+        try {
+            if (event instanceof PlayerSpawnLocationEvent legacy) {
+                Player player = legacy.getPlayer();
+                if (player == null) return;
+                if (!newPlayerHint && player.hasPlayedBefore()) return;
+                uuid = player.getUniqueId();
+            } else {
+                if (spawnApi == null) return;
+                FirstJoinSpawnApi.Parsed parsed = spawnApi.parse(event);
+                if (parsed == null || !parsed.newPlayer()) return;
+                uuid = parsed.uuid();
+            }
+        } catch (Throwable t) {
+            logger.log(Level.FINE, "读取启动期旧出生事件失败，按未改写处理", t);
+            return;
+        }
+        if (uuid == null) return;
+        synchronized (planLock) {
+            SpawnObservation existing = spawnSeen.get(uuid);
+            if (existing != null && existing.rewrote()) return;
+            spawnSeen.put(uuid, new SpawnObservation(System.currentTimeMillis(), false, true));
+        }
+        logger.fine("启动期出生事件已派发完毕，登记进服后补偿传送：" + uuid);
+    }
+
+    /** 兼容旧入口：只登记过期事实，绝不改写已派发事件。 */
+    public void replayStartupSpawn(Event event) {
+        boolean hint = true;
+        if (event instanceof PlayerSpawnLocationEvent legacy && legacy.getPlayer() != null) {
+            hint = !legacy.getPlayer().hasPlayedBefore();
+        }
+        observeStartupSpawn(event, hint);
+    }
+
+    private void handlePreLogin(UUID uuid, boolean allowed, boolean knownNewPlayer) {
         if (uuid == null) return;
         if (!allowed) {
             clear(uuid);
@@ -272,6 +328,7 @@ public final class FirstJoinService implements Listener {
         clearPreparing(uuid);
         spawnSeen.remove(uuid);
         plans.remove(uuid);
+        sessions.remove(uuid);
         FirstJoinStore.LookupResult lookup = store.lookup(uuid);
         if (!lookup.ok()) {
             // 共享库读取失败必须 fail-closed 到默认出生，绝不能在未知状态下重新随机或覆盖旧记录。
@@ -281,8 +338,7 @@ public final class FirstJoinService implements Listener {
             return;
         }
         FirstJoinRecord existing = lookup.record();
-        OfflinePlayer offline = Bukkit.getOfflinePlayer(uuid);
-        boolean playedBefore = offline.hasPlayedBefore();
+        boolean playedBefore = !knownNewPlayer && Bukkit.getOfflinePlayer(uuid).hasPlayedBefore();
         if (existing != null) {
             if (existing.state() == FirstJoinRecord.State.DONE) {
                 plans.remove(uuid);
@@ -301,7 +357,9 @@ public final class FirstJoinService implements Listener {
             }
             FirstJoinPlan resumed = existing.toPlan();
             if (resumed.fresh(System.currentTimeMillis(), PLAN_TTL_MILLIS) && validPlan(resumed)) {
-                plans.put(uuid, resumed);
+                synchronized (planLock) {
+                    publishPlanLocked(uuid, resumed);
+                }
                 return;
             }
             // 过期 PENDING 不能把玩家送回几天前的坐标；删除失败时 fail-closed 保持默认出生。
@@ -345,7 +403,7 @@ public final class FirstJoinService implements Listener {
             // 计划完成得比玩家落地还晚时不能再缓存：spawnSeen 是本轮登录已经走过出生事件的证据。
             synchronized (planLock) {
                 if (!spawnSeen.containsKey(uuid) && Bukkit.getPlayer(uuid) == null) {
-                    plans.put(uuid, plan);
+                    publishPlanLocked(uuid, plan);
                 }
             }
         });
@@ -363,6 +421,12 @@ public final class FirstJoinService implements Listener {
         } catch (Throwable t) {
             logger.log(Level.FINE, "首次进服锚点预取异常，保持默认出生", unwrap(t));
         }
+    }
+
+    /** 发布计划时绑定新的会话令牌；调用方必须持有 planLock。 */
+    private void publishPlanLocked(UUID uuid, FirstJoinPlan plan) {
+        plans.put(uuid, plan);
+        sessions.put(uuid, new Object());
     }
 
     /** 从 join 点池取点；最多尝试两个点，每个点取用前都重新确认领地/WorldGuard。 */
@@ -467,22 +531,25 @@ public final class FirstJoinService implements Listener {
         Player player = event.getPlayer();
         if (player == null) return;
         UUID uuid = player.getUniqueId();
+        boolean wasNew = !player.hasPlayedBefore();
         FirstJoinPlan plan;
         synchronized (planLock) {
             // 只标记真正的首次进服玩家；返回玩家的出生事件不需要占用这组短生命周期集合。
-            if (!player.hasPlayedBefore()) spawnSeen.put(uuid, System.currentTimeMillis());
+            if (wasNew) spawnSeen.put(uuid, new SpawnObservation(System.currentTimeMillis(), false, false));
             plan = plans.get(uuid);
         }
         if (plan == null) return;
         if (!config.joinEnabled() || !plan.fresh(System.currentTimeMillis(), PLAN_TTL_MILLIS)
                 || !validPlan(plan)) {
             plans.remove(uuid, plan);
+            sessions.remove(uuid);
             return;
         }
         // PENDING 已在异步登录阶段持久化成功，这里只读内存计划并改写出生位置。
         World world = Bukkit.getWorld(plan.world());
         if (world == null) {
             plans.remove(uuid, plan);
+            sessions.remove(uuid);
             return;
         }
         // 在 MONITOR 最后改写初始出生位置，尽量压过 CMI 等插件的首次出生改写；
@@ -490,10 +557,19 @@ public final class FirstJoinService implements Listener {
         try {
             event.setSpawnLocation(new Location(world, plan.x(), plan.y(), plan.z(),
                     plan.yaw(), plan.pitch()));
+            if (wasNew) {
+                long now = System.currentTimeMillis();
+                synchronized (planLock) {
+                    if (spawnSeen.containsKey(uuid)) {
+                        spawnSeen.put(uuid, new SpawnObservation(now, true, false));
+                    }
+                }
+            }
         } catch (Throwable t) {
             // 改写失败时撤销“已改写”标记，onJoin 仍能按真实默认落点记录，不伪造随机重生点。
             plans.remove(uuid, plan);
             spawnSeen.remove(uuid);
+            sessions.remove(uuid);
             logger.log(Level.FINE, "旧版出生事件改写失败，保持默认出生点", t);
         }
     }
@@ -502,46 +578,72 @@ public final class FirstJoinService implements Listener {
     public void onJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
         if (player == null) return;
+        UUID uuid = player.getUniqueId();
         FirstJoinPlan plan;
         boolean spawnHookRewrote;
+        boolean startupDeferred;
+        Object session;
         synchronized (planLock) {
-            plan = plans.remove(player.getUniqueId());
-            // spawnSeen 只在出生事件真正触发时写入；用于区分“我们改写成功”
-            // 和“出生事件没触发、玩家还在默认出生点”。
-            spawnHookRewrote = spawnSeen.remove(player.getUniqueId()) != null;
+            plan = plans.remove(uuid);
+            SpawnObservation observation = spawnSeen.remove(uuid);
+            spawnHookRewrote = observation != null && observation.rewrote();
+            startupDeferred = observation != null && observation.startupDeferred();
+            if (plan == null) {
+                sessions.remove(uuid);
+                session = null;
+            } else {
+                session = sessions.computeIfAbsent(uuid, key -> new Object());
+            }
         }
-        if (plan == null || !config.joinEnabled()
+        if (plan == null || session == null || !config.joinEnabled()
                 || !plan.fresh(System.currentTimeMillis(), PLAN_TTL_MILLIS)) {
+            if (plan != null) sessions.remove(uuid, session);
             return;
         }
-        // 1 tick 后再设置 respawn：给 CMI 等登录传送留出最终改写窗口，
-        // 同时玩家已经在目标点，不会产生可见站桩。
+        final boolean rewrote = spawnHookRewrote;
+        final boolean deferred = startupDeferred;
+        // 1 tick 后再设置 respawn / 执行启动期补偿：给 CMI 等登录传送留出最终改写窗口。
         try {
             scheduler.runAtEntityLater(player,
-                    () -> finalizeFirstJoin(player, plan, spawnHookRewrote), 1L);
+                    () -> finalizeFirstJoin(player, plan, rewrote, deferred, session), 1L);
         } catch (Throwable t) {
-            finalizeFirstJoin(player, plan, spawnHookRewrote);
+            finalizeFirstJoin(player, plan, rewrote, deferred, session);
         }
     }
 
-    private void finalizeFirstJoin(Player player, FirstJoinPlan plan, boolean spawnHookRewrote) {
+    private void finalizeFirstJoin(Player player, FirstJoinPlan plan, boolean spawnHookRewrote,
+                                   boolean startupDeferred, Object session) {
         if (player == null || !player.isOnline() || !config.joinEnabled()) return;
+        UUID uuid = player.getUniqueId();
+        if (sessions.get(uuid) != session) return;
         Location actual = player.getLocation();
-        boolean matched = actual != null && actual.getWorld() != null
-                && plan.matches(actual.getWorld().getName(), actual.getX(), actual.getY(), actual.getZ());
+        boolean matched = FirstJoinCompensation.matches(plan, actual);
+        if (!matched && startupDeferred) {
+            // 启动期旧出生事件已经派发完毕：旧 setter 不再生效，必须真实补偿传送一次并核对实际位置。
+            FirstJoinCompensation.Result compensated = FirstJoinCompensation.compensate(player, plan, logger);
+            actual = compensated.actual();
+            matched = compensated.matched();
+        }
+        if (sessions.get(uuid) != session) return;
         Location chosen;
         if (matched) {
             chosen = actual;
         } else if (!spawnHookRewrote) {
-            // 出生事件没有触发（例如被其他插件抢先/事件版本不兼容），玩家仍在默认出生点。
+            // 出生事件没有触发，或启动期补偿传送未能生效：玩家仍在默认出生点。
             // 这时绝不能把从未去过的随机点写成重生点；只记录真实落点，下次登录不再随机。
             if (actual == null || actual.getWorld() == null) {
                 logger.warning("首次进服未取得有效落点，保留 PENDING 记录下次重试：" + player.getName());
                 return;
             }
-            store.putAsync(doneRecord(player.getUniqueId(), actual, System.currentTimeMillis()));
-            logger.warning("首次进服出生事件未生效，玩家仍在默认出生点；"
-                    + "已记录真实落点，不写入随机重生点：" + player.getName());
+            store.putAsync(doneRecord(uuid, actual, System.currentTimeMillis()));
+            if (startupDeferred) {
+                logger.warning("首次进服启动期出生事件已过期且补偿传送未生效；已记录真实落点 DONE，"
+                        + "不写入随机重生点：" + player.getName());
+            } else {
+                logger.warning("首次进服出生事件未生效，玩家仍在默认出生点；"
+                        + "已记录真实落点，不写入随机重生点：" + player.getName());
+            }
+            sessions.remove(uuid, session);
             return;
         } else {
             World planWorld = Bukkit.getWorld(plan.world());
@@ -563,7 +665,7 @@ public final class FirstJoinService implements Listener {
                 logger.log(Level.WARNING, "首次进服设置重生点失败：" + player.getName(), t);
             }
         }
-        store.putAsync(doneRecord(player.getUniqueId(), chosen, System.currentTimeMillis()));
+        store.putAsync(doneRecord(uuid, chosen, System.currentTimeMillis()));
         if (config.join().sendMessage()) {
             // 被 CMI 等插件改写到别处时，重生点仍记录的是安全计划点，不能对玩家说“这里就是出生点”。
             if (matched) {
@@ -572,6 +674,7 @@ public final class FirstJoinService implements Listener {
                 Messages.notifyOk(player, "join.success-respawn", "你已在新世界安家，重生点已设置为安全位置。");
             }
         }
+        sessions.remove(uuid, session);
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
@@ -590,6 +693,7 @@ public final class FirstJoinService implements Listener {
         preparing.clear();
         preparingStarted.clear();
         spawnSeen.clear();
+        sessions.clear();
     }
 
     private boolean validPlan(FirstJoinPlan plan) {
@@ -622,7 +726,10 @@ public final class FirstJoinService implements Listener {
         plans.entrySet().removeIf(entry -> !entry.getValue().fresh(now, PLAN_TTL_MILLIS));
         // 出生事件后玩家可能因登录失败/超时从未触发 join/quit；给标记一个有限保留期。
         long spawnCutoff = now - Math.max(2L * PLAN_TTL_MILLIS, 120_000L);
-        spawnSeen.entrySet().removeIf(entry -> entry.getValue() == null || entry.getValue() < spawnCutoff);
+        spawnSeen.entrySet().removeIf(entry -> {
+            SpawnObservation observation = entry.getValue();
+            return observation == null || observation.at() < spawnCutoff;
+        });
         // 数据库/点池任务可能永远不完成；登录超时后令牌不能永久占着 preparing。
         for (Map.Entry<UUID, Long> entry : preparingStarted.entrySet()) {
             Long startedAt = entry.getValue();
@@ -639,6 +746,7 @@ public final class FirstJoinService implements Listener {
         if (uuid == null) return;
         plans.remove(uuid);
         spawnSeen.remove(uuid);
+        sessions.remove(uuid);
         clearPreparing(uuid);
     }
 

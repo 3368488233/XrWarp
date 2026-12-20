@@ -62,6 +62,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.logging.Handler;
 import java.util.logging.Level;
@@ -169,10 +170,19 @@ public final class StartupReadinessRaceTest {
             }, 30_000, "早登录首次进服必须在 ready 后完成补偿且不丢失");
             long replayMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - releaseAt);
             assertTrue(spawn.getSpawnLocation() != null
-                            && Math.abs(spawn.getSpawnLocation().getX() - 12.5) < 1e-6
-                            && Math.abs(spawn.getSpawnLocation().getY() - 80.0) < 1e-6
-                            && Math.abs(spawn.getSpawnLocation().getZ() - 24.5) < 1e-6,
-                    "早登录 AsyncSpawn 必须在 ready 后按计划改写出生落点，实际=" + spawn.getSpawnLocation());
+                            && Math.abs(spawn.getSpawnLocation().getX()) < 1e-6
+                            && Math.abs(spawn.getSpawnLocation().getY() - 64.0) < 1e-6
+                            && Math.abs(spawn.getSpawnLocation().getZ()) < 1e-6,
+                    "已派发完毕的启动期旧出生事件不得被事后 setter 改写，实际=" + spawn.getSpawnLocation());
+            assertTrue(earlyPlayer.teleports >= 1,
+                    "启动期旧事件失效后必须通过明确补偿传送到达计划点，实际 teleports="
+                            + earlyPlayer.teleports + " location=" + earlyPlayer.location);
+            assertEquals(12.5, earlyPlayer.location.getX(), 1e-6,
+                    "补偿后玩家实际位置必须为计划点 X");
+            assertEquals(80.0, earlyPlayer.location.getY(), 1e-6,
+                    "补偿后玩家实际位置必须为计划点 Y");
+            assertEquals(24.5, earlyPlayer.location.getZ(), 1e-6,
+                    "补偿后玩家实际位置必须为计划点 Z");
             assertNotNull(earlyPlayer.bedSpawn, "早登录首次进服必须设置重生点");
             assertEquals(12.5, earlyPlayer.bedSpawn.getX(), 1e-6);
             assertEquals(80.0, earlyPlayer.bedSpawn.getY(), 1e-6);
@@ -224,6 +234,382 @@ public final class StartupReadinessRaceTest {
             assertTrue(replayMs >= 0);
             System.out.println("[StartupReadinessRaceTest] slowStartup>5s enableMs=" + enableMs
                     + " replayMs=" + replayMs + " listeners=" + h.manager.listenerCount());
+        }
+    }
+
+    /**
+     * 第七轮 P1-01 真实语义回归：Paper 在出生事件探测返回后立即读取并固定 serverChosenLocation。
+     * 启动期缓冲的旧出生事件在 ready 后不得再被 setter 改写冒充生效；实际玩家必须通过明确的
+     * ready 后补偿传送到计划点，DONE 必须与实际落点一致。
+     */
+    @Test
+    @Timeout(35)
+    void staleEarlySpawnIsNeverRewrittenAndJoinCompensatesActualPlayerLocation() throws Exception {
+        try (Harness h = new Harness(TestSupport.defaultYaml(), false)) {
+            UUID id = UUID.randomUUID();
+            h.seedPending(id, 12.5, 80.0, 24.5);
+            Fakes.offlineHasPlayedBefore = false;
+            h.plugin.onEnable();
+            assertTrue(h.prepareEntered.await(3, TimeUnit.SECONDS), "配置准备必须进入启动 IO 线程");
+            assertFalse(h.plugin.isReady());
+
+            Fakes.FakePlayer earlyPlayer = new Fakes.FakePlayer(id, "StaleSpawn",
+                    h.world.proxy(), 0, 64, 0, 0, 0);
+            earlyPlayer.hasPlayedBefore = false;
+            h.events.replace("players", Map.of(id, earlyPlayer.proxy()));
+            AsyncPlayerSpawnLocationEvent spawn = new AsyncPlayerSpawnLocationEvent(
+                    connection(id, "StaleSpawn"), true,
+                    new Location(h.world.proxy(), 0, 64, 0));
+            h.fire(preLogin(id, "StaleSpawn"));
+            h.fire(spawn);
+            // 模拟真实 Paper：事件派发返回后立刻读取并固定服务器真正采用的出生位置。
+            Location serverChosen = spawn.getSpawnLocation().clone();
+            h.fire(new PlayerJoinEvent(earlyPlayer.proxy(), Component.empty()));
+
+            h.prepareRelease.countDown();
+            h.awaitCondition(() -> h.plugin.isReady(), 30_000, "释放慢 IO 后插件应完成启动");
+            h.pumpUntil(() -> {
+                h.runDelayed();
+                return earlyPlayer.bedSpawn != null
+                        && earlyPlayer.messages.stream().anyMatch(m -> m.contains("安家"));
+            }, 30_000, "早登录必须在 ready 后完成明确补偿并只通知一次");
+
+            // 旧事件已经是死对象：绝不能依赖对它的事后 setter。
+            assertEquals(0.0, spawn.getSpawnLocation().getX(), 1e-6,
+                    "已派发完毕的旧出生事件对象不得被事后改写冒充生效");
+            assertEquals(0.0, serverChosen.getX(), 1e-6,
+                    "服务器已固定的初始出生落点应保持默认值");
+            // 明确降级补偿路径：玩家实际位置通过 ready 后传送到达计划点。
+            assertTrue(earlyPlayer.teleports >= 1, "必须通过真实传送补偿到计划点，实际 teleports="
+                    + earlyPlayer.teleports + " location=" + earlyPlayer.location);
+            assertEquals(12.5, earlyPlayer.location.getX(), 1e-6,
+                    "补偿后玩家实际位置必须是计划点 X");
+            assertEquals(80.0, earlyPlayer.location.getY(), 1e-6,
+                    "补偿后玩家实际位置必须是计划点 Y");
+            assertEquals(24.5, earlyPlayer.location.getZ(), 1e-6,
+                    "补偿后玩家实际位置必须是计划点 Z");
+            assertNotNull(earlyPlayer.bedSpawn);
+            assertEquals(12.5, earlyPlayer.bedSpawn.getX(), 1e-6);
+            assertEquals(1, earlyPlayer.messages.stream().filter(m -> m.contains("安家")).count());
+
+            h.awaitCondition(() -> h.recordState(id) == FirstJoinRecord.State.DONE, 15_000,
+                    "补偿完成后应记录 DONE");
+            FirstJoinRecord done = h.record(id);
+            assertEquals(FirstJoinRecord.State.DONE, done.state());
+            assertEquals(earlyPlayer.location.getX(), done.x(), 1e-6,
+                    "DONE 记录必须与实际落点一致");
+            assertEquals(earlyPlayer.location.getY(), done.y(), 1e-6);
+            assertEquals(earlyPlayer.location.getZ(), done.z(), 1e-6);
+
+            // 重进不得再次传送/通知/改写。
+            int teleportsBefore = earlyPlayer.teleports;
+            AsyncPlayerSpawnLocationEvent relogin = new AsyncPlayerSpawnLocationEvent(
+                    connection(id, "StaleSpawn"), true,
+                    new Location(h.world.proxy(), 1, 65, 2));
+            h.fire(preLogin(id, "StaleSpawn"));
+            h.fire(relogin);
+            h.fire(new PlayerJoinEvent(earlyPlayer.proxy(), Component.empty()));
+            h.pumpFor(250);
+            assertEquals(1.0, relogin.getSpawnLocation().getX(), 1e-6,
+                    "已有 DONE 记录的玩家重进不得再次随机改写出生点");
+            assertEquals(teleportsBefore, earlyPlayer.teleports, "重进不得再次补偿传送");
+            assertEquals(12.5, earlyPlayer.location.getX(), 1e-6);
+            assertEquals(1, earlyPlayer.messages.stream().filter(m -> m.contains("安家")).count());
+        }
+    }
+
+    /** 第七轮 P1-01：仅 spawn+join（无 prelogin）也必须通过补偿传送到达计划点并正确落 DONE。 */
+    @Test
+    @Timeout(35)
+    void spawnAndJoinWithoutPreLoginCompensatesActualPlayerAndRecordsDone() throws Exception {
+        try (Harness h = new Harness(TestSupport.defaultYaml(), false)) {
+            UUID id = UUID.randomUUID();
+            h.seedPending(id, 14.5, 81.0, 26.5);
+            Fakes.offlineHasPlayedBefore = false;
+            h.plugin.onEnable();
+            assertTrue(h.prepareEntered.await(3, TimeUnit.SECONDS));
+
+            Fakes.FakePlayer player = new Fakes.FakePlayer(id, "SpawnJoinOnly",
+                    h.world.proxy(), 0, 64, 0, 0, 0);
+            player.hasPlayedBefore = false;
+            h.events.replace("players", Map.of(id, player.proxy()));
+            AsyncPlayerSpawnLocationEvent spawn = new AsyncPlayerSpawnLocationEvent(
+                    connection(id, "SpawnJoinOnly"), true,
+                    new Location(h.world.proxy(), 0, 64, 0));
+            h.fire(spawn);
+            Location serverChosen = spawn.getSpawnLocation().clone();
+            h.fire(new PlayerJoinEvent(player.proxy(), Component.empty()));
+            h.prepareRelease.countDown();
+            h.awaitCondition(() -> h.plugin.isReady(), 30_000, "启动应完成");
+            h.pumpUntil(() -> {
+                h.runDelayed();
+                return player.bedSpawn != null
+                        && player.messages.stream().anyMatch(m -> m.contains("安家"));
+            }, 30_000, "仅 spawn+join 的早登录也必须完成补偿");
+
+            assertEquals(0.0, serverChosen.getX(), 1e-6);
+            assertEquals(0.0, spawn.getSpawnLocation().getX(), 1e-6, "旧事件不得被事后改写");
+            assertEquals(14.5, player.location.getX(), 1e-6, "实际位置须为补偿后的计划点");
+            assertEquals(81.0, player.location.getY(), 1e-6);
+            assertEquals(26.5, player.location.getZ(), 1e-6);
+            h.awaitCondition(() -> h.recordState(id) == FirstJoinRecord.State.DONE, 15_000,
+                    "应落 DONE");
+            FirstJoinRecord done = h.record(id);
+            assertEquals(14.5, done.x(), 1e-6);
+            assertEquals(81.0, done.y(), 1e-6);
+            assertEquals(26.5, done.z(), 1e-6);
+            assertEquals(1, player.teleports, "仅补偿传送一次");
+        }
+    }
+
+    /** 第七轮 P1-01：启动期补偿传送失败时不得伪称落地/写随机重生点，必须如实记录真实落点。 */
+    @Test
+    @Timeout(35)
+    void startupCompensationTeleportFailureRecordsActualLocationWithoutFakeRespawn() throws Exception {
+        try (Harness h = new Harness(TestSupport.defaultYaml(), false)) {
+            UUID id = UUID.randomUUID();
+            h.seedPending(id, 22.5, 84.0, 34.5);
+            Fakes.offlineHasPlayedBefore = false;
+            h.plugin.onEnable();
+            assertTrue(h.prepareEntered.await(3, TimeUnit.SECONDS));
+            Fakes.FakePlayer player = new Fakes.FakePlayer(id, "CompFail",
+                    h.world.proxy(), 0, 64, 0, 0, 0);
+            player.hasPlayedBefore = false;
+            player.teleportSuccess = false;
+            h.events.replace("players", Map.of(id, player.proxy()));
+            h.fire(preLogin(id, "CompFail"));
+            h.fire(new AsyncPlayerSpawnLocationEvent(connection(id, "CompFail"), true,
+                    new Location(h.world.proxy(), 0, 64, 0)));
+            h.fire(new PlayerJoinEvent(player.proxy(), Component.empty()));
+            h.prepareRelease.countDown();
+            h.awaitCondition(() -> h.plugin.isReady(), 30_000, "启动应完成");
+            h.awaitCondition(() -> {
+                h.runDelayed();
+                return h.recordState(id) == FirstJoinRecord.State.DONE;
+            }, 15_000, "补偿失败也必须如实记录真实落点 DONE");
+            FirstJoinRecord done = h.record(id);
+            assertEquals(0.0, done.x(), 1e-6, "DONE 必须记录玩家真实落点，不得写从未到达的计划点");
+            assertEquals(64.0, done.y(), 1e-6);
+            assertEquals(0.0, done.z(), 1e-6);
+            assertEquals(0.0, player.location.getX(), 1e-6, "失败后玩家实际仍在默认出生点");
+            assertNull(player.bedSpawn, "补偿传送失败不得把未到达的计划点写成重生点");
+            assertEquals(0, player.messages.stream().filter(m -> m.contains("安家")).count(),
+                    "补偿失败不得发送首登成功消息");
+        }
+    }
+
+    /** 第七轮 P1-01：慢启动期间同一 UUID 先登录退出再登录，旧会话不得补结算或重复处理。 */
+    @Test
+    @Timeout(35)
+    void repeatedLoginAndQuitDuringSlowStartupOnlyFinalizesLatestSessionOnce() throws Exception {
+        try (Harness h = new Harness(TestSupport.defaultYaml(), false)) {
+            UUID id = UUID.randomUUID();
+            h.seedPending(id, 16.5, 82.0, 28.5);
+            Fakes.offlineHasPlayedBefore = false;
+            h.plugin.onEnable();
+            assertTrue(h.prepareEntered.await(3, TimeUnit.SECONDS));
+
+            Fakes.FakePlayer first = new Fakes.FakePlayer(id, "FirstSession",
+                    h.world.proxy(), 0, 64, 0, 0, 0);
+            first.hasPlayedBefore = false;
+            h.events.replace("players", Map.of(id, first.proxy()));
+            h.fire(preLogin(id, "FirstSession"));
+            h.fire(new AsyncPlayerSpawnLocationEvent(connection(id, "FirstSession"), true,
+                    new Location(h.world.proxy(), 0, 64, 0)));
+            h.fire(new PlayerJoinEvent(first.proxy(), Component.empty()));
+            first.online = false;
+            h.events.replace("players", Map.of());
+            h.fire(new PlayerQuitEvent(first.proxy(), Component.empty()));
+
+            Fakes.FakePlayer second = new Fakes.FakePlayer(id, "SecondSession",
+                    h.world.proxy(), 0, 64, 0, 0, 0);
+            second.hasPlayedBefore = false;
+            h.events.replace("players", Map.of(id, second.proxy()));
+            h.fire(preLogin(id, "SecondSession"));
+            h.fire(new AsyncPlayerSpawnLocationEvent(connection(id, "SecondSession"), true,
+                    new Location(h.world.proxy(), 0, 64, 0)));
+            h.fire(new PlayerJoinEvent(second.proxy(), Component.empty()));
+
+            h.prepareRelease.countDown();
+            h.awaitCondition(() -> h.plugin.isReady(), 30_000, "启动应完成");
+            h.pumpUntil(() -> {
+                h.runDelayed();
+                return second.bedSpawn != null
+                        && second.messages.stream().anyMatch(m -> m.contains("安家"));
+            }, 30_000, "最新会话必须在 ready 后完成补偿");
+            h.pumpFor(200);
+            assertEquals(0, first.teleports, "已退出的旧会话不得被补偿传送");
+            assertEquals(0, first.messages.stream().filter(m -> m.contains("安家")).count(),
+                    "已退出的旧会话不得收到首登成功消息");
+            assertEquals(16.5, second.location.getX(), 1e-6,
+                    "最新会话实际位置必须为计划点");
+            assertEquals(82.0, second.location.getY(), 1e-6);
+            assertEquals(28.5, second.location.getZ(), 1e-6);
+            assertEquals(1, second.teleports, "最新会话只补偿传送一次");
+            assertEquals(1, second.messages.stream().filter(m -> m.contains("安家")).count());
+            h.awaitCondition(() -> h.recordState(id) == FirstJoinRecord.State.DONE, 15_000,
+                    "最新会话应落 DONE");
+            assertEquals(16.5, h.record(id).x(), 1e-6);
+        }
+    }
+
+    /**
+     * 第七轮 P1-01 边界竞态：completeStartup 前已取得只含缓冲监听器的 HandlerList 快照，
+     * 事件回调在 ready 后才执行时不得被丢弃；出生事件必须在原回调栈内同步改写有效落点。
+     */
+    @Test
+    @Timeout(35)
+    void snapshotTakenBeforeReadyIsNotDroppedAndLiveSpawnRewritesBeforeServerConsumes() throws Exception {
+        try (Harness h = new Harness(TestSupport.defaultYaml(), false)) {
+            UUID id = UUID.randomUUID();
+            h.seedPending(id, 20.5, 83.0, 32.5);
+            Fakes.offlineHasPlayedBefore = false;
+            h.plugin.onEnable();
+            assertTrue(h.prepareEntered.await(3, TimeUnit.SECONDS));
+            RegisteredListener[] staleSnapshot =
+                    AsyncPlayerSpawnLocationEvent.getHandlerList().getRegisteredListeners();
+            assertTrue(staleSnapshot.length > 0,
+                    "慢启动时出生事件 HandlerList 中应至少包含启动缓冲监听器");
+
+            h.prepareRelease.countDown();
+            h.awaitCondition(() -> h.plugin.isReady(), 30_000, "启动应完成");
+            Fakes.FakePlayer player = new Fakes.FakePlayer(id, "Boundary",
+                    h.world.proxy(), 0, 64, 0, 0, 0);
+            player.hasPlayedBefore = false;
+            h.events.replace("players", Map.of(id, player.proxy()));
+            h.fire(preLogin(id, "Boundary"));
+
+            AsyncPlayerSpawnLocationEvent event = new AsyncPlayerSpawnLocationEvent(
+                    connection(id, "Boundary"), true,
+                    new Location(h.world.proxy(), 0, 64, 0));
+            // 模拟旧快照事件回调在 completeStartup 之后才真正进入监听器。
+            for (RegisteredListener listener : staleSnapshot) {
+                try {
+                    listener.callEvent(event);
+                } catch (org.bukkit.event.EventException e) {
+                    throw new IllegalStateException("旧快照派发失败", e);
+                }
+            }
+            Location serverChosen = event.getSpawnLocation().clone();
+            assertEquals(20.5, serverChosen.getX(), 1e-6,
+                    "旧快照中的缓冲监听器在 ready 后必须同步改写当前有效出生事件，不得丢弃");
+            assertEquals(83.0, serverChosen.getY(), 1e-6);
+            assertEquals(32.5, serverChosen.getZ(), 1e-6);
+        }
+    }
+
+    /**
+     * 第七轮 P1-01：真实服务端可能在早登录缓冲重放前已把该 UUID 的 hasPlayedBefore 落盘为 true；
+     * 出生事件的 newPlayer 提示必须让重放仍按新玩家建立首登计划，不得误走老玩家分支丢失首登。
+     */
+    @Test
+    @Timeout(35)
+    void earlyNewPlayerWhoseHasPlayedBeforeFlipsDuringStartupStillGetsFirstJoinPlan() throws Exception {
+        try (Harness h = new Harness(TestSupport.defaultYaml(), false)) {
+            UUID id = UUID.randomUUID();
+            h.seedPending(id, 25.5, 85.0, 35.5);
+            Fakes.offlineHasPlayedBefore = true;
+            Fakes.FakePlayer player = new Fakes.FakePlayer(id, "Flipped",
+                    h.world.proxy(), 0, 64, 0, 0, 0);
+            player.hasPlayedBefore = false;
+            h.events.replace("players", Map.of(id, player.proxy()));
+            h.plugin.onEnable();
+            assertTrue(h.prepareEntered.await(3, TimeUnit.SECONDS));
+            h.fire(preLogin(id, "Flipped"));
+            AsyncPlayerSpawnLocationEvent spawn = new AsyncPlayerSpawnLocationEvent(
+                    connection(id, "Flipped"), true, new Location(h.world.proxy(), 0, 64, 0));
+            h.fire(spawn);
+            h.fire(new PlayerJoinEvent(player.proxy(), Component.empty()));
+            h.prepareRelease.countDown();
+            h.awaitCondition(() -> h.plugin.isReady(), 30_000, "启动应完成");
+            h.pumpUntil(() -> {
+                h.runDelayed();
+                return player.bedSpawn != null
+                        && player.messages.stream().anyMatch(m -> m.contains("安家"));
+            }, 30_000, "hasPlayedBefore 竞态翻转后仍必须建立并补偿首登计划");
+            assertEquals(0.0, spawn.getSpawnLocation().getX(), 1e-6, "旧事件不得被事后改写");
+            assertEquals(25.5, player.location.getX(), 1e-6, "补偿后实际位置必须为计划点");
+            assertEquals(85.0, player.location.getY(), 1e-6);
+            assertEquals(35.5, player.location.getZ(), 1e-6);
+            h.awaitCondition(() -> h.recordState(id) == FirstJoinRecord.State.DONE, 15_000,
+                    "应落 DONE");
+            assertEquals(25.5, h.record(id).x(), 1e-6);
+        }
+    }
+
+    /**
+     * 第七轮 P1-01：登录事件与 completeStartup 并发派发（可能落在重放队列或实时路径），
+     * 两个分支都必须处理一次且不丢不错，玩家最终实际位置和 DONE 均与计划落点一致。
+     */
+    @Test
+    @Timeout(45)
+    void concurrentEventsAcrossStartupCompletionAreNeitherLostNorDoubleProcessed() throws Exception {
+        try (Harness h = new Harness(TestSupport.defaultYaml(), false)) {
+            int count = 8;
+            Map<UUID, Player> players = new HashMap<>();
+            Map<UUID, Fakes.FakePlayer> fakes = new HashMap<>();
+            Map<UUID, Double> plannedX = new HashMap<>();
+            for (int i = 0; i < count; i++) {
+                UUID id = UUID.randomUUID();
+                double x = 30.5 + i;
+                h.seedPending(id, x, 86.0, 36.5);
+                Fakes.FakePlayer p = new Fakes.FakePlayer(id, "Conc" + i,
+                        h.world.proxy(), 0, 64, 0, 0, 0);
+                p.hasPlayedBefore = false;
+                players.put(id, p.proxy());
+                fakes.put(id, p);
+                plannedX.put(id, x);
+            }
+            Fakes.offlineHasPlayedBefore = false;
+            h.events.replace("players", players);
+            h.plugin.onEnable();
+            assertTrue(h.prepareEntered.await(3, TimeUnit.SECONDS));
+            List<AsyncPlayerSpawnLocationEvent> spawns = new ArrayList<>();
+            CountDownLatch go = new CountDownLatch(1);
+            AtomicReference<Throwable> dispatchFailure = new AtomicReference<>();
+            Thread dispatcher = new Thread(() -> {
+                try {
+                    assertTrue(go.await(5, TimeUnit.SECONDS));
+                    for (int i = 0; i < count; i++) {
+                        UUID id = new ArrayList<>(players.keySet()).get(i);
+                        Fakes.FakePlayer p = fakes.get(id);
+                        h.fire(preLogin(id, p.name));
+                        AsyncPlayerSpawnLocationEvent spawn = new AsyncPlayerSpawnLocationEvent(
+                                connection(id, p.name), true,
+                                new Location(h.world.proxy(), 0, 64, 0));
+                        synchronized (spawns) { spawns.add(spawn); }
+                        h.fire(spawn);
+                        h.fire(new PlayerJoinEvent(p.proxy(), Component.empty()));
+                    }
+                } catch (Throwable failure) {
+                    dispatchFailure.set(failure);
+                }
+            }, "StartupRace-EarlyDispatcher");
+            dispatcher.start();
+            go.countDown();
+            h.prepareRelease.countDown();
+            dispatcher.join(15_000);
+            assertFalse(dispatcher.isAlive(), "并发派发线程必须完成");
+            assertNull(dispatchFailure.get(), "并发派发线程不得抛错: " + dispatchFailure.get());
+            h.awaitCondition(() -> h.plugin.isReady(), 30_000, "启动应完成");
+            for (int i = 0; i < count; i++) {
+                UUID id = new ArrayList<>(players.keySet()).get(i);
+                Fakes.FakePlayer p = fakes.get(id);
+                h.pumpUntil(() -> {
+                    h.runDelayed();
+                    return p.bedSpawn != null
+                            && p.messages.stream().anyMatch(m -> m.contains("安家"));
+                }, 30_000, "并发派发的登录必须被处理一次且不丢");
+                assertEquals(plannedX.get(id), p.location.getX(), 1e-6,
+                        "并发派发后实际位置必须为计划点");
+                assertEquals(86.0, p.location.getY(), 1e-6);
+                assertEquals(36.5, p.location.getZ(), 1e-6);
+                assertEquals(1, p.messages.stream().filter(m -> m.contains("安家")).count(),
+                        "并发派发不得重复处理首登");
+                h.awaitCondition(() -> h.recordState(id) == FirstJoinRecord.State.DONE, 15_000,
+                        "并发派发玩家应落 DONE");
+                assertEquals(plannedX.get(id), h.record(id).x(), 1e-6);
+            }
         }
     }
 
@@ -359,7 +745,8 @@ public final class StartupReadinessRaceTest {
         final CountDownLatch prepareEntered;
         final CountDownLatch prepareRelease;
         final XrWarpPlugin plugin;
-        final Path dbFile;
+        Database seedDatabase;
+        FirstJoinStore seedStore;
         final List<String> logLines = new ArrayList<>();
 
         Harness(YamlConfiguration yaml, boolean ignored) throws Exception {
@@ -374,7 +761,9 @@ public final class StartupReadinessRaceTest {
             yaml.set("modules.rtp", true);
             yaml.set("modules.join", true);
             yaml.set("storage.type", "h2");
-            yaml.set("storage.h2.file", "data/xrwarp");
+            // P2-01：每个 Harness 使用独立内存库，避免 Windows/H2 对同一文件反复开闭后只读。
+            yaml.set("storage.h2.file", "mem:xrwarp_race_"
+                    + UUID.randomUUID().toString().replace("-", ""));
             yaml.set("storage.h2.auto-server", false);
             if (!skipConfigFile) {
                 yaml.save(dir.resolve("config.yml").toFile());
@@ -479,7 +868,6 @@ public final class StartupReadinessRaceTest {
                     return super.prepare();
                 }
             };
-            dbFile = dir.resolve("data/xrwarp.mv.db");
         }
 
         private static BukkitTask fakeTask() {
@@ -505,21 +893,24 @@ public final class StartupReadinessRaceTest {
                     });
         }
 
-        void seedPending(UUID id, double x, double y, double z) throws Exception {
+        /** P2-01：整个测试复用同一内存库与同一 FirstJoinStore，禁止每次 seed 反复开闭数据库。 */
+        private void ensureSeedStore() throws Exception {
+            if (seedStore != null) return;
             Plugin configPlugin = Fakes.plugin(dir, yaml);
             XrConfig cfg = new XrConfig(configPlugin);
             XrConfig.StorageSettings storage = cfg.storage();
-            Logger log = Logger.getLogger("StartupRaceSeed");
+            Logger log = Logger.getLogger("StartupRaceSeed-" + System.nanoTime());
             log.setUseParentHandlers(false);
-            Database db = Database.open(storage, dir, log);
-            try {
-                FirstJoinStore store = new FirstJoinStore(db, log);
-                assertTrue(store.load());
-                assertTrue(store.put(new FirstJoinRecord(id, "world", x, y, z, 30f, 5f,
-                        FirstJoinRecord.State.PENDING, System.currentTimeMillis())));
-            } finally {
-                db.close();
-            }
+            seedDatabase = Database.open(storage, dir, log);
+            seedStore = new FirstJoinStore(seedDatabase, log);
+            assertTrue(seedStore.load(), "测试种子存储必须只加载一次并保持健康");
+        }
+
+        void seedPending(UUID id, double x, double y, double z) throws Exception {
+            ensureSeedStore();
+            assertTrue(seedStore.put(new FirstJoinRecord(id, "world", x, y, z, 30f, 5f,
+                    FirstJoinRecord.State.PENDING, System.currentTimeMillis())),
+                    "测试种子写入失败（同一存储实例连续 seed 不得降级为只读）: " + id);
         }
 
         FirstJoinRecord record(UUID id) {
@@ -626,6 +1017,12 @@ public final class StartupReadinessRaceTest {
                 }
             } finally {
                 asyncExecutor.shutdownNow();
+                try {
+                    if (seedStore != null) seedStore.close();
+                } catch (Throwable ignored) { }
+                try {
+                    if (seedDatabase != null) seedDatabase.close();
+                } catch (Throwable ignored) { }
                 try {
                     Field serverField = Bukkit.class.getDeclaredField("server");
                     serverField.setAccessible(true);
