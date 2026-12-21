@@ -121,6 +121,7 @@ start_client() {
     return 1
   fi
   sed -E \
+    -e "s/^export DISPLAY=.*/export DISPLAY=${DISPLAY}/" \
     -e "s/127\.0\.0\.1:[0-9]+/127.0.0.1:${port}/g" \
     -e "s#/home/user/\.minecraft-real/client_[A-Za-z0-9_]*\.log#${log}#g" \
     -e 's#^([^ ]*/bin/java )#exec \1#' \
@@ -152,14 +153,26 @@ wait_grep_count() {
 
 send_chat() {
   local command="$1"
-  local win
-  win="$(DISPLAY="$DISPLAY" xdotool search --onlyvisible --name 'Minecraft' | tail -1 || true)"
-  if [ -z "$win" ]; then win="$(DISPLAY="$DISPLAY" xdotool getactivewindow)"; fi
+  local win=""
+  # 无窗口管理器的 Xvfb 下 xdotool search --onlyvisible / getactivewindow 可能不可用，
+  # 直接按窗口标题从 X 树查找客户端窗口，并优先用 getwindowfocus 兜底。
+  win="$(DISPLAY="$DISPLAY" xwininfo -root -tree 2>/dev/null | sed -n 's/^ *\(0x[0-9a-f]*\) "Minecraft 26\..*/\1/p' | head -1 || true)"
+  if [ -z "$win" ]; then
+    win="$(DISPLAY="$DISPLAY" xdotool search --name 'Minecraft' 2>/dev/null | tail -1 || true)"
+  fi
+  if [ -z "$win" ]; then
+    win="$(DISPLAY="$DISPLAY" xdotool getwindowfocus 2>/dev/null || true)"
+  fi
+  if [ -z "$win" ]; then
+    echo "未找到 Minecraft 客户端窗口，无法发送命令：$command" >&2
+    return 1
+  fi
+  DISPLAY="$DISPLAY" xdotool windowfocus --sync "$win" 2>/dev/null || true
   DISPLAY="$DISPLAY" xdotool windowactivate --sync "$win" 2>/dev/null || true
-  sleep 0.4
+  sleep 0.5
   DISPLAY="$DISPLAY" xdotool key --window "$win" t
-  sleep 0.4
-  DISPLAY="$DISPLAY" xdotool type --window "$win" --delay 18 "$command"
+  sleep 0.5
+  DISPLAY="$DISPLAY" xdotool type --window "$win" --delay 30 "$command"
   sleep 0.3
   DISPLAY="$DISPLAY" xdotool key --window "$win" Return
   sleep 0.5
@@ -261,6 +274,39 @@ text = text.replace('  request-cooldown-seconds: 5', '  request-cooldown-seconds
 text = text.replace('  request-timeout-ms: 5000', '  request-timeout-ms: 1500')
 open(dst, 'w', encoding='utf-8').write(text)
 PY
+  # 2.3.3 起 RTP 范围/高度在 worlds.yml 每世界块中配置；矩阵使用已预生成的世界中心小范围，
+  # 避免冷区块搜索超时，同时保持真实的搜索/复检/延迟倒计时/RTP 全流程。
+  # 以仓库默认模板为起点生成 worlds.yml（旧测试服的旧格式/无文件不作为输入）。
+  cp "$ROOT/src/main/resources/worlds.yml" "$work/plugins/XrWarp/worlds.yml"
+  python3 - "$work/plugins/XrWarp/worlds.yml" "$level_name" <<'PY'
+import re, sys
+path, level = sys.argv[1:]
+lines = open(path, encoding='utf-8').read().splitlines()
+out = []
+in_world = False
+for line in lines:
+    if re.match(r'^' + re.escape(level) + r':\s*$', line):
+        in_world = True
+        out.append(line)
+        continue
+    if in_world and line and not line.startswith((' ', '\t')):
+        in_world = False
+    if in_world:
+        if re.match(r'^\s+rtp-center-x:\s*', line):
+            line = re.sub(r'(rtp-center-x:\s*).*$', r'\g<1>0', line)
+        elif re.match(r'^\s+rtp-center-z:\s*', line):
+            line = re.sub(r'(rtp-center-z:\s*).*$', r'\g<1>0', line)
+        elif re.match(r'^\s+rtp-min-distance:\s*', line):
+            line = re.sub(r'(rtp-min-distance:\s*).*$', r'\g<1>100', line)
+        elif re.match(r'^\s+rtp-max-distance:\s*', line):
+            line = re.sub(r'(rtp-max-distance:\s*).*$', r'\g<1>350', line)
+        elif re.match(r'^\s+rtp-min-y:\s*', line):
+            line = re.sub(r'(rtp-min-y:\s*).*$', r'\g<1>-64', line)
+        elif re.match(r'^\s+rtp-max-y:\s*', line):
+            line = re.sub(r'(rtp-max-y:\s*).*$', r'\g<1>280', line)
+    out.append(line)
+open(path, 'w', encoding='utf-8').write('\n'.join(out) + '\n')
+PY
   mkfifo "$work/console.in"
   exec 3<>"$work/console.in"
   ( cd "$work" && exec "$JAVA_BIN" -Xms512M -Xmx2G -jar "$(basename "$server_jar")" --nogui < "$work/console.in" > "$server_log" 2>&1 ) &
@@ -359,16 +405,16 @@ for line in lines:
         continue
     if in_world and line and not line.startswith((' ', '\t')):
         in_world = False
-    if in_world and not changed and re.match(r'^\s+teleport-delay-seconds:\s*0\s*$', line):
-        line = re.sub(r'(teleport-delay-seconds:\s*)0', r'\g<1>2', line, count=1)
+    if in_world and not changed and re.match(r'^\s+(?:rtp-)?teleport-delay-seconds:\s*0\s*$', line):
+        line = re.sub(r'((?:rtp-)?teleport-delay-seconds:\s*)0', r'\g<1>2', line, count=1)
         changed = True
     out.append(line)
 if not changed:
     # 兼容平铺/缩进差异的旧迁移文件：只改第一处并确认存在
     text2 = ''.join(out)
-    text2, n = re.subn(r'(?m)^(\s*teleport-delay-seconds:\s*)0\s*$', r'\g<1>2', text2, count=1)
+    text2, n = re.subn(r'(?m)^(\s*(?:rtp-)?teleport-delay-seconds:\s*)0\s*$', r'\g<1>2', text2, count=1)
     if n != 1:
-        raise SystemExit('无法在 worlds.yml 中定位 teleport-delay-seconds: 0')
+        raise SystemExit('无法在 worlds.yml 中定位 (rtp-)teleport-delay-seconds: 0')
     open(path, 'w', encoding='utf-8').write(text2)
 else:
     open(path, 'w', encoding='utf-8').write(''.join(out))

@@ -17,6 +17,7 @@
 - 默认套件连续 3 轮：231 tests 全绿；指定 6 类 26 tests 全绿；配置/费用/安全/首登/收费 WAL/关服排空定向 52 tests 全绿；许可证通过。
 - Paper 26.4 + Folia 26.3 无头机器人按世界首次进入矩阵场景 A/B 全 PASS（`world-first-entry-20261221-223735-*`）。
 - 最终 JAR：5,730,945 字节，SHA-256 `58022812089acdd9cce726c105de1055ef14479de50a3fa8b845bce15f6c6e22`。
+- GitHub 发布：main `e8df8cf` / tag `v2.3.3`；CI run `50828651371` 与 Release run `50828666782` 均 success（Release id `491389584`）；三资产 `sha256sum -c` 两项 OK，JAR 与本地同哈希并通过许可证校验（`verification/logs/github-actions-release-2.3.3.txt`）。
 
 ### 已记录边界
 

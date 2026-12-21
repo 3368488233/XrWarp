@@ -20,11 +20,12 @@
 - 默认 **231 tests / 72 个默认测试类**；JDK17/JDK21 `mvn -B clean verify` 231 tests 全绿；JDK21 `-Psecurity clean verify`（SpotBugs 0、OSV 4 依赖 0 漏洞）通过；全新空本地仓库 verify 231 tests 且 JAR 同哈希；默认套件连续 3 轮全绿；指定 6 类 26 tests、定向回归 52 tests、许可证通过。日志 `verification/logs/r11-*`。
 - Paper 26.4 + Folia 26.3 无头机器人按世界首次进入矩阵场景 A/B 全 PASS（`world-first-entry-20261221-223735-*`）。
 - 最终 JDK21 JAR：5,730,945 字节，SHA-256 `58022812089acdd9cce726c105de1055ef14479de50a3fa8b845bce15f6c6e22`。
+- **发布**：main 提交 `e8df8cf`、tag `v2.3.3`（对象 `a8a56656…e61`）；CI run `50828651371`、Release run `50828666782`（gate JDK17/21 + publish）均 success，Release id `491389584`；三资产下载 `sha256sum -c` 两项 OK、JAR 与本地逐字节一致、许可证通过（`verification/logs/github-actions-release-2.3.3.txt`）。
 
 ### 未通过/边界（如实保留）
 
-- 真实客户端全功能矩阵本轮未通过：`/tmp` 空间不足失败现场 `r11-server-matrix-env-nospace-fail.log`；共享图形环境下客户端初始化超时/挂起现场 `r11-server-matrix-env-client-timeout-fail.log`、`r11-server-matrix-env-client-hang-fail.log`。均未计入通过。
-- Velocity 代理三节点与 2 秒延迟 RTP 真机客户端未在本轮另行复跑，由默认/定向测试与 2.3.2 历史实机记录覆盖，不冒充本轮结果。
+- 真实客户端全功能矩阵最终全 PASS：`r11-server-matrix.log` 与 `server-matrix-20261221-233808-{Paper-26.4,Folia-26.3}--*`，Paper 26.4/Folia 26.3 均完成首登随机落点、RTP 坐标变化、2 秒延迟 RTP（实测等待 10s/21s）、未授权 OP `send` 拒绝、显式授权 `send` 提交、`admin status/reload`、退服重进无重复首登、正常退服与 DONE=1/H2 落库。早期失败现场 `r11-server-matrix-env-nospace-fail.log`、`r11-server-matrix-env-client-timeout-fail.log`、`r11-server-matrix-env-client-hang-fail.log` 保留但不计入通过。
+- Velocity 代理三节点未在本轮另行复跑，由默认/定向测试与 2.3.2 历史实机记录覆盖，不冒充本轮结果。
 
 ## 0.000000000 第十轮交付：`worlds.yml` 一世界一配置块、单世界 RTP 费用与全库深审（2026-12-21）
 

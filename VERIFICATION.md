@@ -8,6 +8,8 @@
 
 本轮在 2.3.2 基础上完成用户四项配置整改：`config.yml` 按模块归组、`worlds.yml` 每项配置正上方中文注释、删除全局 `rtp.cost`、清理默认配置中的重复/旧键展示；版本升至 2.3.3，既有已关闭缺陷（延迟 RTP 完整地形复检、配置原子迁移与损坏保留、异步就绪 getter/`whenReady`/动态 Tab、30s 事件驱动启动测试、Folia 阶段级自愈）均未回退。
 
+**发布记录（2026-12-21 23:03 +08:00）**：提交 `e8df8cfef3051f9cab2ad1d836c1e0a287d58619`（main）、annotated tag `v2.3.3`（对象 `a8a5665673af0a63b077ba27acac801cfa4f0e61`）已推送。GitHub Actions CI run `50828651371`（JDK17/21 两个 job）与 Release run `50828666782`（JDK17/21 gate + publish）均 completed/success；Release id `491389584`，URL `https://github.com/3368488233/XrWarp/releases/tag/v2.3.3`。三资产 `XrWarp-2.3.3.jar`（5,730,945 字节，SHA-256 `58022812089acdd9cce726c105de1055ef14479de50a3fa8b845bce15f6c6e22`，与本地 `target/XrWarp-2.3.3.jar` `cmp` 逐字节一致）、`XrWarp-source-2.3.3.zip`（7,849,784 字节，SHA-256 `c219eace2402d615a1bef8d2d4aecd301899cd216f592f338a0b83d22dec707d`）、`SHA256SUMS.txt` 下载后 `sha256sum -c` 两项 OK，下载 JAR 通过 `verify-license.sh`（退出 0）；记录见 `verification/logs/github-actions-release-2.3.3.txt`、`verification/logs/r11-release-SHA256SUMS.txt`。
+
 ### 变更与先失败回归
 
 - 新增 `ConfigLayoutAndPricingTest` 4 项（先写后测，旧配置下稳定失败）：主配置无 `rtp.cost` 且旧键残留无效；主配置顶层模块顺序；`worlds.yml` 每个配置项正上方中文注释且顶部注释 ≤4 行；两个默认文件无重复键路径与旧键（`forbidden-blocks`、`rtp.worlds`、`rtp.regions`）残留。
@@ -32,8 +34,8 @@
 ### 真实服务端矩阵与未通过现场
 
 - Paper 26.4 + Folia 26.3 无头机器人按世界首次进入矩阵（`run-world-first-entry-matrix.sh`）全 PASS：场景 A 三世界独立首次进入各一次、回访/退服重进不重复、H2 三行 DONE/0 PENDING/坐标一致；场景 B 全服首登与 `world_visits` 协调、仅一次且坐标一致；日志 `world-first-entry-20261221-223735-{Paper-26.4,Folia-26.3}--*` 与 `r11-world-first-entry-matrix.log`。
-- 真实客户端全功能矩阵（`run-server-matrix.sh`）本轮未通过：首次因 `/tmp` 空间不足（基础测试服 17GB 无法复制到 9.8GB overlay）失败（`r11-server-matrix-env-nospace-fail.log`），脚本已改为支持 `TMPDIR`；随后两次客户端在共享图形环境中初始化超时/挂起（`r11-server-matrix-env-client-timeout-fail.log`、`r11-server-matrix-env-client-hang-fail.log`），保留为失败现场，**不作为通过证据**。
-- Velocity 代理三节点、2 秒延迟 RTP 真机客户端本轮未另行复跑；其行为由定向/默认套件（`DelayedRtpLandingRecheckTest`、`PluginConfigFilesTest`、`ConfigReloadFailureTest`、`ShutdownDrainTest`、`PaidRtpCrashRecoveryTest` 等）与 2.3.2 历史实机记录覆盖，不冒充本轮结果。
+- 真实客户端全功能矩阵（`run-server-matrix.sh`）最终全 PASS：日志 `verification/logs/r11-server-matrix.log` 与 `server-matrix-20261221-233808-{Paper-26.4,Folia-26.3}--*`。Paper 26.4 与 Folia 26.3 均验证首次进服随机落点、`/xrwarp rtp` 坐标变化、2 秒延迟 RTP 实测等待（Paper 10s、Folia 21s）、未显式授权 OP `send` 拒绝、显式授权 `send` 提交、`admin status/reload`、退服重进无重复首登、正常退服与首登 DONE=1/H2 落库，末行“服务端矩阵全部 PASS（Paper 26.4 + Folia 26.3）”。此前 `/tmp` 空间不足（`r11-server-matrix-env-nospace-fail.log`）与共享图形环境客户端初始化超时/挂起（`r11-server-matrix-env-client-timeout-fail.log`、`r11-server-matrix-env-client-hang-fail.log`）保留为失败现场，不计入通过。脚本本轮修复了 `DISPLAY` 覆盖、无窗口管理器下按窗口标题查找/聚焦、从新版 `worlds.yml` 世界块生成测试范围及 2.3.3 `rtp-teleport-delay-seconds` 键。
+- Velocity 代理三节点本轮未另行复跑，其行为由默认/定向套件与 2.3.2 历史实机记录覆盖，不冒充本轮结果；2 秒延迟 RTP 已在上述最终真实客户端矩阵复跑通过。
 
 ## 0.000000000 第十轮：`worlds.yml` 一世界一配置块、单世界 RTP 费用与全库深审（2026-12-21 20:30 – 21:20 +08:00）
 
