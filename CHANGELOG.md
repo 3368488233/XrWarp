@@ -15,6 +15,7 @@
 - 真实客户端矩阵（Paper 26.4 + Folia 26.3）全 PASS：首次进服随机落点、RTP 坐标变化、2 秒延迟 RTP（实测等待 Paper 11s / Folia 15s，含 7 秒默认动画与搜索）、未显式授权 `send` 拒绝、授权 `send` 提交、`admin status/reload`、退服重进无重复首登、首登 DONE=1 与 H2 落库（`r12-server-matrix.log`、`server-matrix-20261222-005958-Paper-26.4--*`、`server-matrix-20261222-010524-Folia-26.3--*`）。
 - Paper 26.4 已预生成世界关闭点池实时搜索基准（登录准备搜索 + 6 次 RTP 共 7 个样本）：**P50=229ms、P95=1255ms**，累计加载 52 个区块、检查 144 列，0 超时/异常/背压跳过；6 次 RTP 客户端日志均在同一秒内显示“正在寻找安全落点→已找到安全落点”（`server-matrix-20261222-010725-Paper-26.4--*`、`r12-live-search-benchmark-paper.log`）。
 - Folia 26.3 冷模板实时搜索（延迟 RTP）：从“正在寻找”到“已找到”实测约 11s，耗时来自现场生成候选新区块，非安全规则/调度；已如实记录为冷世界边界。
+- GitHub 发布：main `2758647`、annotated tag `v2.3.4`（对象 `d07f8af87f96981daf886e76e65f759d1b1b01d2`）；CI run `50856496702` 与 Release run `50856496910` 均 success，Release id `491574420`（`https://github.com/3368488233/XrWarp/releases/tag/v2.3.4`）；下载三资产 `sha256sum -c` 两项 OK、JAR 与本地 `target/XrWarp-2.3.4.jar` 逐字节一致并通过许可证校验；JAR SHA-256 `de6f163203b016f92d68b79d907ed856d47449c72a6d16faec51f373b2f64d26`（5,733,250 字节），source zip SHA-256 `d51dcfd9f28b8c7227cc06232e99384e9ef36bf3984072e5af9e911529242e81`（7,937,084 字节）（`verification/logs/github-actions-release-2.3.4.txt`）。
 
 ### 边界说明
 

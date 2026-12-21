@@ -20,6 +20,7 @@
 - Paper 26.4 + Folia 26.3 真实客户端矩阵全 PASS（`r12-server-matrix.log`、`server-matrix-20261222-005958-Paper-26.4--*`、`server-matrix-20261222-010524-Folia-26.3--*`）。
 - Paper 26.4 预生成世界关闭点池实时搜索基准：7 个样本 P50 229ms、P95 1255ms，7/7 成功、0 超时/异常/背压；6 次 RTP 同秒找到落点（`server-matrix-20261222-010725-Paper-26.4--*`、`r12-live-search-benchmark-paper.log`）。
 - **边界**：Folia 冷模板现场生成区块的延迟 RTP 实时搜索约 11s，受物理区块生成限制；1 秒内目标适用于预生成普通地形/点池就绪点，已如实写入文档，不通过放宽安全规则换速度。
+- **发布**：GitHub 发布：main `2758647`、annotated tag `v2.3.4`（对象 `d07f8af87f96981daf886e76e65f759d1b1b01d2`）；CI run `50856496702` 与 Release run `50856496910` 均 success，Release id `491574420`（`https://github.com/3368488233/XrWarp/releases/tag/v2.3.4`）；下载三资产 `sha256sum -c` 两项 OK、JAR 与本地 `target/XrWarp-2.3.4.jar` 逐字节一致并通过许可证校验；JAR SHA-256 `de6f163203b016f92d68b79d907ed856d47449c72a6d16faec51f373b2f64d26`（5,733,250 字节），source zip SHA-256 `d51dcfd9f28b8c7227cc06232e99384e9ef36bf3984072e5af9e911529242e81`（7,937,084 字节）（`verification/logs/github-actions-release-2.3.4.txt`）。
 
 ### 未复跑/未宣称
 

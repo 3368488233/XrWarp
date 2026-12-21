@@ -28,6 +28,8 @@
 - **实时搜索基准（Paper 26.4，关闭点池）**：`XRS_POOL_ENABLED=0 XRS_RTP_REPEAT=6 XRS_MATRIX='Paper-26.4|/home/user/tools/server264|26.4' bash verification/run-server-matrix.sh`，日志 `r12-live-search-benchmark-paper.log` 与 `server-matrix-20261222-010725-Paper-26.4--*`。7 个搜索样本（登录准备搜索 + 6 次 `/xrwarp rtp`）：**P50=229ms、P95=1255ms**，开始=成功=7，超时=0、异常=0、无落点=0、背压跳过=0；累计加载 52 个候选区块、检查 144 列；客户端 6 次 RTP 均在开始同秒收到“已找到安全落点”。所有安全规则与领地/群系/边界过滤保持原样。
 - **Folia 26.3 冷世界边界**：`server-matrix-20261222-010524-Folia-26.3--client1-chat.log` 中延迟 RTP 实时搜索“正在寻找安全落点…”（01:06:12）→“已找到安全落点，正在传送…”（01:06:23）实测约 11s；日志显示候选逐步检查，瓶颈是 Folia 模板无预生成区域的现场区块生成，而非安全规则；不能冒充普通预生成地形的 1 秒结果。已在 README/教程/CHANGELOG 如实标注。
 
+**发布记录（2026-12-22 01:21 +08:00）**：GitHub 发布：main `2758647`、annotated tag `v2.3.4`（对象 `d07f8af87f96981daf886e76e65f759d1b1b01d2`）；CI run `50856496702` 与 Release run `50856496910` 均 success，Release id `491574420`（`https://github.com/3368488233/XrWarp/releases/tag/v2.3.4`）；下载三资产 `sha256sum -c` 两项 OK、JAR 与本地 `target/XrWarp-2.3.4.jar` 逐字节一致并通过许可证校验；JAR SHA-256 `de6f163203b016f92d68b79d907ed856d47449c72a6d16faec51f373b2f64d26`（5,733,250 字节），source zip SHA-256 `d51dcfd9f28b8c7227cc06232e99384e9ef36bf3984072e5af9e911529242e81`（7,937,084 字节）（`verification/logs/github-actions-release-2.3.4.txt`）。 此前 Paper 矩阵失败现场为启动阶段外部 Minecraft Services 公钥请求网络超时，重跑后矩阵 Exit 0；不计入通过。
+
 ## 0.1 2.3.3 配置排版、逐项中文注释与删除全局 RTP 扣费（2026-12-21 22:00–23:00 +08:00）
 
 本轮在 2.3.2 基础上完成用户四项配置整改：`config.yml` 按模块归组、`worlds.yml` 每项配置正上方中文注释、删除全局 `rtp.cost`、清理默认配置中的重复/旧键展示；版本升至 2.3.3，既有已关闭缺陷（延迟 RTP 完整地形复检、配置原子迁移与损坏保留、异步就绪 getter/`whenReady`/动态 Tab、30s 事件驱动启动测试、Folia 阶段级自愈）均未回退。

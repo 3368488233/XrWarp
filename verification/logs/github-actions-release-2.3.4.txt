@@ -1,0 +1,18 @@
+XrWarp 2.3.4 GitHub Actions 发布校验记录
+采集时间：2026-12-22 01:21 +08:00
+提交：27586479b31d14b5a2383f5d1eff92bb7f2f9e70（main）
+annotated tag v2.3.4 对象：d07f8af87f96981daf886e76e65f759d1b1b01d2
+CI run：50856496702（main，JDK17/21，completed/success）
+Release run：50856496910（v2.3.4，gate JDK17/21 + publish，completed/success）
+Release id：491574420
+URL：https://github.com/3368488233/XrWarp/releases/tag/v2.3.4
+
+资产：
+XrWarp-2.3.4.jar            5,733,250 字节  SHA-256 de6f163203b016f92d68b79d907ed856d47449c72a6d16faec51f373b2f64d26
+XrWarp-source-2.3.4.zip     7,937,084 字节  SHA-256 d51dcfd9f28b8c7227cc06232e99384e9ef36bf3984072e5af9e911529242e81
+SHA256SUMS.txt              173 字节
+
+下载到 /home/user/tmp-tests/release234 后：
+sha256sum -c SHA256SUMS.txt：XrWarp-2.3.4.jar: OK；XrWarp-source-2.3.4.zip: OK
+verify-license.sh XrWarp-2.3.4.jar：LICENSE 校验通过（退出 0）
+cmp XrWarp-2.3.4.jar 与本地 target/XrWarp-2.3.4.jar：逐字节一致
