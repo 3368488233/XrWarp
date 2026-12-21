@@ -1,112 +1,153 @@
-# ============================================================
-# XrWarp 世界配置（一世界一配置块）
-# ------------------------------------------------------------
-# 怎么改：
-#   1. 顶层 key 就是真实世界名，例如 world / world_nether / world_the_end。
-#   2. 这个世界的全部配置都写在它下面：rtp-* 是随机传送，first-entry-* 是
-#      “玩家第一次进入这个世界”的一次性随机落点。
-#   3. 要再加一个世界：复制下面任意一整块，改顶层世界名，再按需改范围和开关。
-#   4. 每个功能都有自己的开关：rtp-enabled / first-entry-enabled，false 即关闭。
-#   5. rtp-cost 是该世界每次 /xrwarp rtp 的费用：不写继承 config.yml 的 rtp.cost，
-#      写 0 表示该世界免费（覆盖全局价格），写负数等同不写。
-#
-# 范围字段（rtp- 和 first-entry- 都支持，写的时候加上对应前缀）：
-#   shape: circle | square | rectangle | polygon（默认 circle）
-#   center-x / center-z：圆心或方形中心
-#   min-distance / max-distance：圆形半径范围（也可写 min-radius / max-radius）
-#   min-x / max-x / min-z / max-z：方形/矩形边界；square 用绝对边界时边长取较小边
-#   polygon：仅 shape=polygon 使用，每行一个 "x,z"
-#   spread: uniform | center | ring（默认 uniform）
-#   min-y / max-y：允许落点高度；不写跟随 config.yml 的 search.min-y / search.max-y
-#   pool-size：点池预检库存；timeout-ms（仅 first-entry）：单次搜索预算
-#   biomes / biome-weights：群系筛选与权重，留空表示不限制
-#
-# 兼容说明：旧版 worlds.yml（区域 id 顶层块 + 顶层 first-entry 段）仍会被读取；
-# 旧版 config.yml 的 rtp.worlds / rtp.regions 在首次生成 worlds.yml 时会自动迁移到本格式。
-# ============================================================
+# XrWarp 世界配置：顶层 key 就是世界名，复制下面任意一整个世界块、改世界名即可新增世界。
+# rtp-* 只控制该世界的随机传送；first-entry-* 只控制玩家第一次进入该世界时的一次性随机落点。
+# 所有范围、费用、开关都只属于各自世界，不使用全局默认费用；不写 rtp-cost 或写 0 即免费。
 
-# ---------- 主世界：默认开启 RTP，费用 0（免费） ----------
+# ===== 主世界 =====
 world:
-  # 随机传送（/xrwarp rtp world）
+  # 是否启用该世界的 /xrwarp rtp 随机传送。
   rtp-enabled: true
+  # 随机范围形状：circle 圆形、square 正方形、rectangle 矩形、polygon 多边形。
   rtp-shape: circle
+  # 圆形/方形/矩形的中心 X 坐标；圆形范围必须填写。
   rtp-center-x: 0
+  # 圆形/方形/矩形的中心 Z 坐标；圆形范围必须填写。
   rtp-center-z: 0
+  # 圆形随机范围距中心的最小距离（方块）。
   rtp-min-distance: 1000
+  # 圆形随机范围距中心的最大距离（方块）。
   rtp-max-distance: 7000
+  # 随机落点允许的最低 Y 坐标。
   rtp-min-y: 30
+  # 随机落点允许的最高 Y 坐标。
   rtp-max-y: 200
-  # rtp-pool-size: 12   # 不写继承 config.yml 的 rtp.pool.target-size
+  # 该世界 RTP 预检点池库存；不写则使用 config.yml 的 rtp.pool.target-size。
+  # rtp-pool-size: 8
+  # 该世界 RTP 传送前等待秒数；0 表示立即传送，不写则使用 config.yml 的 teleport-delay.default-seconds。
   rtp-teleport-delay-seconds: 0
+  # 该世界是否播放 RTP 升降动画；false 表示该世界强制关闭动画。
   rtp-animation: true
-  # 该世界单次 RTP 费用：不写继承 config.yml 的 rtp.cost；0 表示本世界免费。
-  # rtp-cost: 100
+  # 该世界每次随机传送的费用；0 表示免费，正数需要安装 Vault 兼容经济插件。
+  rtp-cost: 0
 
-  # 玩家第一次进入主世界（默认关闭，改 true 开启）
+  # 是否启用“玩家第一次进入这个世界”的一次性随机落点。
   first-entry-enabled: false
+  # 首次进入范围形状：circle 圆形、square 正方形、rectangle 矩形、polygon 多边形。
   first-entry-shape: square
+  # 方形/矩形范围的最小 X 坐标。
   first-entry-min-x: -5000
+  # 方形/矩形范围的最大 X 坐标。
   first-entry-max-x: 5000
+  # 方形/矩形范围的最小 Z 坐标。
   first-entry-min-z: -5000
+  # 方形/矩形范围的最大 Z 坐标。
   first-entry-max-z: 5000
+  # 首次进入落点允许的最低 Y 坐标。
   first-entry-min-y: 30
+  # 首次进入落点允许的最高 Y 坐标。
   first-entry-max-y: 200
+  # 首次进入独立预检点池的目标库存。
   first-entry-pool-size: 8
+  # 首次进入单次搜索最多等待毫秒数；0 表示不等待，直接保持服务器默认落点。
   first-entry-timeout-ms: 3000
+  # 首次进入成功后是否给玩家发送提示消息。
   first-entry-send-message: true
 
-
-# ---------- 下界：默认关闭（复制主世界块改世界名即可使用） ----------
+# ===== 下界 =====
 world_nether:
+  # 是否启用该世界的 /xrwarp rtp 随机传送。
   rtp-enabled: false
+  # 随机范围形状：circle 圆形、square 正方形、rectangle 矩形、polygon 多边形。
   rtp-shape: circle
+  # 圆形/方形/矩形的中心 X 坐标；圆形范围必须填写。
   rtp-center-x: 0
+  # 圆形/方形/矩形的中心 Z 坐标；圆形范围必须填写。
   rtp-center-z: 0
+  # 圆形随机范围距中心的最小距离（方块）。
   rtp-min-distance: 1000
+  # 圆形随机范围距中心的最大距离（方块）。
   rtp-max-distance: 7000
+  # 随机落点允许的最低 Y 坐标。
   rtp-min-y: 30
+  # 随机落点允许的最高 Y 坐标。
   rtp-max-y: 110
-  # rtp-pool-size: 12   # 不写继承 config.yml 的 rtp.pool.target-size
+  # 该世界 RTP 预检点池库存；不写则使用 config.yml 的 rtp.pool.target-size。
+  # rtp-pool-size: 8
+  # 该世界 RTP 传送前等待秒数；0 表示立即传送，不写则使用 config.yml 的 teleport-delay.default-seconds。
   rtp-teleport-delay-seconds: 0
+  # 该世界是否播放 RTP 升降动画；false 表示该世界强制关闭动画。
   rtp-animation: true
-  # rtp-cost: 100
+  # 该世界每次随机传送的费用；0 表示免费，正数需要安装 Vault 兼容经济插件。
+  rtp-cost: 0
 
+  # 是否启用“玩家第一次进入这个世界”的一次性随机落点。
   first-entry-enabled: false
+  # 首次进入范围形状：circle 圆形、square 正方形、rectangle 矩形、polygon 多边形。
   first-entry-shape: square
+  # 方形/矩形范围的最小 X 坐标。
   first-entry-min-x: -5000
+  # 方形/矩形范围的最大 X 坐标。
   first-entry-max-x: 5000
+  # 方形/矩形范围的最小 Z 坐标。
   first-entry-min-z: -5000
+  # 方形/矩形范围的最大 Z 坐标。
   first-entry-max-z: 5000
+  # 首次进入落点允许的最低 Y 坐标。
   first-entry-min-y: 30
+  # 首次进入落点允许的最高 Y 坐标。
   first-entry-max-y: 110
+  # 首次进入独立预检点池的目标库存。
   first-entry-pool-size: 8
+  # 首次进入单次搜索最多等待毫秒数；0 表示不等待，直接保持服务器默认落点。
   first-entry-timeout-ms: 3000
+  # 首次进入成功后是否给玩家发送提示消息。
   first-entry-send-message: true
 
-
-# ---------- 末地：默认关闭 ----------
+# ===== 末地 =====
 world_the_end:
+  # 是否启用该世界的 /xrwarp rtp 随机传送。
   rtp-enabled: false
+  # 随机范围形状：circle 圆形、square 正方形、rectangle 矩形、polygon 多边形。
   rtp-shape: circle
+  # 圆形/方形/矩形的中心 X 坐标；圆形范围必须填写。
   rtp-center-x: 0
+  # 圆形/方形/矩形的中心 Z 坐标；圆形范围必须填写。
   rtp-center-z: 0
+  # 圆形随机范围距中心的最小距离（方块）。
   rtp-min-distance: 1000
+  # 圆形随机范围距中心的最大距离（方块）。
   rtp-max-distance: 7000
+  # 随机落点允许的最低 Y 坐标。
   rtp-min-y: 30
+  # 随机落点允许的最高 Y 坐标。
   rtp-max-y: 200
-  # rtp-pool-size: 12   # 不写继承 config.yml 的 rtp.pool.target-size
+  # 该世界 RTP 预检点池库存；不写则使用 config.yml 的 rtp.pool.target-size。
+  # rtp-pool-size: 8
+  # 该世界 RTP 传送前等待秒数；0 表示立即传送，不写则使用 config.yml 的 teleport-delay.default-seconds。
   rtp-teleport-delay-seconds: 0
+  # 该世界是否播放 RTP 升降动画；false 表示该世界强制关闭动画。
   rtp-animation: true
-  # rtp-cost: 100
+  # 该世界每次随机传送的费用；0 表示免费，正数需要安装 Vault 兼容经济插件。
+  rtp-cost: 0
 
+  # 是否启用“玩家第一次进入这个世界”的一次性随机落点。
   first-entry-enabled: false
+  # 首次进入范围形状：circle 圆形、square 正方形、rectangle 矩形、polygon 多边形。
   first-entry-shape: square
+  # 方形/矩形范围的最小 X 坐标。
   first-entry-min-x: -5000
+  # 方形/矩形范围的最大 X 坐标。
   first-entry-max-x: 5000
+  # 方形/矩形范围的最小 Z 坐标。
   first-entry-min-z: -5000
+  # 方形/矩形范围的最大 Z 坐标。
   first-entry-max-z: 5000
+  # 首次进入落点允许的最低 Y 坐标。
   first-entry-min-y: 30
+  # 首次进入落点允许的最高 Y 坐标。
   first-entry-max-y: 200
+  # 首次进入独立预检点池的目标库存。
   first-entry-pool-size: 8
+  # 首次进入单次搜索最多等待毫秒数；0 表示不等待，直接保持服务器默认落点。
   first-entry-timeout-ms: 3000
+  # 首次进入成功后是否给玩家发送提示消息。
   first-entry-send-message: true

@@ -2,7 +2,7 @@
 # 校验最终 shaded JAR 的许可证/第三方声明完整性与依赖裁剪边界。
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-JAR="${1:-$ROOT/target/XrWarp-2.3.2.jar}"
+JAR="${1:-$ROOT/target/XrWarp-2.3.3.jar}"
 test -f "$JAR" || { echo "JAR 不存在：$JAR" >&2; exit 1; }
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT

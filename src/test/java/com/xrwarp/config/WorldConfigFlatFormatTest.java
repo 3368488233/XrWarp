@@ -35,8 +35,8 @@ public final class WorldConfigFlatFormatTest {
         assertTrue(bundled.isConfigurationSection("world_the_end"), "末地块应可直接复制修改");
         String text = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/resources/worlds.yml"));
         assertTrue(text.contains("rtp-cost:"), "默认模板应清楚展示每世界费用配置项");
-        assertFalse(bundled.contains("world.rtp-cost"),
-                "默认模板不能写死 rtp-cost: 0，否则会覆盖 config.yml 的全局 rtp.cost");
+        assertTrue(bundled.contains("world.rtp-cost"), "默认模板应显式展示单世界费用项");
+        assertEquals(0.0, bundled.getDouble("world.rtp-cost"), 1e-9);
         assertTrue(bundled.contains("world.first-entry-shape"));
 
         XrConfig config = TestSupport.config(TestSupport.defaultYaml()).config();
@@ -52,12 +52,12 @@ public final class WorldConfigFlatFormatTest {
         assertFalse(config.rtpRegions().containsKey("world_the_end"), "默认末地 RTP 应关闭");
         assertTrue(config.worldFirstEntries().isEmpty(), "默认不自动开启按世界首次进入");
         assertEquals(0.0, config.rtpCost("world", "world"), 1e-9);
-        // 模板默认不写 rtp-cost：管理员把全局 rtp.cost 改成 77 时，世界应继承 77 而非写死免费。
-        YamlConfiguration paid = TestSupport.defaultYaml();
-        paid.set("rtp.cost", 77.0);
-        XrConfig paidConfig = TestSupport.config(paid).config();
-        assertEquals(77.0, paidConfig.rtpCost("world", "world"), 1e-9,
-                "默认 world 块必须继承全局价格，不能把全局收费变免费");
+        // 旧配置残留全局费用也必须被忽略：没有全局默认价，世界自己写 0 就是免费。
+        YamlConfiguration legacyGlobal = TestSupport.defaultYaml();
+        legacyGlobal.set("rtp.cost", 77.0);
+        XrConfig legacyConfig = TestSupport.config(legacyGlobal).config();
+        assertEquals(0.0, legacyConfig.rtpCost("world", "world"), 1e-9,
+                "已移除的全局 rtp.cost 不得影响世界自己的 rtp-cost");
         assertEquals(0, config.teleportDelaySeconds("world", "world"));
         assertEquals(Boolean.TRUE, config.animationOverride("world", "world"));
     }
@@ -67,7 +67,6 @@ public final class WorldConfigFlatFormatTest {
         YamlConfiguration yaml = TestSupport.defaultYaml();
         yaml.set("modules.join", false);
         yaml.set("modules.rtp", true);
-        yaml.set("rtp.cost", 50.0);
 
         YamlConfiguration worlds = new YamlConfiguration();
         // 主世界：RTP 使用 square -5000..5000，单独定价 150，首次进入也开启。
@@ -156,15 +155,15 @@ public final class WorldConfigFlatFormatTest {
         assertEquals(20, nether.minY());
         assertEquals(110, nether.maxY());
         assertEquals(0.0, config.rtpCost("world_nether", "world_nether"), 1e-9,
-                "显式 rtp-cost: 0 表示该世界免费，不能回退全局价格");
+                "显式 rtp-cost: 0 表示该世界免费");
         assertEquals(0, config.teleportDelaySeconds("world_nether", "world_nether"));
         assertNull(config.animationOverride("world_nether", "world_nether"),
                 "未写 rtp-animation 时应返回 null 跟随全局开关");
 
         assertFalse(config.rtpRegions().containsKey("world_the_end"));
         assertFalse(config.rtpRegions().containsKey("world_disabled"));
-        assertEquals(50.0, config.rtpCost("world_the_end", "world_the_end"), 1e-9,
-                "未写 rtp-cost 的世界继承全局 rtp.cost");
+        assertEquals(0.0, config.rtpCost("world_the_end", "world_the_end"), 1e-9,
+                "未写 rtp-cost 的世界默认免费");
 
         XrConfig.WorldFirstEntrySettings fe = config.worldFirstEntry("world");
         assertNotNull(fe);
@@ -197,10 +196,10 @@ public final class WorldConfigFlatFormatTest {
     }
 
     @Test
-    void negativeOrInvalidRtpCostInheritsGlobalPrice() {
+    void negativeOrInvalidRtpCostFallsBackToFreeWithoutGlobalInheritance() {
         YamlConfiguration yaml = TestSupport.defaultYaml();
         yaml.set("modules.join", false);
-        yaml.set("rtp.cost", 33.0);
+        yaml.set("rtp.cost", 33.0); // 旧配置残留：必须被忽略，不能恢复隐式全局价格
         YamlConfiguration worlds = new YamlConfiguration();
         worlds.set("world.rtp-enabled", true);
         worlds.set("world.rtp-cost", -1);
@@ -208,11 +207,11 @@ public final class WorldConfigFlatFormatTest {
         worlds.set("world_nether.rtp-cost", "not-a-number");
         XrConfig config = TestSupport.config(yaml).config();
         config.applySnapshot(config.prepareSnapshot(yaml, worlds, new YamlConfiguration()));
-        assertEquals(33.0, config.rtpCost("world", "world"), 1e-9,
-                "负数费用表示继承全局 rtp.cost");
-        assertEquals(33.0, config.rtpCost("world_nether", "world_nether"), 1e-9,
-                "非法费用不得静默变成免费，应继承全局 rtp.cost");
-        assertEquals(33.0, config.rtpCost("unknown", "unknown"), 1e-9);
+        assertEquals(0.0, config.rtpCost("world", "world"), 1e-9,
+                "负数费用不得收费，也不得继承旧全局价格，按免费处理");
+        assertEquals(0.0, config.rtpCost("world_nether", "world_nether"), 1e-9,
+                "非法费用不得收费，也不得继承旧全局价格，按免费处理");
+        assertEquals(0.0, config.rtpCost("unknown", "unknown"), 1e-9);
     }
 
     @Test

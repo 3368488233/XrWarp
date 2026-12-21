@@ -1,0 +1,39 @@
+14:39:44 LOGIN
+14:39:44 MSG W63960F joined the game
+14:39:44 SPAWN overworld {"x":5.5,"y":118,"z":2.5}
+14:39:45 POS overworld 5.50 118.00 2.50 hp 20
+14:39:45 MSG [XrWarp] 你第一次来到这个世界，已在随机落点安家。
+14:39:46 POS overworld 678.50 69.00 -4015.50 hp 20
+14:39:47 POS overworld 678.50 69.00 -4015.50 hp 20
+14:39:48 POS overworld 678.50 69.00 -4015.50 hp 20
+14:39:49 POS overworld 678.50 69.00 -4015.50 hp 20
+14:39:49 SPAWN the_nether {"x":0,"y":140,"z":0}
+14:39:50 POS the_nether 0.00 140.00 0.00 hp 20
+14:39:50 MSG [XrWarp] 你第一次来到这个世界，已在随机落点安家。
+14:39:51 POS the_nether 1041.50 55.00 -1921.50 hp 20
+14:39:52 POS the_nether 1041.50 55.00 -1921.50 hp 20
+14:39:53 POS the_nether 1041.50 55.00 -1921.50 hp 20
+14:39:54 SPAWN overworld {"x":0,"y":100,"z":0}
+14:39:54 POS overworld 0.00 100.00 0.00 hp 20
+14:39:55 POS overworld 0.00 100.00 0.00 hp 20
+14:39:56 POS overworld 0.00 100.00 0.00 hp 20
+14:39:57 POS overworld 0.00 100.00 0.00 hp 20
+14:39:58 POS overworld 0.00 100.00 0.00 hp 20
+14:39:58 SPAWN the_nether {"x":0,"y":140,"z":0}
+14:39:59 POS the_nether 0.00 140.00 0.00 hp 20
+14:40:00 POS the_nether 0.00 140.00 0.00 hp 20
+14:40:01 POS the_nether 0.00 140.00 0.00 hp 20
+14:40:02 POS the_nether 0.00 140.00 0.00 hp 20
+14:40:03 POS the_nether 0.00 140.00 0.00 hp 20
+14:40:03 SPAWN the_end {"x":0,"y":100,"z":0}
+14:40:04 POS the_end 0.00 100.00 0.00 hp 20
+14:40:04 MSG [XrWarp] 你第一次来到这个世界，已在随机落点安家。
+14:40:05 POS the_end 1333.50 60.00 1375.50 hp 20
+14:40:06 POS the_end 1333.50 60.00 1375.50 hp 20
+14:40:07 POS the_end 1333.50 60.00 1375.50 hp 20
+14:40:08 SPAWN overworld {"x":0,"y":100,"z":0}
+14:40:08 POS overworld 0.00 100.00 0.00 hp 20
+14:40:09 POS overworld 0.00 100.00 0.00 hp 19
+14:40:10 POS overworld 0.00 100.00 0.00 hp 20
+14:40:11 POS overworld 0.00 100.00 0.00 hp 19
+14:40:12 END disconnect.quitting

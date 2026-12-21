@@ -620,9 +620,9 @@ public final class RtpModule implements Listener {
         return null;
     }
 
-    /** 当前世界/区域的单次 RTP 价格；worlds.yml 的 rtp-cost 优先，缺省继承全局 rtp.cost。 */
+    /** 当前世界/区域的单次 RTP 价格：只看目标世界自己的 rtp-cost，缺省 0 免费。 */
     private double effectiveCost(Target target) {
-        if (target == null) return config.rtp().cost();
+        if (target == null) return 0.0;
         return config.rtpCost(target.regionId(), target.region().world());
     }
 

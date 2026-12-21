@@ -350,9 +350,9 @@ public final class XrConfig {
     }
 
     /**
-     * 某世界/区域单次随机传送的实际费用。
-     * 新版 worlds.yml 世界块的 rtp-cost 优先；不写或写负数继承 config.yml 的 rtp.cost；
-     * 写 0 表示该世界免费。区域重启/配置重载后读取新快照，不缓存旧价格。
+     * 某世界/区域单次随机传送的实际费用，只取 worlds.yml 该世界自己的 rtp-cost：
+     * 不写或写 0 表示免费，正数才收费；负数与非法值按 0（免费）并记录告警。
+     * 配置重载后按新快照解析，不缓存旧价格。
      */
     public double rtpCost(String regionId, String worldName) {
         return teleportLoader.rtpCost(regionId, worldName);
@@ -506,6 +506,13 @@ public final class XrConfig {
     public record RtpSettings(String defaultWorld, int cooldownSeconds, double cost,
                               int combatTagSeconds, Map<String, RtpWorld> worlds,
                               List<CooldownModifier> cooldownModifiers) {
+        /**
+         * 兼容旧 API 的全局费用字段：2.3.3 起不存在全局扣费，该值恒为 0。
+         * 请使用 {@link XrConfig#rtpCost(String, String)} 读取目标世界自己的费用。
+         */
+        public double cost() {
+            return cost;
+        }
         public RtpWorld world(String name) {
             return name == null ? null : worlds.get(name.toLowerCase(Locale.ROOT));
         }

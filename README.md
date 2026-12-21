@@ -1,10 +1,12 @@
-# XrWarp 2.3.2
+# XrWarp 2.3.3
 
 XrWarp 是面向 Paper / Folia 的进服落点与随机传送插件：首次进服把玩家直接安置到安全落点；`/xrwarp rtp` 在维度、领地与安全规则约束下异步寻点并传送；`/xrwarp send` 通过代理插件消息与 Redis 协调跨服传送。项目以 GNU GPLv3 发布，发布 JAR 内嵌完整第三方声明与许可证正文。
 
+2.3.3 配置可读性与单世界定价更新：`config.yml` 按“模块开关 → 首次进服 → RTP/搜索/安全 → 第三方接管 → 经济/消息 → 存储/跨服”重新归组，删除全局 `rtp.cost` 与旧键重复说明；`worlds.yml` 每个配置项正上方都有逐项中文注释，三个默认世界块显式写出 `rtp-cost: 0`；费用只读取目标世界自己的 `rtp-cost`（不写或 0 免费，正数收费，负数/非法值按 0 并告警，旧 `rtp.cost` 忽略且旧配置键保持只读兼容）。新增 `ConfigLayoutAndPricingTest` 4 项回归覆盖无全局价格、主配置分组顺序、逐项注释、重复键/旧键清理；默认测试 **231 项 / 72 个默认测试类**。
+
 2.3.2 在 2.3.1 整改基础上补齐现代领地插件 API 兼容（RedProtect 8.x、Residence 6.x 无 WorldEdit/WorldGuard 软依赖时的 `LinkageError`）与全部未验证边界：GriefPrevention 16.18.8、Residence 6.0.4.2、RedProtect 8.1.4 均在真实 Paper 26.4 + 客户端完成“provider 可用、领地内拒绝、移除后放行”；Velocity 4.4.1 + 三个 Paper 26.4 后端 + MySQL 8.4.7 + Redis 7.2.5 + 26.4 客户端代理三节点端到端跑通；默认测试增至 121 项（54 个测试类）。CI/Release 加固工作流已通过已登录 GitHub 网页会话落地到远程 main（提交 `05e289e`、`d665f37`，与 `verification/workflows/` 逐字节一致）：CI 只读并在 JDK 17/21 实际执行 `mvn -B -Psecurity verify`（SpotBugs、OSV、许可证），Release `publish` 依赖独立 `gate` 且写权限仅限 `publish`；加固 CI run `50203440732` 两个 job 均 success，详见 `verification/logs/github-actions-workflows-hardening-2.3.2.txt`。完整证据见 [VERIFICATION.md](VERIFICATION.md)，逐项验收与变更清单见 [REMEDIATION_REPORT.md](REMEDIATION_REPORT.md)，版本说明见 [CHANGELOG.md](CHANGELOG.md)。
 
-2026-12-21 第十轮（世界配置重构 + 全库深审）：`worlds.yml` 改为“一世界一配置块”（顶层 key 即真实世界名，`rtp-*`、`first-entry-*`、`rtp-cost` 全部写在该世界块下，复制整块改世界名即可新增世界），并支持按世界单独配置 `/xrwarp rtp` 费用（`0` 免费，不写/负数继承全局 `rtp.cost`，预检/最终准入/扣费/退款一致执行）；旧版 `worlds.yml` 与旧 `config.yml` 旧段保持兼容，旧段首次迁移自动生成新格式且多区域同世界时回退旧格式不丢区域。默认测试 **227 项 / 71 个默认测试类**（另有 `RedisBusRealServerTest` 2 项由跨服矩阵运行）；先失败回归抓出并修复旧迁移错误合并 `rtp.worlds` 与同名 `rtp.regions`、新版 `first-entry-biomes` 被旧同世界配置抢占两处真实缺陷；JDK17/JDK21 `mvn -B clean verify`、全新空 Maven 仓库 verify、JDK21 `-Psecurity verify`（SpotBugs 0、OSV 4 依赖 0 漏洞）、默认套件 3 轮、指定 6 类 26 tests、许可证全部通过；Paper 26.4 + Folia 26.3 新版扁平配置真实首入矩阵场景 A/B 全 PASS（日志 `verification/logs/r10-*`、`world-first-entry-20261221-205947-*`）；最终 JDK21 可复现 JAR **5,736,003 字节**，SHA-256 `c56ecd50f1d8d830273971651c493ce52df3de82e51bb5d4a51e3302dd5b9a5f`。
+2026-12-21 第十轮（世界配置重构 + 全库深审）：`worlds.yml` 改为“一世界一配置块”（顶层 key 即真实世界名，`rtp-*`、`first-entry-*`、`rtp-cost` 全部写在该世界块下，复制整块改世界名即可新增世界），并支持按世界单独配置 `/xrwarp rtp` 费用（2.3.2 时为 `0` 免费、不写/负数继承全局 `rtp.cost`；2.3.3 起删除全局价格，只按该世界 `rtp-cost` 执行）；旧版 `worlds.yml` 与旧 `config.yml` 旧段保持兼容，旧段首次迁移自动生成新格式且多区域同世界时回退旧格式不丢区域。默认测试 **227 项 / 71 个默认测试类**（另有 `RedisBusRealServerTest` 2 项由跨服矩阵运行）；先失败回归抓出并修复旧迁移错误合并 `rtp.worlds` 与同名 `rtp.regions`、新版 `first-entry-biomes` 被旧同世界配置抢占两处真实缺陷；JDK17/JDK21 `mvn -B clean verify`、全新空 Maven 仓库 verify、JDK21 `-Psecurity verify`（SpotBugs 0、OSV 4 依赖 0 漏洞）、默认套件 3 轮、指定 6 类 26 tests、许可证全部通过；Paper 26.4 + Folia 26.3 新版扁平配置真实首入矩阵场景 A/B 全 PASS（日志 `verification/logs/r10-*`、`world-first-entry-20261221-205947-*`）；最终 JDK21 可复现 JAR **5,736,003 字节**，SHA-256 `c56ecd50f1d8d830273971651c493ce52df3de82e51bb5d4a51e3302dd5b9a5f`。
 
 2026-12-21 第二轮深审最终结果：默认测试 **220 项 / 71 个测试类**（修复前新增回归 16 项中 2 项稳定失败 → 修复后 17 项全绿）；JDK17/JDK21 `mvn -B clean verify` 均 **220 tests / 0 failures / 0 errors / 0 skipped**；JDK21 `-Psecurity verify` SpotBugs 0、OSV 4 个运行时依赖 0 漏洞；默认套件 JDK21 连续 3 轮全绿；许可证通过；最终干净 JAR 5,729,841 字节 SHA-256 `fc23bf4d5bb532d2dd8cb06a8cd917543eff0ba937bd208051ec31f280c8a727`；Paper 26.4 + Folia 26.3 实机矩阵 `world-first-entry-20261221-014010-*` 场景 A/B 全 PASS。
 
@@ -30,6 +32,12 @@ XrWarp 是面向 Paper / Folia 的进服落点与随机传送插件：首次进�
 
 2026-12-19 第五轮针对独立评审 94.0/100 关闭 P1-01/P1-02/P2-01/P2-02：延迟 RTP 倒计时结束会在目标区块线程重验完整地形安全（失败释放令牌/票据且不扣费、不传送）；配置准备/旧段迁移移出 `onEnable` 主线程并改为临时文件 + `force(true)` + `ATOMIC_MOVE` 原子发布；损坏 `worlds.yml`/`messages.yml` fail-closed 保留上一份有效快照且不改写原文件。默认测试 **183 项 / 65 个测试类**；JDK17/JDK21 clean verify、全新自定义仓库 verify、`-Psecurity verify`、定向 44 tests、许可证、Paper 26.4 + Folia 26.3（含 2s 延迟 RTP 实测）与 Velocity 三节点代理全部通过；最终 JDK21 JAR 5,653,957 字节 SHA-256 `bb7782165db9649822dbb57a6adaeeadf50877a9e8b9e1b54deaecd7a4ef0c4a`，证据见 `VERIFICATION.md` 第 0.000 节与 `REMEDIATION_REPORT.md` 第 0.0000 节；CI run `50493142435` 与 Release run `50493343909` 全绿，Release id `489113991`（`v2.3.2`，下载 `sha256sum -c` 两项 OK）。
 
+## 配置排版（2.3.3）
+
+- `config.yml` 按功能模块归组：`modules` → `join` → `rtp` → `search` → `safety` → `worldguard` → `claims` → `teleport-delay` → `integrations` → `economy` → `messages` → `storage` → `cross-server` → `redis`；不再把 RTP 动画、点池和接管配置打散，也不再在默认文件中重复展示只在代码中只读兼容的旧键（`rtp.worlds`、`rtp.regions`、`safety.forbidden-blocks` 等）。
+- `worlds.yml` 顶部只保留三行总说明，每个世界的每一个配置项正上方都有独立中文注释；三个默认世界块都显式写出 `rtp-cost: 0`，复制整块改顶层世界名即可新增世界。
+- `ConfigLayoutAndPricingTest` 自动守住：主配置无全局 `rtp.cost` 且旧配置残留无效、顶层模块顺序、`worlds.yml` 逐项注释、两个默认文件无重复键路径与旧键残留。
+
 ## 按世界首次进入（first-entry）
 
 - 在 `worlds.yml` 每个世界块内用 `first-entry-enabled: true` 开启，并用 `first-entry-*` 配置该世界一次性首次进入随机落点（主世界、下界、末地默认模板都已写好 `-5000..5000`，即 10000×10000，默认 `false` 不自动开启）；支持 `shape: square` 与 `min-x/max-x/min-z/max-z`，也支持 `circle`/`rectangle`/`polygon`、`min-y/max-y`、群系过滤 `first-entry-biomes`/`first-entry-biome-weights`、`first-entry-pool-size`、`first-entry-timeout-ms`、`first-entry-send-message`。旧版顶层 `first-entry:` 仍可读取，但同一世界新版世界块配置优先且不混用。
@@ -41,10 +49,10 @@ XrWarp 是面向 Paper / Folia 的进服落点与随机传送插件：首次进�
 
 ## 构建
 
-要求：Maven 3.9+；JDK 17 或 JDK 21。默认产出 `target/XrWarp-2.3.2.jar`（Java 17 字节码，约 5.7 MB）。
+要求：Maven 3.9+；JDK 17 或 JDK 21。默认产出 `target/XrWarp-2.3.3.jar`（Java 17 字节码，约 5.7 MB）。
 
 ```bash
-# 默认完整构建（227 项测试、10 组 JaCoCo 门槛、许可证校验）
+# 默认完整构建（231 项测试、10 组 JaCoCo 门槛、许可证校验）
 mvn -B clean verify
 
 # JDK 21 交叉验证（--release 17，-Xlint:all -Werror）
@@ -60,13 +68,15 @@ mvn -o -B clean verify
 mvn -B -Psecurity clean verify
 ```
 
+2.3.3 最终实机/门禁记录：默认 **231 tests / 72 个默认测试类**；JDK17/JDK21 `clean verify`、JDK21 `-Psecurity`（SpotBugs 0、OSV 4 依赖 0 漏洞）、全新空仓库 verify（JAR 同哈希）、默认套件连续 3 轮、指定 6 类 26 tests 与定向回归 52 tests、许可证全部通过；Paper 26.4 + Folia 26.3 新版扁平配置真实首入矩阵场景 A/B 全 PASS（`verification/logs/r11-*`、`world-first-entry-20261221-223735-*`）。本轮真实客户端全功能矩阵受共享图形环境客户端初始化超时/挂起影响未通过，失败现场如实保留为 `r11-server-matrix-env-*-fail.log`；Velocity 代理三节点未在本轮另行复跑，不冒充本轮结果。最终 JDK21 JAR **5,730,945 字节**，SHA-256 `58022812089acdd9cce726c105de1055ef14479de50a3fa8b845bce15f6c6e22`（JDK21 干净构建与全新空仓库构建一致）。
+
 可复现构建：`pom.xml` 固定 `<project.build.outputTimestamp>2026-12-17T00:00:00Z</project.build.outputTimestamp>`。同一 JDK 与独立干净源码/本地仓库下构建的 JAR 字节级一致；2.3.2 首轮发布实测：JDK17 JAR `7d318b4f…0263`（5,590,933 字节）、JDK21 Release 资产 `6271ee30…f03`（5,586,629 字节）；2026-12-18 P2/P3 第二轮整改后 JAR 为 `03717f1c788aa0bc78098da8261b3c5df4c28d3d08d63ddf4230955416fa6ff9`（5,604,986 字节）；第三轮 P1-01 整改后最终 JAR 为 `927c07df315f64e1681d82f4d0a008ee2f50c4faf582a2c824ec07876778c220`（5,606,596 字节，Java 17 字节码）；2026-12-19 第四轮功能增强后 JDK 17 最终 JAR 为 `1a680da78c634df3502b5fc3a08b7c02324f878be88902a2ffb4d802b2467d96`（5,649,843 字节），通过 172 项测试、安全门禁、Paper/Folia 矩阵与代理三节点；2026-12-19 第五轮 P1/P2 整改后 JDK21 最终 JAR 为 `bb7782165db9649822dbb57a6adaeeadf50877a9e8b9e1b54deaecd7a4ef0c4a`（5,653,957 字节），通过 183 项测试、安全门禁、Paper/Folia 矩阵与代理三节点；第六轮异步就绪整改后 JDK21 JAR 为 `fcba67965c436e761651cf0fe7eefe5f94beade4d8ffeda2414c629dfb0649a8`（5,673,139 字节），通过 188 项测试、JDK17/21 安全门禁、全新空仓库 verify、Paper 26.4/Folia 26.3 矩阵与代理三节点；2026-12-20 第七轮 P1/P2 整改后 JDK21 JAR 为 `3e2dced7f303956afefffd673b353578e93bab41169ce1855642ebf479f4c4ce`（5,685,705 字节），通过 195 项测试、JDK17/21 clean/security verify、连续 3 轮默认套件、定向 6 类 24 tests、全新空仓库 verify、许可证、Paper/Folia 矩阵与代理三节点。2026-12-21 按世界首次进入功能增强后 JDK21 JAR 为 `96b0a0e79b1fab534ddde934b7e7d5dbf9e4ef446cb7f22073d1b4faf09e9472`（5,724,290 字节），通过 217 项测试、JDK17/21 clean verify、JDK21 security verify（首轮 OSV 外部 503 失败关闭后重试通过）、默认套件连续 3 轮、许可证、Paper 26.4 + Folia 26.3 按世界首次进入真实矩阵。2026-12-21 第二轮深审后 JDK21 最终 JAR 为 `fc23bf4d5bb532d2dd8cb06a8cd917543eff0ba937bd208051ec31f280c8a727`（5,729,841 字节），通过 220 项测试、JDK17/JDK21 clean verify、JDK21 security verify（SpotBugs 0、OSV 4 依赖 0 漏洞）、默认套件连续 3 轮、许可证与 Paper 26.4 + Folia 26.3 场景 A/B 真实矩阵（日志 `world-first-entry-20261221-014010-*`、`r9-*`）。
 
 依赖锁定：`verification/dependency-lock.properties` 记录编译/测试依赖坐标与 SHA-256（共 68 个 dep 条目）及 `variant.<paperVersion>` 变体分组（`1.20.4-R0.1-pinned176` 58 项、`1.20.6-R0.1-pinned127` 60 项）；surefire 将 Maven 实际 `settings.localRepository` 注入 `xrwarp.localRepo`，`DependencyLockTest` 按当前 JDK/Paper 变体校验真实本地仓库 JAR 哈希，不再硬编码 `~/.m2`。任何依赖变更必须显式运行 `bash verification/update-dependency-lock.sh` 并提交锁文件 diff。Paper API 使用本地固定别名 `1.20.4-R0.1-pinned176` / `1.20.6-R0.1-pinned127`，映射到上游 timestamped 快照并记录 JAR/POM 哈希；`pom.xml` 与依赖树中不存在 `SNAPSHOT`。本地预置仓库位于 `third_party/maven-repo`。
 
 ## 安装
 
-1. 将 `target/XrWarp-2.3.2.jar` 放入服务端 `plugins/`，启动一次生成 `plugins/XrWarp/config.yml`、`worlds.yml` 与 `messages.yml`（已有文件不会被覆盖）。
+1. 将 `target/XrWarp-2.3.3.jar` 放入服务端 `plugins/`，启动一次生成 `plugins/XrWarp/config.yml`、`worlds.yml` 与 `messages.yml`（已有文件不会被覆盖）。
 2. 默认存储为本地 H2；多服部署请把所有节点切换到同一 MySQL/MariaDB 数据库。
 3. 按需开启 `modules.rtp` / `modules.join`、`rtp.animation`、`cross-server` 与 `redis`。
 4. 如需跨服，必须同时安装兼容代理（BungeeCord/Velocity 兼容插件消息通道，默认 `BungeeCord`）并配置 Redis；所有节点必须使用相同的 `redis.channel` 与 32 字节以上随机 `redis.shared-secret`。
@@ -158,10 +168,10 @@ world:
   rtp-max-distance: 7000
   rtp-min-y: 30
   rtp-max-y: 200
-  # rtp-pool-size: 12                # 不写继承 config.yml 的 rtp.pool.target-size
-  rtp-teleport-delay-seconds: 0      # 0 立即传送；不写继承全局默认
+  # rtp-pool-size: 12                # 不写跟随 config.yml 的 rtp.pool.target-size
+  rtp-teleport-delay-seconds: 0      # 0 立即传送；不写跟随全局默认
   rtp-animation: true                # false 单独关闭该世界动画；不写跟随全局总闸
-  # rtp-cost: 100                    # 单世界费用；不写继承全局 rtp.cost，0 表示本世界免费
+  rtp-cost: 0                        # 单世界费用；0 或不写免费，正数收费，不存在全局默认价格
 
   first-entry-enabled: false         # 本世界“首次进入”独立开关
   first-entry-shape: square
@@ -178,7 +188,7 @@ world:
 
 - **倒计时规则**：RTP 最终准入通过后，命中正延时才启动倒计时；倒计时中重复触发会提示“你正在传送中，请稍候”并拒绝；移动（超过半格）、受伤、外部传送默认取消，退出与死亡静默释放点池票据并提供相应消息文案；`xrwarp.delay.bypass` 可跳过等待。
 - **接管边界**：`integrations.*` 只控制动画接管，`teleport-delay.takeover.*` 只控制时间接管，两者独立冷却、独立命令归因窗口、可任意组合。Folia 只允许时间接管（不同区域线程无法安全介入动画），该世界 `rtp-animation: false` 时即使开启动画接管也不会播放。
-- **单世界费用**：`rtp-cost` 写在对应世界块内，只影响该世界的 `/xrwarp rtp`；`0` 表示该世界免费，不写或负数继承全局 `rtp.cost`。预检余额、最终准入、实际扣费与失败退款全部按该世界价格一致执行。
+- **单世界费用**：`rtp-cost` 写在对应世界块内，只影响该世界的 `/xrwarp rtp`；不写或 `0` 表示该世界免费，正数才收费，负数/非法值按 `0` 并告警；2.3.3 已删除 `config.yml` 的全局 `rtp.cost`，残留旧键也会被忽略。预检余额、最终准入、实际扣费与失败退款全部按该世界价格一致执行。
 - **兼容迁移**：首次生成 `worlds.yml` 时，旧 `config.yml` 的 `rtp.worlds` / `rtp.regions` 会迁移为“一世界一配置块”（字段自动加 `rtp-` 前缀）；若多个区域指向同一世界或世界名不适合作为顶层 key，则回退旧版格式保留全部区域不丢失。同名 id 旧字段以 `rtp.regions` 完全覆盖 `rtp.worlds`，迁移不会再合并两组字段。运行时解析优先级为 `worlds.yml` 同名 > 旧 `rtp.regions` 同名 > 旧 `rtp.worlds` 同名 > 按世界名匹配 > 全局默认；旧配置键、命令、别名、消息占位符与数据格式保持兼容。
 - **消息位置**：玩家提示默认 `actionbar`（类似 CMI 随机传送提示位置），可改为 `chat`（聊天栏）或 `title`（屏幕中央）；命令与后台管理输出始终走聊天栏/控制台。`messages.yml` 缺失键回退内置中文文本，支持 `&` 颜色码与既有占位符。
 
@@ -259,7 +269,7 @@ XRS_MATRIX='Paper-26.4|/path/Paper-26.4|26.4;Folia-26.3|/path/Folia-26.3|26.3' \
 bash verification/run-cross-server-matrix.sh
 
 # 许可证与安全门禁
-bash verification/verify-license.sh target/XrWarp-2.3.2.jar
+bash verification/verify-license.sh target/XrWarp-2.3.3.jar
 mvn -B -Psecurity verify
 ```
 

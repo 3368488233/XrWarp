@@ -48,7 +48,8 @@ public final class ConfigTest {
         XrConfig.RtpSettings rtp = config.rtp();
         check("rtp 默认世界解析", "world".equals(rtp.defaultWorld()));
         check("rtp 默认冷却 30 秒", rtp.cooldownSeconds() == 30);
-        check("rtp 默认免费", rtp.cost() == 0);
+        check("旧全局费用字段恒为 0（已移除全局扣费）", rtp.cost() == 0);
+        check("费用只按世界 rtp-cost 解析，默认世界免费", config.rtpCost("world", "world") == 0);
         check("rtp 世界表解析", rtp.world("world") != null);
 
         check("join 是独立区域", config.regions().containsKey("join"));

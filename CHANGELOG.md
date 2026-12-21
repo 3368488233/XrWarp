@@ -1,5 +1,28 @@
 # 版本变更记录
 
+## 2.3.3 — 2026-12-21 配置排版整理、逐项中文注释与删除全局 RTP 扣费
+
+### 配置与行为变更
+
+- **主配置按模块归组**：`config.yml` 重排为 `modules → join → rtp → search → safety → worldguard → claims → teleport-delay → integrations → economy → messages → storage → cross-server → redis`，RTP 点池/动画/接管不再交错，删除旧键迁移长说明、重复注释与默认文件中只在代码里兼容的旧键展示；所有保留键与默认值保持不变（`rtp.cost` 除外）。
+- **`worlds.yml` 逐项注释**：去掉顶部集中大段说明，每个世界块内每个 `rtp-*` / `first-entry-*` 配置项正上方都有独立中文注释；三世界块显式写出 `rtp-cost: 0`，其余默认范围/开关/高度保持不变。
+- **删除全局默认扣费**：移除 `config.yml` 的 `rtp.cost`，费用只读取目标世界 `worlds.yml` 的 `rtp-cost`：不写或 `0` 免费，正数才收费，负数/非法值按 `0` 并告警；旧配置残留 `rtp.cost` 被忽略，旧配置键与公共 API 兼容（`RtpSettings.cost()` 保留并恒为 0）。
+- **测试与脚本**：新增 `ConfigLayoutAndPricingTest` 4 项回归（无全局价格/残留忽略、主配置模块顺序、`worlds.yml` 逐项注释、重复键路径与旧键清理）；`ApiGuardTest`/`MainThreadIoAffinityTest` 异步重载观测值改用 `rtp.cooldown-seconds`；`RtpFinalAuthorizationTest`/`DelayedRtpLandingRecheckTest` 收费夹具改为世界块 `rtp-cost`；`run-server-matrix.sh` 支持 `TMPDIR` 避免 `/tmp` 空间不足；版本升至 2.3.3。
+
+### 验证结果（真实日志见 `verification/logs/r11-*`）
+
+- JDK17 / JDK21 `mvn -B clean verify`：均 **231 tests / 0 failures / 0 errors / 0 skipped**，10 组 JaCoCo 与许可证通过。
+- JDK21 `-Psecurity clean verify`：231 tests；SpotBugs 0；OSV 4 个运行时依赖 0 漏洞。
+- 全新空 `maven.repo.local` JDK21 `clean verify`：231 tests；JAR 与本地干净构建同哈希。
+- 默认套件连续 3 轮：231 tests 全绿；指定 6 类 26 tests 全绿；配置/费用/安全/首登/收费 WAL/关服排空定向 52 tests 全绿；许可证通过。
+- Paper 26.4 + Folia 26.3 无头机器人按世界首次进入矩阵场景 A/B 全 PASS（`world-first-entry-20261221-223735-*`）。
+- 最终 JAR：5,730,945 字节，SHA-256 `58022812089acdd9cce726c105de1055ef14479de50a3fa8b845bce15f6c6e22`。
+
+### 已记录边界
+
+- 真实客户端全功能矩阵脚本（`run-server-matrix.sh`）本轮尝试时先遇 `/tmp` 空间不足（失败现场 `r11-server-matrix-env-nospace-fail.log`，脚本已改为支持 `TMPDIR`），随后客户端在当前共享图形环境初始化超时/挂起（`r11-server-matrix-env-client-timeout-fail.log`、`r11-server-matrix-env-client-hang-fail.log`），均未计入通过。
+- Velocity 代理三节点与 2 秒延迟 RTP 真机客户端本轮未另行复跑；相关代码路径由默认套件（含延迟 RTP 完整地形复检、配置原子迁移/损坏保留、关服排空、收费 WAL、权限默认值）与 2.3.2 历史实机证据覆盖，不冒充本轮结果。
+
 ## 2.3.2 — 2026-12-21 第十轮：`worlds.yml` 一世界一配置块、单世界 RTP 费用与全库深审
 
 ### 重构与新增

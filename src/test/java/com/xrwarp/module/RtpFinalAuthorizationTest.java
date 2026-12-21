@@ -103,8 +103,8 @@ public final class RtpFinalAuthorizationTest {
     }
 
     @Test
-    void perWorldRtpCostOverridesGlobalCostAndZeroMeansFree() throws Exception {
-        // 全局 10，主世界单独 25：只按主世界价格扣一次。
+    void perWorldRtpCostIsOnlyPriceAndMissingMeansFree() throws Exception {
+        // 主世界单独 25：只按该世界自己的价格扣一次，旧全局 rtp.cost 无影响。
         YamlConfiguration worlds = new YamlConfiguration();
         worlds.set("world.rtp-enabled", true);
         worlds.set("world.rtp-cost", 25.0);
@@ -132,7 +132,7 @@ public final class RtpFinalAuthorizationTest {
             assertTrue(f.player.messages.stream().anyMatch(m -> m.contains("余额不足")),
                     "应按该世界价格提示余额不足: " + f.player.messages);
         }
-        // 显式 0 表示免费，即使全局价格 > 0。
+        // 显式 0 表示免费。
         YamlConfiguration free = new YamlConfiguration();
         free.set("world.rtp-enabled", true);
         free.set("world.rtp-cost", 0.0);
@@ -144,25 +144,27 @@ public final class RtpFinalAuthorizationTest {
             assertEquals(1, f.player.teleports);
             assertEquals(100.0, f.balance, 1e-9, "rtp-cost: 0 的世界不得扣费");
         }
-        // 不写 rtp-cost 继承全局 10。
+        // 不写 rtp-cost 默认免费（不存在全局默认价格）。
         YamlConfiguration inherit = new YamlConfiguration();
         inherit.set("world.rtp-enabled", true);
         inherit.set("world.rtp-min-distance", 100);
         inherit.set("world.rtp-max-distance", 500);
-        try (Fixture f = new Fixture("per-world-inherit")) {
+        try (Fixture f = new Fixture("per-world-default-free")) {
             f.config.applySnapshot(f.config.prepareSnapshot(f.yaml, inherit, null));
             Object token = f.pools.enter(f.player.uuid);
             TargetHolder.invoke(f.module, f.player, f.world, f.pools, token,
                     f.config.reloadEpoch(), 0);
             assertEquals(1, f.player.teleports);
-            assertEquals(90.0, f.balance, 1e-9, "未写 rtp-cost 必须继续使用全局价格");
+            assertEquals(100.0, f.balance, 1e-9, "未写 rtp-cost 的世界必须免费，不得继承旧全局价格");
         }
     }
 
     @Test
     void perWorldDelayCountsDownThenTeleportsAndCancelReleasesToken() throws Exception {
         YamlConfiguration worlds = new YamlConfiguration();
-        worlds.set("world.teleport-delay-seconds", 2);
+        worlds.set("world.rtp-enabled", true);
+        worlds.set("world.rtp-cost", 10.0);
+        worlds.set("world.rtp-teleport-delay-seconds", 2);
         worlds.set("arena.world", "world");
         worlds.set("arena.teleport-delay-seconds", 0);
 
@@ -214,7 +216,9 @@ public final class RtpFinalAuthorizationTest {
 
         // 另一目标配置 0 秒：不进入倒计时，立即传送成功。
         YamlConfiguration worldsZero = new YamlConfiguration();
-        worldsZero.set("world.teleport-delay-seconds", 0);
+        worldsZero.set("world.rtp-enabled", true);
+        worldsZero.set("world.rtp-cost", 10.0);
+        worldsZero.set("world.rtp-teleport-delay-seconds", 0);
         try (Fixture f = new Fixture("delay-zero")) {
             f.config.applySnapshot(f.config.prepareSnapshot(f.yaml, worldsZero, null));
             Object token = f.pools.enter(f.player.uuid);
@@ -291,12 +295,16 @@ public final class RtpFinalAuthorizationTest {
             yaml = TestSupport.defaultYaml();
             yaml.set("modules.rtp", true);
             yaml.set("modules.join", false);
-            yaml.set("rtp.cost", 10);
             yaml.set("rtp.cooldown-seconds", 0);
             yaml.set("claims.require-provider", false);
             yaml.set("rtp.pool.enabled", false);
             Plugin plugin = TestSupport.fakePlugin(yaml);
             config = new XrConfig(plugin);
+            // 测试夹具把主世界设为收费 10；费用语义已改为只读取这个世界自己的 rtp-cost。
+            YamlConfiguration paidWorld = new YamlConfiguration();
+            paidWorld.set("world.rtp-enabled", true);
+            paidWorld.set("world.rtp-cost", 10.0);
+            config.applySnapshot(config.prepareSnapshot(yaml, paidWorld, null));
 
             Plugin vault = (Plugin) Proxy.newProxyInstance(Plugin.class.getClassLoader(),
                     new Class<?>[]{Plugin.class}, (p, m, a) -> switch (m.getName()) {

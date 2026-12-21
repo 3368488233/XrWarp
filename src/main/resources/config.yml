@@ -1,439 +1,183 @@
 # ============================================================
-# XrWarp 通用进服、随机传送与跨服传送
+# XrWarp 主配置
 # ------------------------------------------------------------
-# 功能模块：
-#   join         首次进服无感落点（任意世界）
-#   rtp          随机传送（任意世界/区域）
-#   cross-server 跨服传送（可选；需要 BungeeCord/Velocity 代理）
-#   storage      H2/MySQL/MariaDB 持久化（默认 H2）
-#   redis        跨服请求转发与节点心跳（可选）
-#
-# 首次进服规则：
-#   1. 只对“从未进服”的玩家生效，且只落点一次；
-#   2. 落点在登录阶段取好，玩家从登录界面进入时就在目标点，不先站桩再传送；
-#   3. 玩家用床/重生锚/CMI 等正常方式换重生点后，床等优先，本插件不再覆盖；
-#   4. 没有换重生点时，退服重进回到退服前位置，不回到首次落点；
-#   5. 首次落点会写成该玩家的强制重生点，死亡后默认回到这里（床会覆盖它）。
-#
-# 首次进服和 RTP 共用同一套领地/WorldGuard 过滤：
-#   Lands、Towny、WorldGuard、GriefPrevention、Residence、RedProtect
-#   任意一个返回 claim 就拒绝；没有“自己的领地可以落”的例外。
+# 按功能模块分组：模块开关 → 首次进服 → 随机传送 → 搜索与安全 →
+# 第三方传送接管 → 显示与经济 → 存储与跨服网络。
+# 每个世界的 RTP 范围、费用和首次进入规则都在同目录 worlds.yml 中单独配置。
+# 所有文案在 messages.yml 中修改；改完执行 /xrwarpadmin reload 生效。
 # ============================================================
 
-
 # ============================================================
-# 存储：首次进服记录与跨服传送审计
-# ------------------------------------------------------------
-# h2      默认，嵌入式文件数据库，装完即用；适合单服。
-# mysql   多服共享记录时必须用 MySQL，所有服连同一个库。
-# mariadb 多服共享记录时必须用 MariaDB，所有服连同一个库。
-# 连接池由 HikariCP 管理；修改 storage 段后需要重启服务端。
+# 模块开关
 # ============================================================
-storage:
-  # 存储类型：h2 / mysql / mariadb。默认 h2。
-  type: h2
-  # 表名前缀，只允许字母、数字、下划线；会自动补末尾下划线。
-  table-prefix: xrwarp_
-  # H2 专用配置；type=mysql/mariadb 时整段忽略。
-  h2:
-    # H2 文件路径，相对路径以插件目录（plugins/XrWarp）为基准。
-    file: data/xrwarp
-    # 是否启用 H2 AUTO_SERVER。单服建议 true；多台机器共享同一个 H2 文件不可靠，
-    # 多服请改用 MySQL/MariaDB。
-    auto-server: true
-  # MySQL / MariaDB 共用配置；type=h2 时整段忽略。
-  sql:
-    # 数据库主机名或 IP；不要带 jdbc: 前缀。
-    host: 127.0.0.1
-    # 数据库端口：MySQL/MariaDB 默认 3306。
-    port: 3306
-    # 数据库名，只允许字母、数字、下划线。
-    database: minecraft
-    # 数据库用户名。
-    username: root
-    # 数据库密码；空字符串表示无密码。
-    password: ""
-    # 是否使用 SSL。内网可以 false；公网数据库建议 true。
-    use-ssl: false
-    # 连接时使用的服务器时区；一般保持 UTC。
-    server-timezone: UTC
-  # JDBC 连接池参数。
-  pool:
-    # 最大连接数。单服 6 足够；多服按数据库承受能力调整。
-    maximum-size: 6
-    # 最小空闲连接数，不能大于 maximum-size。
-    minimum-idle: 1
-    # 获取连接的最长等待毫秒数；超时会记录失败，不阻塞主线程无限等待。
-    connection-timeout-ms: 5000
-
-# ============================================================
-# 跨服传送
-# ------------------------------------------------------------
-# 实际传送由 BungeeCord/Velocity 代理执行，本插件通过插件消息发送 Connect。
-# Redis 只负责“玩家在哪个服”的请求转发和结果回传，不能替代代理。
-# 单服可以保持 enabled=false；多服且需要从任意服执行 /xrwarp send 时再开启。
-# ============================================================
-cross-server:
-  # 是否启用跨服传送；关闭后 /xrwarp send 会提示未启用。
-  enabled: false
-  # 本服唯一 id，建议和代理配置里的 server 名一致；只允许字母、数字、点、横线、下划线。
-  server-id: server-1
-  # 代理插件消息通道；BungeeCord 和 Velocity 兼容模式都填 BungeeCord。
-  proxy-channel: BungeeCord
-  # 允许的目标服名单；空列表表示不限制，只校验目标服名格式。
-  allowed-servers: []
-  # 同一执行者的请求冷却秒数；0 表示不限制。
-  request-cooldown-seconds: 5
-  # 等待玩家所在服响应的毫秒数；超时会提示请求超时。
-  request-timeout-ms: 5000
-  # Redis 心跳间隔秒数；用于 /xrwarpadmin network 显示在线节点。
-  heartbeat-seconds: 15
-
-# ============================================================
-# Redis 跨服协调（可选）
-# ------------------------------------------------------------
-# 开启后，本服可以接收其他 XrWarp 服发来的“把某玩家送到目标服”请求，
-# 并由真正持有该玩家的服执行代理传送。所有服必须使用同一个 Redis、
-# 同一个 channel 和同一个 shared-secret。
-# 注意：只有 cross-server.enabled=true 时才会连接 Redis；单服关闭跨服时
-# 即使 redis.enabled=true 也不会建立连接。
-# ============================================================
-redis:
-  # 是否启用 Redis；只有 cross-server.enabled=true 时才连接并处理请求。
-  enabled: false
-  # Redis 主机名或 IP。
-  host: 127.0.0.1
-  # Redis 端口，默认 6379。
-  port: 6379
-  # Redis 密码；空字符串表示无密码（生产环境仍须网络隔离或 Redis TLS）。
-  password: ""
-  # Redis 数据库编号 0-15。
-  database: 0
-  # 连接和读写超时毫秒数。
-  timeout-ms: 3000
-  # 发布/订阅频道；所有 XrWarp 服必须一致。
-  channel: xrwarp:network
-  # 共享密钥：启用 Redis 时必填，至少 32 字节随机值（所有节点一致）；为空/不足 32 字节时
-  # Redis 协调与跨服网络会 fail-closed 停用（绝不退化成空密钥或不校验）。
-  # 消息使用 XRW2 + HMAC-SHA256 签名，不再明文携带密钥；不能包含竖线 | 或换行。
-  shared-secret: ""
-
-# ============================================================
-# 消息与显示位置
-# ------------------------------------------------------------
-# 所有可自定义文案都在同目录的 messages.yml 中修改，改完 /xrwarpadmin reload 生效。
-# 本段只控制显示位置和标题停留时间（控制台/管理命令始终在聊天栏输出）。
-# ============================================================
-messages:
-  # 玩家提示显示位置：
-  #   chat      聊天栏
-  #   actionbar 物品栏上方动作栏（默认，类似 CMI 随机传送提示的位置）
-  #   title     屏幕中央大标题
-  position: actionbar
-  # 聊天/动作栏/标题文案前缀；留空字符串表示不加前缀。
-  prefix: "&b[XrWarp] &r"
-  # position=title 时的标题时间参数（毫秒）。
-  title:
-    fade-in-ms: 0
-    stay-ms: 1500
-    fade-out-ms: 300
-
-# ============================================================
-# 传送等待时间与第三方时间接管
-# ------------------------------------------------------------
-# 每个世界可在 worlds.yml 的对应世界块里用 rtp-teleport-delay-seconds 单独设置；未写时使用这里的默认值。
-# 时间接管与下面的 integrations（动画接管）是两个独立开关：
-#   只开动画：取消原插件传送并改为播放动画过场，动画不可用时直传兜底；
-#   只开时间：先等待倒计时，结束时由本插件完成这次传送，不播放动画；
-#   两个都开：先等待倒计时，倒计时结束后再播放动画；动画不适用时直接传送。
-# 默认全部关闭，升级后行为与旧版一致。
-# ============================================================
-teleport-delay:
-  # 未在 worlds.yml 用 rtp-teleport-delay-seconds 单独配置时的默认等待秒数（0..3600）；0 表示立即传送。
-  default-seconds: 0
-  # 倒计时期间玩家移动超过约半格是否取消传送。
-  cancel-on-move: true
-  # 倒计时期间玩家受到伤害是否取消传送。
-  cancel-on-damage: true
-  # 命令归因窗口（毫秒）：执行 CMI/MV 命令后这段时间内算“命令传送”，
-  # 用来区分 commands 与 portals 开关。
-  command-window-ms: 3000
-  # 时间接管自身的冷却秒数（与 integrations.cooldown-seconds 动画冷却互不影响），
-  # 防止站在传送门里每 tick 重置倒计时；0 表示不限制。
-  cooldown-seconds: 3
-  # 时间接管开关：只负责等待倒计时，不控制动画。
-  takeover:
-    cmi:
-      # 是否接管 CMI 传送的等待时间。CMI 自己的权限、冷却、费用仍由 CMI 判定。
-      enabled: false
-      # 命令类传送（/cmi tp、/home、/warp、/spawn、/back、/tpa 等）。
-      commands: true
-      # 传送门类传送（没有对应命令、由 CMI 自己触发的传送）。
-      portals: true
-    multiverse:
-      # 是否接管 Multiverse-Core / Multiverse-Portals 传送的等待时间。
-      enabled: false
-      # /mv tp、/mvtp 等命令传送。
-      commands: true
-      # MV 传送门触发的传送。
-      portals: true
-    other:
-      # 其他插件传送是否也先进入等待倒计时；默认关闭。
-      enabled: false
-
 modules:
-  # 是否启用首次进服自动落点。关闭后玩家按服务端默认出生点进入，本插件不干预。
+  # 是否启用首次进服自动落点；关闭后玩家按服务端默认出生点进入。
   join: true
-  # 是否启用随机传送。关闭后 /xrwarp rtp 会提示模块已关闭。
+  # 是否启用随机传送；关闭后 /xrwarp rtp 会提示模块已关闭。
   rtp: true
 
-integrations:
-  # 第三方插件传送动画接管：把 RTP 的升空/下降过场套到 CMI、Multiverse（MV）的传送上。
-  # 这里只控制“动画”，与上面的 teleport-delay.takeover“时间接管”完全独立。
-  # 视觉参数与 rtp.animation 共用；默认全部关闭，装完不改变任何现有行为。
-  # 说明：只有落点上方是开阔天空（和 RTP 一样要求净空柱）才会播放完整动画；
-  # 室内、洞穴、有顶棚的落点不播，直接按原插件的瞬移执行，避免穿模和黑屏。
-  cmi:
-    # 是否接管 CMI 的传送。开启后 CMI 自己的权限、冷却、费用仍由 CMI 判定。
-    enabled: false
-    # 命令类传送（/cmi tp、/home、/warp、/spawn、/back、/tpa 等）。
-    commands: true
-    # 传送门类传送（没有对应命令、由 CMI 自己触发的传送）。
-    portals: true
-  multiverse:
-    # 是否接管 Multiverse-Core / Multiverse-Portals 的传送。
-    enabled: false
-    # /mv tp、/mvtp 等命令传送。
-    commands: true
-    # MV 传送门触发的传送。
-    portals: true
-  other:
-    # 其他插件的传送是否也走动画。默认关闭；开启后只接管有明确插件调用栈的传送，
-    # 原版 /tp、死亡重生、登录落点不会被接管。
-    enabled: false
-  # 小于该距离不播动画，避免屋里走两步就升天。
-  min-distance: 24
-  # 大于该距离不播动画；0 表示不限制。
-  max-distance: 0
-  # 同一玩家两次动画传送之间的最短间隔（秒），防止传送门来回走刷屏。0 表示不限制。
-  cooldown-seconds: 3
-  # 玩家带战斗标签时不播动画，直接按原插件瞬移。
-  ignore-combat: true
-  # 跨世界传送：skip 不播；arrival 只播“到达后从高空下降”（客户端会先进加载画面）。
-  cross-world: arrival
-  # 命令归因窗口（毫秒）：执行 CMI/MV 命令后，这段时间内的传送算“命令传送”，
-  # 用来区分 commands 与 portals 两个开关。
-  command-window-ms: 3000
-
+# ============================================================
+# 首次进服（全服第一次进入）
+# ============================================================
 join:
-  # 首次进服落点所在世界。可以是任意已加载世界，不要求是主城或国家世界。
+  # 首次进服落点所在世界，必须是已加载世界的真实名称。
   world: world
-  # 采样圆心 X（方块坐标）。落点会分布在这个圆心周围的圆环内。
+  # 首次落点圆形范围的圆心 X 坐标。
   center-x: 0
-  # 采样圆心 Z（方块坐标）。
+  # 首次落点圆形范围的圆心 Z 坐标。
   center-z: 0
-  # 距离圆心的最小距离（方块）。太小会和主城/出生区重叠。
+  # 首次落点距圆心的最小距离（方块）。
   min-distance: 1000
-  # 距离圆心的最大距离（方块）。不要超过世界边界和预生成范围。
+  # 首次落点距圆心的最大距离（方块），不要超过世界边界。
   max-distance: 7000
-  # 允许落点的最低 Y。用于避开基岩层/地下空洞；默认跟随 search.min-y。
+  # 首次落点允许的最低 Y 坐标；不写时跟随 search.min-y。
   min-y: 30
-  # 允许落点的最高 Y。用于避开高空/世界顶；默认跟随 search.max-y。
+  # 首次落点允许的最高 Y 坐标；不写时跟随 search.max-y。
   max-y: 200
-  # 登录阶段最多等待多少毫秒。等待发生在登录界面，玩家不会先落地站着。
-  # 点池有货时这一步几乎不耗时间；只有刚开服点池还没预热时，才会用这段时间在现场找点。
-  # 0 表示不等待（预取仍会在后台继续，若在落地前完成仍可能生效），超时则保持默认出生。
-  # 任何情况下都不会改用“先落地再传送”的兜底。
+  # 玩家登录阶段等待落点的最长时间（毫秒），0 表示不等待。
   prepare-timeout-ms: 5000
-  # 首次落点是否写成玩家的强制重生点。true 表示死亡后默认回到首次落点；
-  # 玩家之后用床/重生锚/CMI 设置的重生点会覆盖它。
+  # 首次落点是否写入玩家强制重生点；之后玩家设置的床或重生锚会覆盖它。
   set-respawn: true
-  # 首次进服成功后是否给玩家发一条提示。
+  # 首次落点成功后是否给玩家发送提示。
   send-message: true
-  # join 独立预检点池的目标库存。必须和 RTP 分开，避免 RTP 抽干首次进服的点。
+  # 首次进服独立预检点池的目标库存，与 RTP 点池分开。
   pool-size: 8
 
+# ============================================================
+# 随机传送（RTP）
+# ------------------------------------------------------------
+# 每个世界的范围、开关、等待时间、动画和费用都在 worlds.yml 中按世界配置。
+# 本段只放所有世界共用的 RTP 参数、点池与动画参数。
+# ============================================================
 rtp:
-  # 不写世界参数时默认传送到哪个世界/区域 id。留空则取第一个启用的 worlds.yml / rtp.worlds。
+  # 不指定世界参数时默认使用哪个世界或区域；留空则取第一个启用项。
   default-world: world
-  # 两次随机传送之间的基础冷却秒数（按玩家记，重启清零）。0 表示不限制。
+  # 两次随机传送之间的基础冷却秒数；0 表示不限制。
   cooldown-seconds: 30
-  # 按权限修正冷却。按 priority 从小到大依次应用，同一优先级按配置顺序：
-  #   ADD      在当前结果上加/减秒数
-  #   MULTIPLY 在当前结果上乘倍率
-  #   SET      直接覆盖为指定秒数
-  # 结果限制在 0..86400 秒。示例（去掉 # 即启用）：
+  # 按权限修正冷却：按 priority 从小到大应用，模式支持 ADD、MULTIPLY、SET。
+  # 示例（删除每行前面的 # 并缩进到本段即可启用）：
   # cooldown-modifiers:
   #   vip:
   #     permission: xrwarp.cooldown.vip
   #     mode: MULTIPLY
   #     value: 0.5
   #     priority: 10
-  #   helper:
-  #     permission: xrwarp.cooldown.helper
-  #     mode: ADD
-  #     value: -5
-  #     priority: 20
-  # 随机传送的全局默认扣费金额。0 表示免费；大于 0 时必须安装 Vault 兼容经济插件。
-  # 单个世界可在 worlds.yml 对应世界块里写 rtp-cost 覆盖本价格（0 表示该世界免费，
-  # 不写或负数继承这里的全局价格）。收费记录/退款/余额校验流程对所有世界一致。
-  cost: 0
-  # 玩家互相造成伤害后多少秒内禁止随机传送。0 表示关闭战斗标签。
+  # 玩家互相造成伤害后多少秒内禁止随机传送；0 表示关闭战斗标签。
   combat-tag-seconds: 15
 
-  # ------------------------------------------------------------
-  # RTP 传送动画（只作用于 /xrwarp rtp，不影响首次进服和跨服）
-  # ------------------------------------------------------------
-  # 动画只在本插件找到安全落点、准备最终传送时播放。
-  # 默认开启；动画失败会自动直传同一落点，不会重新随机，也不会把玩家留在
-  # 半空或旁观者模式。低配/不需要动画的服务器可改 enabled: false 完全关闭。
-  animation:
-    # 是否启用随机传送动画。false 时 RTP 保持原来的瞬间传送。
-    enabled: true
-    # 是否只对同世界 RTP 播放动画。true 最稳；跨世界会撞客户端加载画面，
-    # 需要时改成 false，跨世界会自动使用玩家视角并接受一次加载画面。
-    same-world-only: true
-    # 升空和降落的段数。3 段最接近 GTA5 式过场；1 段就是直接升降。
-    segments: 3
-    # 每段升空的高度（方块）。总高度 = segments × segment-height。
-    segment-height: 20
-    # 升空段总时长（毫秒）：完整升空 = segments × 本值，不是每小段停一次。
-    # 默认 3 段 × 800ms = 2400ms；起飞即同步下压看脚下地形，整段升空全程俯视不抬头。
-    segment-duration-ms: 800
-    # 下降段总时长（毫秒）：升空到顶后直接切到落点正上方（仍俯视地面），
-    # 看到落点地形后沿这一时长直接垂直下降。默认 2400ms，与升空总时长一致，
-    # 同一缓动曲线下升降速度完全相同；与升空、顶点停留合计 98 tick，实机约 6 秒。
-    # 升级提示：若检测到旧默认 600/3000 会自动按 800/2400 等速运行，自定义值不受影响。
-    descent-duration-ms: 2400
-    # 到达最高点后先停留多久（毫秒）。默认 100（0.1 秒），随后等落点中心 5×5 区块
-    # 与客户端网格就绪就进入下降；0 表示不额外停留。
-    top-hold-ms: 100
-    # 起飞下压镜头：没有独立的原地预瞄停顿，而是一边升空、镜头一边从
-    # 玩家传送前的真实 yaw/pitch 平滑下压到 takeoff-look-pitch，之后全程俯视地面。
-    # false 时直接使用 view-pitch 起飞。只在 lock-view=true 时生效。
-    takeoff-look-enabled: true
-    # 下压目标俯仰角，正数向下。62 比 45 更朝下，能看清脚下地形在升空中远去。
-    takeoff-look-pitch: 62.0
-    # 下压时长（毫秒）：升空起步阶段用多久压到目标角。默认 700，会被自动限制在
-    # 升空前 72% 内完成，留出后半段稳定俯视；0 表示不压，直接保持 view-pitch。
-    takeoff-look-ms: 700
-    # 超远距离专用：目标区块原本未加载且距离超过 512 格时，顶点最多等多久（毫秒）。
-    # CONDITION 模式下它是上限：客户端中心 5×5 区块一就绪就提前下降；只有没就绪才等满。
-    # 默认 1500，避免软件渲染/慢客户端在万格传送时把镜头钉在顶点十几秒；
-    # 区块会在下降过程中继续补齐，宁可地形晚半秒出现，也不让整段动画停顿。
-    # FIXED 模式下它是固定最低停留，保持旧行为。0 表示只使用 top-hold-ms + 客户端就绪门。
-    far-apex-hold-ms: 1500
-    # 顶点等待策略：
-    # CONDITION 最短停留后条件满足就下降，超远距离不再固定站满；推荐。
-    # FIXED     旧行为，先站满 top/far 再检查客户端，画面最稳但更慢。
-    apex-wait-mode: CONDITION
-    # 目的地区块预加载半径：0=只加载中心，1=3×3，8=17×17，最大16=33×33。
-    # 默认 8（289 个区块），覆盖客户端 8 视距的完整地平线；只加载当前选中的落点，
-    # 异步执行，不阻塞主线程。动画会等这块区域全部就绪后再升空，预加载期间每 tick
-    # 只向客户端补发少量区块包，避免起飞首帧一次性收 289 个包造成掉帧。
-    preload-chunk-radius: 8
-    # 缓动曲线：LINEAR 匀速；SMOOTHSTEP 每段起止更柔和；EASE_IN_OUT 更明显。
-    easing: SMOOTHSTEP
-    # 是否锁视角。true 时固定看向下方；false 时玩家可以自己转头。
-    lock-view: true
-    # 是否锁移动。true 时动画期间不能走动；建议保持 true，避免跑出相机范围。
-    lock-movement: true
-    # 相机模式：
-    # AUTO     同世界优先 PacketEvents 客户端假相机（装了才用）；没有 PE 或包相机
-    #          启动失败时退回真实盔甲架（仅 512 格内）；再失败则用玩家视角。
-    # PACKET   只用 PacketEvents 假相机；PE 不可用时退回玩家视角，不会阻断传送。
-    # ENTITY   只用真实盔甲架相机；目标区块未加载时不播放动画，直接普通传送。
-    # PLAYER   只用玩家自己的视角升降。
-    # 跨世界传送强制使用 PLAYER，因为客户端不能继续引用旧世界实体。
-    # 包相机不生成服务端实体，不受 512 格实体追踪限制，适合万格 RTP 的高空镜头；
-    # 玩家在顶点到达目的地，镜头在目的地上空俯瞰并下降到落点。PacketEvents 是软依赖。
-    camera-mode: AUTO
-    # 锁视角时看向的俯仰角。正数向下，55 大约是从高处俯看地面。
-    view-pitch: 65.0
-    # 动画开始和结束时是否播放原版传送音效。不需要额外资源包。
-    sound: true
-    # 是否在相机位置生成少量原版粒子。默认关闭，避免影响低配客户端。
-    particles: false
-
-  # 世界配置在同目录 worlds.yml：一世界一配置块（顶层 key 就是世界名），
-  # 该世界的随机传送 rtp-*、首次进入 first-entry-* 和单独费用 rtp-cost 都写在下面。
-  # 旧版 rtp.worlds / rtp.regions 仍兼容读取，首次生成 worlds.yml 时会自动迁移到新格式；
-  # 已有旧版 worlds.yml 也继续只读兼容，不会被改写或丢失。
-
+  # 后台预检点池：提前寻找并缓存安全落点，让玩家取点几乎即时完成。
   pool:
-    # 是否启用后台预检点池。true：玩家取点几乎即时；false：RTP 与首次进服都现场实时搜索。
-    # 关掉点池只影响速度，不影响功能；首次进服的搜索预算仍受 join.prepare-timeout-ms 约束。
+    # 是否启用后台预检点池；false 时 RTP 与首次进服都现场搜索。
     enabled: true
-    # 每个 RTP 区域的目标库存点数，也是 join 池之外的默认目标（join 用 join.pool-size）。
-    # 默认只保留 4 个：冷启动时更容易在几秒内填满，第一次 RTP 不用等几十秒。
+    # 每个 RTP 区域的目标库存点数；单个世界可在 worlds.yml 用 rtp-pool-size 覆盖。
     target-size: 4
-    # 每次补货最多并行提交多少个候选点。
+    # 每次补货最多并行提交的候选点数。
     batch-size: 8
-    # 每个区域最多允许多少个候选点在途（加载区块/查领地/等物理检查）。
+    # 每个区域最多允许多少个候选点在途。
     max-in-flight: 12
-    # 补货周期（tick）。20 tick 约等于 1 秒；不要低于 5。
+    # 点池补货周期（tick），20 tick 约等于 1 秒。
     refill-interval-ticks: 20
-    # 玩家取点时最多等待点池多少毫秒；超时后 RTP 退回实时搜索。
+    # 玩家取点时最多等待点池的毫秒数，超时后改为现场搜索。
     acquire-timeout-ms: 5000
-    # 点池里的点最多保留多少秒；过期点会被丢弃并重新预检。
+    # 点池中落点的最长保留秒数，过期后丢弃并重新预检。
     spot-ttl-seconds: 90
-    # 连续两个落点之间的最小水平间距（方块），0 表示不限制。
+    # 连续两个落点之间的最小水平间距（方块）；0 表示不限制。
     spacing-blocks: 48
-    # 间距记忆保留多少秒；只影响“最近发放点”的间距判断。
+    # 落点间距记忆保留秒数。
     spacing-window-seconds: 120
-    # 物理坏点记忆保留多少秒；只记地形失败，不记领地失败。
+    # 物理坏点记忆保留秒数；只记地形失败，不记领地失败。
     bad-ttl-seconds: 1800
-    # 同一区块连续物理失败达到多少次才拉黑；成功一次立即清零。
-    # 默认 2，配合 search.columns-per-chunk 的区块内多列尝试，避免一列有水就封死整块。
+    # 同一区块连续物理失败达到多少次后拉黑该区块。
     bad-failure-threshold: 2
-    # 是否只在有取点需求时补货。true：空服/无 RTP 需求时后台不加载区块；
-    # 有人取点或执行 pool scan 后，在 demand-window-seconds 内持续补货。
+    # 是否只在有取点需求时补货，避免空服时后台加载区块。
     demand-only: true
-    # 最近一次取点/扫描后，视为“仍有需求”的窗口秒数。
+    # 最近一次取点或扫描后视为仍有需求的窗口秒数。
     demand-window-seconds: 60
-    # 系统类失败（调度器拒绝/世界异常，不含地形/群系/领地/压力）的指数退避基数秒；
-    # 连续失败时按 1x、2x、4x… 增长，最高 16 倍；0 表示关闭退避。
+    # 系统类失败的指数退避基数秒；连续失败按 1x、2x、4x 增长，最高 16 倍；0 关闭。
     failure-backoff-seconds: 30
-    # 同时最多加载多少个候选区块，防止 RTP 把服务器区块 IO 打满。
+    # 同时最多加载多少个候选区块，防止点池占满服务器区块 IO。
     max-concurrent-loads: 6
 
+  # RTP 传送动画：只作用于 /xrwarp rtp，不影响首次进服和跨服；失败会直传同一落点。
+  animation:
+    # 是否启用随机传送动画；false 时 RTP 直接瞬间传送。
+    enabled: true
+    # 是否只对同世界 RTP 播放动画；跨世界传送会先经过客户端加载画面。
+    same-world-only: true
+    # 升空和下降的段数；3 段为默认平滑过场。
+    segments: 3
+    # 每段升空高度（方块），总升空高度 = segments × 本值。
+    segment-height: 20
+    # 每段升空时长（毫秒），完整升空时长 = segments × 本值。
+    segment-duration-ms: 800
+    # 完整下降时长（毫秒）；默认与完整升空时长相等，保持升降同速。
+    descent-duration-ms: 2400
+    # 到达最高点后的最短停留毫秒数。
+    top-hold-ms: 100
+    # 超远距离目标区块未加载时，顶点最多等待毫秒数；0 表示只靠 top-hold-ms 与就绪条件。
+    far-apex-hold-ms: 1500
+    # 顶点等待策略：CONDITION 满足条件就下降；FIXED 固定站满再下降。
+    apex-wait-mode: CONDITION
+    # 目的地区块预加载半径：0 只加载中心，8 加载 17×17，最大 16 加载 33×33。
+    preload-chunk-radius: 8
+    # 动画缓动曲线：LINEAR、SMOOTHSTEP、EASE_IN_OUT。
+    easing: SMOOTHSTEP
+    # 是否锁视角；false 时动画期间玩家可以自由转头。
+    lock-view: true
+    # 是否锁移动；false 时动画期间玩家可以走动。
+    lock-movement: true
+    # 相机模式：AUTO、PACKET、ENTITY、PLAYER；跨世界强制使用 PLAYER。
+    camera-mode: AUTO
+    # 锁视角时俯仰角，正数向下；65 约为从高处俯视地面。
+    view-pitch: 65.0
+    # 起飞时是否从玩家当前朝向平滑下压到 takeoff-look-pitch。
+    takeoff-look-enabled: true
+    # 起飞下压的目标俯仰角，正数向下。
+    takeoff-look-pitch: 62.0
+    # 起飞下压过程持续毫秒数；0 表示不压，直接使用 view-pitch。
+    takeoff-look-ms: 700
+    # 动画开始和结束是否播放原版传送音效。
+    sound: true
+    # 是否在相机位置生成少量原版粒子；低配客户端建议关闭。
+    particles: false
+
+# ============================================================
+# 搜索与安全（RTP 与首次进服共用）
+# ============================================================
 search:
   # 单次实时搜索最多尝试多少个候选点。
   max-candidates: 20
-  # 全服同时最多进行多少个实时搜索；超过后排队等待。
+  # 全服同时最多进行多少个实时搜索，超出后排队。
   max-concurrent-searches: 4
   # 单次实时搜索最多加载多少个候选区块。
   max-chunk-loads: 32
-  # 每个已加载区块内最多检查多少列（含主候选列，1..16）。
-  # 主列失败时在同一区块随机补试其他列，减少重复加载区块；设为 1 关闭区块内补列。
+  # 每个已加载区块内最多检查多少列；1 表示关闭区块内补列。
   columns-per-chunk: 3
-  # 全服实时搜索 + 预检点池共享的“同时加载区块”上限；防止多玩家同时 RTP 打满 IO。
+  # 全服实时搜索与点池共享的同时加载区块上限。
   max-global-chunk-loads: 24
-  # 服务端 1 分钟 TPS 低于此值，或平均 MSPT 高于 pressure-high-mspt 时，
-  # 新加载并发降到一半；更严重时降到四分之一（至少 1），已有加载不受影响。
+  # 服务端 1 分钟 TPS 低于此值时降低区块加载并发。
   pressure-low-tps: 17.0
+  # 服务端平均 MSPT 高于此值时降低区块加载并发。
   pressure-high-mspt: 40.0
-  # 同时预加载多少个候选区块。1=完全顺序（最省 CPU）；4=默认，1 万格搜索通常从
-  # 多个候选里并行等区块生成，明显缩短“正在寻找安全落点”的等待。Folia 自动按 1 处理。
+  # 同时预加载多少个候选区块；1 为完全顺序，Folia 自动按 1 处理。
   probe-parallelism: 4
-  # 单次实时搜索超时秒数；超时返回“未找到安全落点”。
+  # 单次实时搜索超时秒数，超时返回未找到安全落点。
   search-timeout-seconds: 60
   # 同时最多允许多少个玩家排队等待实时搜索。
   queue-size: 32
-  # 距世界边界至少保留多少方块；防止传送到边界外。
+  # 落点距世界边界至少保留多少方块。
   border-margin: 100
-  # 允许落点的最低 Y；join 未单独配置时也用它。
+  # 全局允许落点的最低 Y 坐标；join 或世界范围未写高度时使用。
   min-y: 30
-  # 允许落点的最高 Y；join 未单独配置时也用它。
+  # 全局允许落点的最高 Y 坐标；join 或世界范围未写高度时使用。
   max-y: 200
-  # 落点脚上方至少留多少格空气，避免卡进低矮洞穴。
+  # 落点脚上方至少保留多少格空气，避免卡进低矮洞穴。
   headroom: 2
 
 safety:
-  # 是否要求落点下方必须是固体方块。true 会拒绝水面、岩浆面、树叶等。
+  # 是否要求落点下方必须是固体方块，拒绝水面、岩浆面和树叶。
   require-solid-ground: true
-  # 禁止作为“落脚点”的方块；未知方块名会被忽略，不会阻止启动。
-  # 旧键 safety.forbidden-blocks 仍兼容：只有旧键时按旧名单加载，新键优先。
+  # 禁止作为落脚点的方块名单；未知方块名会被忽略。
   unsafe-ground-blocks:
     - WATER
     - LAVA
@@ -444,8 +188,7 @@ safety:
     - COBWEB
     - POWDER_SNOW
     - BEDROCK
-  # 禁止占据“身体/头部”的方块（脚、头以及 5x5 邻域净空都会检查）。
-  # 与落脚名单分开：例如岩浆不能站，也不能让脚/头浸在里面；可单独调整。
+  # 禁止占据玩家身体或头部的方块名单。
   unsafe-body-blocks:
     - WATER
     - LAVA
@@ -458,33 +201,194 @@ safety:
     - SOUL_CAMPFIRE
     - MAGMA_BLOCK
     - CACTUS
-  # 按维度限制有效落点高度（与 search/join/区域 min-y/max-y 取交集，不能突破）。
-  # 下界使用自上而下的洞穴地面扫描，默认上限 120 避开基岩顶；末地默认沿用全局范围，
-  # 高度图读到虚空/低于下限时直接拒绝，不会把玩家送进虚空。
+  # 按维度覆盖有效落点高度；会与世界/区域配置的高度取交集。
   environment:
+    # 下界维度允许的最低与最高 Y 坐标。
     nether:
       min-y: 5
       max-y: 120
+    # 末地维度允许的最低与最高 Y 坐标。
     end:
       min-y: 30
       max-y: 200
 
+# ============================================================
+# 领地过滤
+# ============================================================
 worldguard:
-  # WorldGuard 区域策略：
-  #   block-all：拒绝所有 WG 区域（默认，最安全）
-  #   allow-all：只拒绝 blocked-regions 里的区域
+  # WorldGuard 区域策略：block-all 拒绝所有区域；allow-all 只拒绝 blocked-regions。
   mode: block-all
-  # block-all 模式下的白名单：只有这里列出的 WG 区域允许落点。
-  # allow-all 模式不使用本列表（除 blocked-regions 外全部放行）。
+  # block-all 模式下的白名单区域，只有这里列出的区域允许落点。
   allow-regions: []
-  # 任何模式下都永远拒绝的区域；优先级高于白名单。
+  # 任何模式下都永远拒绝的区域，优先级高于白名单。
   blocked-regions: []
 
 claims:
-  # true：没有任何可用领地插件时，RTP 和首次进服都拒绝随机（避免无法确认 claim）。
-  # false：没有领地插件时正常随机；装了 Lands/Towny 等仍会自动查询并避开。
+  # true：没有任何领地插件时拒绝随机；false：没有领地插件时正常随机。
   require-provider: false
 
+# ============================================================
+# 第三方传送接管（等待时间与动画相互独立，可同时开启）
+# ============================================================
+teleport-delay:
+  # 世界块未写 rtp-teleport-delay-seconds 时的默认等待秒数；0 表示立即传送。
+  default-seconds: 0
+  # 倒计时期间玩家移动约半格是否取消传送。
+  cancel-on-move: true
+  # 倒计时期间玩家受到伤害是否取消传送。
+  cancel-on-damage: true
+  # 命令归因窗口（毫秒），用于区分命令传送与传送门传送。
+  command-window-ms: 3000
+  # 时间接管自身的冷却秒数，防止传送门每 tick 重置倒计时；0 表示不限制。
+  cooldown-seconds: 3
+  # 第三方插件时间接管：只控制等待倒计时，不控制动画。
+  takeover:
+    # CMI 时间接管设置。
+    cmi:
+      # 是否接管 CMI 传送的等待时间。
+      enabled: false
+      # 是否接管 /cmi tp、/home、/warp、/tpa 等命令类传送。
+      commands: true
+      # 是否接管 CMI 自己触发的传送门类传送。
+      portals: true
+    # Multiverse 时间接管设置。
+    multiverse:
+      # 是否接管 Multiverse-Core 与 Multiverse-Portals 的等待时间。
+      enabled: false
+      # 是否接管 /mv tp、/mvtp 等命令类传送。
+      commands: true
+      # 是否接管 MV 传送门触发的传送。
+      portals: true
+    # 其他第三方插件的时间接管设置。
+    other:
+      # 是否让其他插件的传送也进入等待倒计时。
+      enabled: false
+
+integrations:
+  # 第三方插件传送动画接管：只控制传送动画，不控制等待倒计时。
+  cmi:
+    # 是否接管 CMI 传送的动画。
+    enabled: false
+    # 是否接管 CMI 命令类传送的动画。
+    commands: true
+    # 是否接管 CMI 传送门类传送的动画。
+    portals: true
+  multiverse:
+    # 是否接管 Multiverse 传送的动画。
+    enabled: false
+    # 是否接管 Multiverse 命令类传送的动画。
+    commands: true
+    # 是否接管 Multiverse 传送门类传送的动画。
+    portals: true
+  other:
+    # 是否接管其他有明确插件调用栈传送的动画。
+    enabled: false
+  # 小于该距离不播放动画，避免短距离移动也升空。
+  min-distance: 24
+  # 大于该距离不播放动画；0 表示不限制。
+  max-distance: 0
+  # 同一玩家两次动画传送之间的最短间隔秒数；0 表示不限制。
+  cooldown-seconds: 3
+  # 玩家带战斗标签时是否跳过动画，直接按原插件瞬移。
+  ignore-combat: true
+  # 跨世界传送动画策略：skip 不播放；arrival 到达后从高空下降。
+  cross-world: arrival
+  # 动画接管的命令归因窗口（毫秒），与 teleport-delay 的时间接管独立。
+  command-window-ms: 3000
+
+# ============================================================
+# 经济、消息显示
+# ============================================================
 economy:
-  # 扣费/余额提示里显示的单位名称；只在本次传送实际费用 > 0 时使用（含单世界 rtp-cost）。
+  # 扣费和余额提示显示的单位名称；只在本次传送费用大于 0 时使用。
   currency-name: 金币
+
+messages:
+  # 玩家提示位置：chat 聊天栏、actionbar 动作栏、title 屏幕标题。
+  position: actionbar
+  # 提示文案前缀；留空字符串表示不加前缀。
+  prefix: "&b[XrWarp] &r"
+  # 屏幕标题参数（毫秒），仅 position=title 时生效。
+  title:
+    # 标题淡入毫秒数。
+    fade-in-ms: 0
+    # 标题停留毫秒数。
+    stay-ms: 1500
+    # 标题淡出毫秒数。
+    fade-out-ms: 300
+
+# ============================================================
+# 存储：首次进服、世界首次进入与跨服审计
+# ============================================================
+storage:
+  # 存储类型：h2 单服即用，mysql 或 mariadb 用于多服共享。
+  type: h2
+  # 表名前缀，只允许字母、数字、下划线，会自动补末尾下划线。
+  table-prefix: xrwarp_
+  # H2 专用设置；type 为 mysql 或 mariadb 时忽略。
+  h2:
+    # H2 数据文件路径，相对插件目录解析。
+    file: data/xrwarp
+    # 是否启用 H2 AUTO_SERVER；多台机器请改用 MySQL 或 MariaDB。
+    auto-server: true
+  # MySQL / MariaDB 共用设置；type 为 h2 时忽略。
+  sql:
+    # 数据库主机名或 IP。
+    host: 127.0.0.1
+    # 数据库端口，MySQL 与 MariaDB 默认 3306。
+    port: 3306
+    # 数据库名称，只允许字母、数字、下划线。
+    database: minecraft
+    # 数据库用户名。
+    username: root
+    # 数据库密码；空字符串表示无密码。
+    password: ""
+    # 是否使用 SSL。
+    use-ssl: false
+    # 数据库会话时区，一般保持 UTC。
+    server-timezone: UTC
+  # JDBC 连接池设置。
+  pool:
+    # 最大连接数。
+    maximum-size: 6
+    # 最小空闲连接数，不能大于 maximum-size。
+    minimum-idle: 1
+    # 获取连接的最长等待毫秒数。
+    connection-timeout-ms: 5000
+
+# ============================================================
+# 跨服传送与 Redis 协调
+# ============================================================
+cross-server:
+  # 是否启用跨服传送；关闭后 /xrwarp send 会提示未启用。
+  enabled: false
+  # 本服唯一 ID，建议与代理配置里的 server 名一致。
+  server-id: server-1
+  # 代理插件消息通道；BungeeCord 与 Velocity 兼容模式都填 BungeeCord。
+  proxy-channel: BungeeCord
+  # 允许的目标服名单；空列表表示不限制。
+  allowed-servers: []
+  # 同一执行者的请求冷却秒数；0 表示不限制。
+  request-cooldown-seconds: 5
+  # 等待玩家所在服响应的毫秒数。
+  request-timeout-ms: 5000
+  # Redis 心跳间隔秒数。
+  heartbeat-seconds: 15
+
+redis:
+  # 是否启用 Redis 跨服协调；只有 cross-server.enabled=true 时才会连接。
+  enabled: false
+  # Redis 主机名或 IP。
+  host: 127.0.0.1
+  # Redis 端口。
+  port: 6379
+  # Redis 密码；空字符串表示无密码。
+  password: ""
+  # Redis 数据库编号 0-15。
+  database: 0
+  # Redis 连接与读写超时毫秒数。
+  timeout-ms: 3000
+  # 发布订阅频道；所有跨服节点必须一致。
+  channel: xrwarp:network
+  # 共享密钥；启用 Redis 时至少 32 字节，所有节点一致。
+  shared-secret: ""

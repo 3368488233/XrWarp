@@ -133,14 +133,14 @@ public final class MainThreadIoAffinityTest {
         YamlConfiguration initialYaml = TestSupport.defaultYaml();
         initialYaml.set("modules.join", false);
         initialYaml.set("rtp.pool.enabled", false);
-        initialYaml.set("rtp.cost", 0);
+        initialYaml.set("rtp.cooldown-seconds", 30);
         initialYaml.set("storage.type", "h2");
         initialYaml.set("storage.h2.file", "mem:unused_reload");
         // 落盘的 config.yml 与初始生效配置不同，用于证明重载确实在 IO 线程重新读盘。
         YamlConfiguration diskYaml = TestSupport.defaultYaml();
         diskYaml.set("modules.join", false);
         diskYaml.set("rtp.pool.enabled", false);
-        diskYaml.set("rtp.cost", 77);
+        diskYaml.set("rtp.cooldown-seconds", 77);
         Files.writeString(dir.resolve("config.yml"), diskYaml.saveToString());
 
         Plugin configPlugin = (Plugin) Proxy.newProxyInstance(Plugin.class.getClassLoader(),
@@ -177,7 +177,7 @@ public final class MainThreadIoAffinityTest {
             long elapsedMs = (System.nanoTime() - t0) / 1_000_000L;
             assertTrue(elapsedMs <= 50, "reloadAllAsync 主线程耗时 " + elapsedMs + "ms 应 <=50ms");
             assertTrue(scheduler.queue.isEmpty(), "IO 阻塞期间主线程不应收到应用配置回调");
-            assertEquals(0.0, config.rtp().cost(), 1e-9, "旧快照必须保持生效直到主线程原子替换");
+            assertEquals(30, config.rtp().cooldownSeconds(), "旧快照必须保持生效直到主线程原子替换");
             long deadline = System.currentTimeMillis() + 3000;
             while (scheduler.queue.isEmpty() && System.currentTimeMillis() < deadline) {
                 Thread.sleep(10);
@@ -186,7 +186,7 @@ public final class MainThreadIoAffinityTest {
             scheduler.drainOnMain();
             assertTrue(reloaded.get(), "重载应成功应用；errors=" + errors.get());
             assertEquals(0, errors.get());
-            assertEquals(77.0, config.rtp().cost(), 1e-9, "主线程应原子替换为磁盘新快照");
+            assertEquals(77, config.rtp().cooldownSeconds(), "主线程应原子替换为磁盘新快照");
 
             // 关服：IO 队列阻塞时不 join / awaitTermination，主线程立即返回。
             io.execute(() -> sleepQuietly(1200));

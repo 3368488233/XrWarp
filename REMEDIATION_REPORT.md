@@ -1,8 +1,30 @@
-# XrWarp 2.3.2 整改报告与验收清单
+# XrWarp 2.3.3 整改报告与验收清单
 
 整改对象：`https://github.com/3368488233/XrWarp/`（基线版本 2.3.1，整改前 `main` 提交 `bbcc3b2`，原始发布 `9c3bdee`）。本报告记录全部整改、验证证据、兼容矩阵、剩余风险、回滚方案与 19 项验收清单。所有详细日志位于 `verification/logs/`，验证环境与输出见 [VERIFICATION.md](VERIFICATION.md)。
 
 整改提交：首轮 `6e72d6cea7c5664f8c52237de40955dce22cf190`；真机复验追加修复 `30e3357`（Redis 订阅空闲读超时、跨服审计终态回写、MySQL/领地/真实代理证据）；发布门禁修复 `7b016d02e5793a612c86e47121ad467045d0f2b0`（`verify-license.sh` 在 `pipefail` 下 `grep -q` 管道 SIGPIPE 偶发失败）；tag `v2.3.1` 指向 `7b016d0`；最终 Release id `486741870`、run `50110763627` 与下载校验记录见第 8 节，原始日志见 `verification/logs/github-actions-release-20261218.txt`。 2.3.2 发布后的 CI 加固通过用户已登录的 GitHub 网页会话落地到 main：`05e289e`（`release.yml`）与 `d665f37`（`ci.yml`），加固 CI run `50203440732` 在 JDK17/21 实际执行 `mvn -B -Psecurity verify` 成功；首轮 `v2.3.2` tag 与 Release id `487265375` 为历史记录；2026-12-18 第二轮 P2/P3 整改后已按发布流程重建 tag 并重发 Release。
+
+## 0.1 2.3.3 配置排版与单世界定价交付（2026-12-21）
+
+对象：`https://github.com/3368488233/XrWarp/`，版本升至 2.3.3，保持既有已关闭缺陷不回退。
+
+### 完成项
+
+- `config.yml` 按模块归组（modules/join/rtp/search/safety/worldguard/claims/teleport-delay/integrations/economy/messages/storage/cross-server/redis），删除全局 `rtp.cost` 与默认文件中重复/只在代码兼容的旧键说明；其余配置键与默认值保持不变。
+- `worlds.yml` 顶部只留三行总说明，每个世界块每个 `rtp-*` / `first-entry-*` 配置项正上方独立中文注释；三世界显式 `rtp-cost: 0`，范围/开关/高度默认值不变。
+- 费用只读取目标世界自己的 `rtp-cost`：不写或 `0` 免费，正数收费，负数/非法按 `0` 并告警；残留旧 `rtp.cost` 忽略；`RtpSettings.cost()` 保留兼容并恒为 0；余额预检、最终准入、扣费、退款、WAL 路径继续统一使用该价格。
+- 新增 `ConfigLayoutAndPricingTest` 4 项回归（旧配置下先失败后通过），同步异步重载与收费夹具，版本/文档/脚本同步 2.3.3，`run-server-matrix.sh` 支持 `TMPDIR`。
+
+### 真实验收
+
+- 默认 **231 tests / 72 个默认测试类**；JDK17/JDK21 `mvn -B clean verify` 231 tests 全绿；JDK21 `-Psecurity clean verify`（SpotBugs 0、OSV 4 依赖 0 漏洞）通过；全新空本地仓库 verify 231 tests 且 JAR 同哈希；默认套件连续 3 轮全绿；指定 6 类 26 tests、定向回归 52 tests、许可证通过。日志 `verification/logs/r11-*`。
+- Paper 26.4 + Folia 26.3 无头机器人按世界首次进入矩阵场景 A/B 全 PASS（`world-first-entry-20261221-223735-*`）。
+- 最终 JDK21 JAR：5,730,945 字节，SHA-256 `58022812089acdd9cce726c105de1055ef14479de50a3fa8b845bce15f6c6e22`。
+
+### 未通过/边界（如实保留）
+
+- 真实客户端全功能矩阵本轮未通过：`/tmp` 空间不足失败现场 `r11-server-matrix-env-nospace-fail.log`；共享图形环境下客户端初始化超时/挂起现场 `r11-server-matrix-env-client-timeout-fail.log`、`r11-server-matrix-env-client-hang-fail.log`。均未计入通过。
+- Velocity 代理三节点与 2 秒延迟 RTP 真机客户端未在本轮另行复跑，由默认/定向测试与 2.3.2 历史实机记录覆盖，不冒充本轮结果。
 
 ## 0.000000000 第十轮交付：`worlds.yml` 一世界一配置块、单世界 RTP 费用与全库深审（2026-12-21）
 

@@ -222,7 +222,6 @@ public final class DelayedRtpLandingRecheckTest {
             yaml.set("modules.rtp", true);
             yaml.set("modules.join", false);
             yaml.set("rtp.default-world", "world");
-            yaml.set("rtp.cost", 10);
             yaml.set("rtp.cooldown-seconds", 0);
             yaml.set("claims.require-provider", false);
             yaml.set("rtp.pool.enabled", false);
@@ -230,11 +229,15 @@ public final class DelayedRtpLandingRecheckTest {
             Plugin plugin = TestSupport.fakePlugin(yaml);
             config = new XrConfig(plugin);
             YamlConfiguration worlds = new YamlConfiguration();
-            worlds.set("world.world", "world");
-            worlds.set("world.enabled", true);
-            worlds.set("world.min-y", 30);
-            worlds.set("world.max-y", 200);
-            worlds.set("world.teleport-delay-seconds", 2);
+            worlds.set("world.rtp-enabled", true);
+            worlds.set("world.rtp-cost", 10.0);
+            worlds.set("world.rtp-center-x", 0);
+            worlds.set("world.rtp-center-z", 0);
+            worlds.set("world.rtp-min-distance", 100);
+            worlds.set("world.rtp-max-distance", 500);
+            worlds.set("world.rtp-min-y", 30);
+            worlds.set("world.rtp-max-y", 200);
+            worlds.set("world.rtp-teleport-delay-seconds", 2);
             config.applySnapshot(config.prepareSnapshot(yaml, worlds, null));
 
             Plugin vault = (Plugin) Proxy.newProxyInstance(Plugin.class.getClassLoader(),

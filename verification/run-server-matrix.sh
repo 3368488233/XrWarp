@@ -34,7 +34,7 @@ MATRIX="${XRS_MATRIX:-Paper-26.4|/home/user/tools/server264|26.4;Folia-26.3|/hom
 LOG_DIR="$ROOT/verification/logs"
 mkdir -p "$LOG_DIR"
 STAMP="$(date +%Y%m%d-%H%M%S)"
-TMP_ROOT="$(mktemp -d /tmp/xrwarp-matrix.XXXXXX)"
+TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/xrwarp-matrix.XXXXXX")"
 echo "XrWarp ${VERSION} 服务端矩阵开始；临时目录 ${TMP_ROOT}"
 
 # 启动 :99 Xvfb（如果已有则复用）

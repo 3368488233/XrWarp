@@ -103,13 +103,13 @@ public final class ApiGuardTest {
         YamlConfiguration initialYaml = TestSupport.defaultYaml();
         initialYaml.set("modules.join", false);
         initialYaml.set("rtp.pool.enabled", false);
-        initialYaml.set("rtp.cost", 0);
+        initialYaml.set("rtp.cooldown-seconds", 30);
         initialYaml.set("storage.type", "h2");
         initialYaml.set("storage.h2.file", "mem:unused_guard");
         YamlConfiguration diskYaml = TestSupport.defaultYaml();
         diskYaml.set("modules.join", false);
         diskYaml.set("rtp.pool.enabled", false);
-        diskYaml.set("rtp.cost", 66);
+        diskYaml.set("rtp.cooldown-seconds", 66);
         Files.writeString(dir.resolve("config.yml"), diskYaml.saveToString());
 
         Plugin configPlugin = (Plugin) java.lang.reflect.Proxy.newProxyInstance(
@@ -123,7 +123,7 @@ public final class ApiGuardTest {
                     default -> com.xrwarp.testutil.Fakes.defaultValue(m.getReturnType());
                 });
         XrConfig config = new XrConfig(configPlugin);
-        assertEquals(0.0, config.rtp().cost(), 1e-9);
+        assertEquals(30, config.rtp().cooldownSeconds());
         QueueScheduler scheduler = new QueueScheduler();
         ExecutorService io = Executors.newSingleThreadExecutor(r -> {
             Thread t = new Thread(r, "ApiGuard-IO");
@@ -160,7 +160,7 @@ public final class ApiGuardTest {
             long elapsedMs = (System.nanoTime() - start) / 1_000_000L;
             assertTrue(elapsedMs <= 50, "reloadAll 在服务器线程耗时 " + elapsedMs + "ms 应 <=50ms");
             assertTrue(scheduler.queue.isEmpty(), "IO 阻塞期间不得在服务器线程应用配置");
-            assertEquals(0.0, config.rtp().cost(), 1e-9, "读盘完成前旧快照必须保持生效");
+            assertEquals(30, config.rtp().cooldownSeconds(), "读盘完成前旧快照必须保持生效");
 
             long deadline = System.currentTimeMillis() + 3000;
             while (scheduler.queue.isEmpty() && System.currentTimeMillis() < deadline) {
@@ -168,7 +168,7 @@ public final class ApiGuardTest {
             }
             assertFalse(scheduler.queue.isEmpty(), "异步读盘完成后应回主线程队列应用新快照");
             scheduler.drainOnMain();
-            assertEquals(66.0, config.rtp().cost(), 1e-9, "异步重载应最终应用磁盘配置");
+            assertEquals(66, config.rtp().cooldownSeconds(), "异步重载应最终应用磁盘配置");
         } finally {
             io.shutdownNow();
             try { io.awaitTermination(100, TimeUnit.MILLISECONDS); } catch (InterruptedException ignored) { }

@@ -1,8 +1,39 @@
-# XrWarp 2.3.2 验证记录
+# XrWarp 2.3.3 验证记录
 
-本文件只记录有可复现命令与日志证据的结论，并明确区分**最终代码复跑**、**历史发布证据**与**未验证边界**。当前被测版本：XrWarp 2.3.2（`pom.xml` / `plugin.yml` 均为 2.3.2）。2.3.1 已发布基线为提交 `7b016d0`、tag `v2.3.1`、Release id `486741870`；2.3.1 的完整历史验证见第 1–6 节，2.3.2 最终验收见第 0 节。2.3.2 Release 的 commit/tag/资产哈希与下载校验见第 0.5 节、`REMEDIATION_REPORT.md` 第 8 节与 `verification/logs/github-actions-release-2.3.2.txt`（以下 0.5/8 节发布记录为 main 文档补记，不写入 tag 内 source zip，避免自引用哈希）。所有日志位于 `verification/logs/`。
+本文件只记录有可复现命令与日志证据的结论，并明确区分**最终代码复跑**、**历史发布证据**与**未验证边界**。当前被测版本：XrWarp 2.3.3（`pom.xml` / `plugin.yml` 均为 2.3.3）。2.3.2 最终验收见第 0 节，2.3.3 配置排版与单世界定价验收见第 0.1 节；历史 2.3.1/2.3.2 记录保留。2.3.2 Release 的 commit/tag/资产哈希与下载校验见第 0.5 节、`REMEDIATION_REPORT.md` 第 8 节与 `verification/logs/github-actions-release-2.3.2.txt`（以下 0.5/8 节发布记录为 main 文档补记，不写入 tag 内 source zip，避免自引用哈希）。所有日志位于 `verification/logs/`。
 
 > 版本说明：本文件顶部新增“第 0 节 2.3.2 最终验收”，这是 2.3.2 的最终有效证据。第 1–6 节保留为 2.3.1 已发布版本的完整历史验证记录（含其 115 tests 与 2.3.1 Release 信息）；凡与 2.3.2 冲突处，以第 0 节与 2.3.2 构建/真机日志为准。
+
+## 0.1 2.3.3 配置排版、逐项中文注释与删除全局 RTP 扣费（2026-12-21 22:00–23:00 +08:00）
+
+本轮在 2.3.2 基础上完成用户四项配置整改：`config.yml` 按模块归组、`worlds.yml` 每项配置正上方中文注释、删除全局 `rtp.cost`、清理默认配置中的重复/旧键展示；版本升至 2.3.3，既有已关闭缺陷（延迟 RTP 完整地形复检、配置原子迁移与损坏保留、异步就绪 getter/`whenReady`/动态 Tab、30s 事件驱动启动测试、Folia 阶段级自愈）均未回退。
+
+### 变更与先失败回归
+
+- 新增 `ConfigLayoutAndPricingTest` 4 项（先写后测，旧配置下稳定失败）：主配置无 `rtp.cost` 且旧键残留无效；主配置顶层模块顺序；`worlds.yml` 每个配置项正上方中文注释且顶部注释 ≤4 行；两个默认文件无重复键路径与旧键（`forbidden-blocks`、`rtp.worlds`、`rtp.regions`）残留。
+- `TeleportSettingsLoader` 不再读取 `rtp.cost`；`WorldSettingsLoader.rtpCost` 只读目标世界 `rtp-cost`（缺省/0/负数/非法均按 0 免费，非法告警）；`FlatWorldSections` 非法费用写入视图 0；`RtpModule.effectiveCost` 不再回退全局价格；`XrConfig.RtpSettings.cost()` 保留兼容并恒为 0。
+- `config.yml` 重排并精简重复/过期说明；`worlds.yml` 三世界块逐项注释并显式 `rtp-cost: 0`；默认值除 `rtp.cost` 外逐键比对无变化。
+- 测试夹具同步：异步重载观测 `rtp.cooldown-seconds`；收费夹具改用世界块 `rtp-cost`；版本号、教程/README/脚本/文档生成器同步 2.3.3；`run-server-matrix.sh` 支持 `TMPDIR`。
+
+### 自动化门禁真实结果
+
+| 命令 | 结果 | 证据 |
+|---|---|---|
+| JDK21 `mvn -B clean verify` | **BUILD SUCCESS**；**231 tests / 0 failures / 0 errors / 0 skipped**；10 组 JaCoCo 与许可证通过 | `r11-jdk21-verify.log`、`r11-final-jdk21-verify.log` |
+| JDK17 `mvn -B clean verify` | **BUILD SUCCESS**；**231 tests / 0 failures / 0 errors / 0 skipped** | `r11-jdk17-verify.log` |
+| JDK21 `mvn -B -Psecurity clean verify` | **BUILD SUCCESS**；231 tests；SpotBugs 0；OSV 4 个运行时依赖 0 漏洞；许可证通过 | `r11-jdk21-security-verify.log` |
+| 全新空仓库 `-Dmaven.repo.local=/tmp/r11-empty-repo` JDK21 `clean verify` | **BUILD SUCCESS**；231 tests；JAR 与本地 JDK21 构建同哈希 | `r11-customrepo-jdk21.log` |
+| 默认套件 JDK21 连续 3 轮 | 3/3 轮 231 tests / 0 failures / 0 errors / 0 skipped | `r11-default-round1.log`、`r11-default-round2.log`、`r11-default-round3.log` |
+| 指定 6 类定向回归 | 26 tests / 0 failures | `r11-targeted-six.log` |
+| 配置/费用/安全/首登/收费 WAL/关服排空定向 | 52 tests / 0 failures | `r11-targeted-regression.log` |
+| 许可证 | `verify-license.sh target/XrWarp-2.3.3.jar` 退出 0 | `r11-license-verify.log` |
+| 最终构建 | JDK21 JAR **5,730,945 字节**，SHA-256 `58022812089acdd9cce726c105de1055ef14479de50a3fa8b845bce15f6c6e22` | `r11-final-jdk21-verify.log`、`r11-customrepo-jdk21.log` |
+
+### 真实服务端矩阵与未通过现场
+
+- Paper 26.4 + Folia 26.3 无头机器人按世界首次进入矩阵（`run-world-first-entry-matrix.sh`）全 PASS：场景 A 三世界独立首次进入各一次、回访/退服重进不重复、H2 三行 DONE/0 PENDING/坐标一致；场景 B 全服首登与 `world_visits` 协调、仅一次且坐标一致；日志 `world-first-entry-20261221-223735-{Paper-26.4,Folia-26.3}--*` 与 `r11-world-first-entry-matrix.log`。
+- 真实客户端全功能矩阵（`run-server-matrix.sh`）本轮未通过：首次因 `/tmp` 空间不足（基础测试服 17GB 无法复制到 9.8GB overlay）失败（`r11-server-matrix-env-nospace-fail.log`），脚本已改为支持 `TMPDIR`；随后两次客户端在共享图形环境中初始化超时/挂起（`r11-server-matrix-env-client-timeout-fail.log`、`r11-server-matrix-env-client-hang-fail.log`），保留为失败现场，**不作为通过证据**。
+- Velocity 代理三节点、2 秒延迟 RTP 真机客户端本轮未另行复跑；其行为由定向/默认套件（`DelayedRtpLandingRecheckTest`、`PluginConfigFilesTest`、`ConfigReloadFailureTest`、`ShutdownDrainTest`、`PaidRtpCrashRecoveryTest` 等）与 2.3.2 历史实机记录覆盖，不冒充本轮结果。
 
 ## 0.000000000 第十轮：`worlds.yml` 一世界一配置块、单世界 RTP 费用与全库深审（2026-12-21 20:30 – 21:20 +08:00）
 

@@ -251,8 +251,8 @@ final class TeleportSettingsLoader {
         XrConfig.RtpSettings cached = rtpCache;
         if (cached != null) return cached;
         Map<String, XrConfig.RtpWorld> worlds = new LinkedHashMap<>(worldLoader.worldsMap());
-        double cost = cfg.getDouble("rtp.cost", 0);
-        if (!Double.isFinite(cost) || cost < 0) cost = 0;
+        // 2.3.3 起费用只由 worlds.yml 每个世界自己的 rtp-cost 决定，主配置不再提供全局价格。
+        // 旧配置里若残留 rtp.cost 也不读取，避免升级后悄悄改变新世界“未配置即免费”的语义。
         String defaultWorld = trimWorld(cfg.getString("rtp.default-world", ""));
         List<XrConfig.CooldownModifier> modifiers = new ArrayList<>();
         ConfigurationSection modifierSection = cfg.getConfigurationSection("rtp.cooldown-modifiers");
@@ -286,7 +286,7 @@ final class TeleportSettingsLoader {
         XrConfig.RtpSettings built = new XrConfig.RtpSettings(
                 defaultWorld.toLowerCase(Locale.ROOT),
                 clamp(cfg.getInt("rtp.cooldown-seconds", 30), 0, 86_400),
-                cost,
+                0.0,
                 clamp(cfg.getInt("rtp.combat-tag-seconds", 15), 0, 3600),
                 Collections.unmodifiableMap(worlds),
                 List.copyOf(modifiers)
@@ -299,9 +299,9 @@ final class TeleportSettingsLoader {
         return worldLoader.teleportDelaySeconds(regionId, worldName, teleportDelay().defaultSeconds());
     }
 
-    /** 某世界的单次 RTP 费用：世界块 rtp-cost 优先，未写/负数继承全局 rtp.cost。 */
+    /** 某世界的单次 RTP 费用：只读取该世界自己的 rtp-cost；不写、0、负数或非法值均按免费。 */
     double rtpCost(String regionId, String worldName) {
-        return worldLoader.rtpCost(regionId, worldName, rtp().cost());
+        return worldLoader.rtpCost(regionId, worldName);
     }
 
     Boolean animationOverride(String regionId, String worldName) {

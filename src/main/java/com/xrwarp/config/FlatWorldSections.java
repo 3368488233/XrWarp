@@ -99,13 +99,15 @@ final class FlatWorldSections {
                 Object cost = raw.get("rtp-cost");
                 if (cost instanceof Number number) {
                     double value = number.doubleValue();
-                    if (Double.isFinite(value)) {
+                    if (Double.isFinite(value) && value >= 0.0) {
                         view.set("cost", value);
                     } else {
                         warnInvalidCost(worldName);
+                        view.set("cost", 0.0);
                     }
                 } else {
                     warnInvalidCost(worldName);
+                    view.set("cost", 0.0);
                 }
             }
             out.put(worldName, view);
@@ -117,7 +119,7 @@ final class FlatWorldSections {
 
     private void warnInvalidCost(String worldName) {
         plugin.getLogger().warning("worlds.yml 世界 " + worldName
-                + " 的 rtp-cost 不是有效数字，已继承全局 rtp.cost");
+                + " 的 rtp-cost 不是有效的非负数字，已按 0（免费）处理");
     }
 
     /** 新版世界块中开启 first-entry 的字段视图；只有显式 first-entry-enabled: true 才生效。 */

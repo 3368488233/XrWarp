@@ -202,18 +202,18 @@ final class WorldSettingsLoader {
     }
 
     /**
-     * 某世界的单次 RTP 费用：新版世界块的 rtp-cost 优先；不写/负数继承全局。
-     * 兼容按区域 id 或真实世界名查询，O(1) 命中缓存索引。
+     * 某世界的单次 RTP 费用：只读取该世界自己的 rtp-cost；不写、0、负数或非法值均按免费。
+     * 兼容按区域 id 或真实世界名查询，O(1) 命中缓存索引。旧版区域块没有单世界费用字段，
+     * 因此不存在默认/继承价格。
      */
-    double rtpCost(String regionId, String worldName, double defaultCost) {
+    double rtpCost(String regionId, String worldName) {
         ConfigurationSection direct = sections.flatRtp(regionId);
         if (direct == null) direct = sections.flatRtp(worldName);
         if (direct == null || !direct.getBoolean("enabled", true) || !direct.contains("cost")) {
-            return defaultCost;
+            return 0.0;
         }
-        double cost = direct.getDouble("cost", defaultCost);
-        if (!Double.isFinite(cost) || cost < 0) return defaultCost;
-        return cost;
+        double cost = direct.getDouble("cost", 0.0);
+        return Double.isFinite(cost) && cost > 0.0 ? cost : 0.0;
     }
 
     private ConfigurationSection legacyRegionEntry(String id) {
