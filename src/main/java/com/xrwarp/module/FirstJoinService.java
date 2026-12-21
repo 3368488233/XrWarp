@@ -8,6 +8,7 @@ import com.xrwarp.random.RandomEngine;
 import com.xrwarp.random.RegionSpec;
 import com.xrwarp.random.SafetyGate;
 import com.xrwarp.random.SpotPoolManager;
+import com.xrwarp.random.PoolSpot;
 import com.xrwarp.scheduler.SchedulerAdapter;
 import com.xrwarp.store.FirstJoinStore;
 import com.xrwarp.util.Messages;
@@ -61,9 +62,6 @@ public final class FirstJoinService implements Listener {
     private static final long PLAN_TTL_MILLIS = 300_000L;
     /** 预取令牌的硬保留期；失败登录/卡死点池不能把 preparing 表无限撑大。 */
     private static final long PREPARE_TTL_MILLIS = 120_000L;
-    private static final int MAX_POINT_ATTEMPTS = 2;
-    /** 单次点池取点的等待上限；两次合计 1.4 秒，剩余时间留给实时搜索。 */
-    private static final long JOIN_ACQUIRE_MS = 700L;
 
     private final Plugin plugin;
     private final XrConfig config;
@@ -445,7 +443,7 @@ public final class FirstJoinService implements Listener {
             attemptJoinLive(uuid, result, startedAt);
             return result;
         }
-        attemptJoinPoint(uuid, 0, result, startedAt);
+        attemptJoinPoint(uuid, result, startedAt);
         // 防止点池/调度器异常时登录阶段无限等待。
         result.orTimeout(Math.max(1_000, config.join().prepareTimeoutMs() + 1_000), TimeUnit.MILLISECONDS);
         return result.exceptionally(error -> null);
@@ -472,39 +470,38 @@ public final class FirstJoinService implements Listener {
                 ? winner : null;
     }
 
-    private void attemptJoinPoint(UUID uuid, int attempt, CompletableFuture<FirstJoinPlan> result,
+    private void attemptJoinPoint(UUID uuid, CompletableFuture<FirstJoinPlan> result,
                                   long startedAt) {
         if (result.isDone()) return;
-        // 登录阶段不能等满默认取点超时；留出时间给实时搜索兜底。
-        pools.acquire("join", JOIN_ACQUIRE_MS).thenCompose(spot -> {
-            if (spot == null) return CompletableFuture.completedFuture(null);
-            return pools.confirm(spot).thenApply(ok -> ok ? spot : null);
-        }).whenComplete((spot, error) -> {
+        PoolSpot ready;
+        try {
+            // 登录阶段也不空等点池：有空点立即确认，空池直接走短预算实时搜索。
+            ready = pools.acquireReady("join");
+        } catch (Throwable t) {
+            ready = null;
+        }
+        if (ready == null) {
+            attemptJoinLive(uuid, result, startedAt);
+            return;
+        }
+        final PoolSpot candidate = ready;
+        pools.confirm(candidate).whenComplete((ok, error) -> {
             if (result.isDone()) return;
-            if (spot != null) {
-                FirstJoinPlan plan = new FirstJoinPlan(uuid, spot.world(), spot.x(), spot.y(), spot.z(),
-                        spot.yaw(), spot.pitch(), System.currentTimeMillis());
+            if (Boolean.TRUE.equals(ok)) {
+                FirstJoinPlan plan = new FirstJoinPlan(uuid, candidate.world(), candidate.x(),
+                        candidate.y(), candidate.z(), candidate.yaw(), candidate.pitch(),
+                        System.currentTimeMillis());
                 if (validPlan(plan)) {
                     result.complete(plan);
                     return;
                 }
             }
-            if (attempt + 1 < MAX_POINT_ATTEMPTS) {
-                attemptJoinPoint(uuid, attempt + 1, result, startedAt);
-            } else {
-                // 点池空了/超时：用与 RTP 完全相同的采样与领地规则做一次短预算实时搜索。
-                attemptJoinLive(uuid, result, startedAt);
-            }
+            // 确认失败或计划非法：用与 RTP 完全相同的采样与领地规则做一次短预算实时搜索。
+            attemptJoinLive(uuid, result, startedAt);
         });
     }
 
-    /**
-     * 点池拿不到点时的兜底：走与 RTP 相同的实时搜索（采样、区块加载、WorldGuard、领地查询都一致），
-     * 预算受 join.prepare-timeout-ms 约束，不会把登录拖长。
-     *
-     * <p>没有这一步，刚开服点池还没预热、或 join 区域地形恶劣时，玩家会一直落在默认出生点；
-     * 而首次进服只发生一次，等于永久失去自动落点。</p>
-     */
+    /** 点池拿不到点时的兜底：走与 RTP 相同的实时搜索，预算受 join.prepare-timeout-ms 约束。 */
     private void attemptJoinLive(UUID uuid, CompletableFuture<FirstJoinPlan> result, long startedAt) {
         RegionSpec region = config.regions().get("join");
         if (engine == null || region == null) {
@@ -580,6 +577,8 @@ public final class FirstJoinService implements Listener {
     public void onJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
         if (player == null) return;
+        // 有玩家进服即视为 RTP 需求：后台预热各世界点池，玩家输入指令时优先直接命中。
+        if (config.rtpEnabled()) pools.noteDemandAll();
         UUID uuid = player.getUniqueId();
         FirstJoinPlan plan;
         boolean spawnHookRewrote;

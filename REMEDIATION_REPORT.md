@@ -1,8 +1,29 @@
-# XrWarp 2.3.3 整改报告与验收清单
+# XrWarp 2.3.4 整改报告与验收清单
 
 整改对象：`https://github.com/3368488233/XrWarp/`（基线版本 2.3.1，整改前 `main` 提交 `bbcc3b2`，原始发布 `9c3bdee`）。本报告记录全部整改、验证证据、兼容矩阵、剩余风险、回滚方案与 19 项验收清单。所有详细日志位于 `verification/logs/`，验证环境与输出见 [VERIFICATION.md](VERIFICATION.md)。
 
 整改提交：首轮 `6e72d6cea7c5664f8c52237de40955dce22cf190`；真机复验追加修复 `30e3357`（Redis 订阅空闲读超时、跨服审计终态回写、MySQL/领地/真实代理证据）；发布门禁修复 `7b016d02e5793a612c86e47121ad467045d0f2b0`（`verify-license.sh` 在 `pipefail` 下 `grep -q` 管道 SIGPIPE 偶发失败）；tag `v2.3.1` 指向 `7b016d0`；最终 Release id `486741870`、run `50110763627` 与下载校验记录见第 8 节，原始日志见 `verification/logs/github-actions-release-20261218.txt`。 2.3.2 发布后的 CI 加固通过用户已登录的 GitHub 网页会话落地到 main：`05e289e`（`release.yml`）与 `d665f37`（`ci.yml`），加固 CI run `50203440732` 在 JDK17/21 实际执行 `mvn -B -Psecurity verify` 成功；首轮 `v2.3.2` tag 与 Release id `487265375` 为历史记录；2026-12-18 第二轮 P2/P3 整改后已按发布流程重建 tag 并重发 Release。
+
+## 0.0 2.3.4 随机落点极速化交付（2026-12-22）
+
+对象：`https://github.com/3368488233/XrWarp/`，版本升至 2.3.4，保持 2.3.3 既有已关闭缺陷不回退。
+
+### 完成项
+
+- `SpotPoolManager.acquireReady` 空池立即返回并触发后台补货；`RtpModule`/`FirstJoinService`/`WorldFirstEntrySearch` 改用即时取点，空池直接实时搜索，移除 5 秒白等；玩家进服、重载后按需预热点池。
+- Paper/Folia 双端并行预取候选与异步检查；同区块多列并发，首个本地安全列异步确认领地后立即返回；Folia 区块票据改在目标区域线程申请并覆盖完整检查窗口，倒计时复检遇区块卸载持票异步重载后再复检；统一释放票据，去除重复票据包装。
+- 新增 `FastSpotLookupTest` 3 项与 `DelayedRtpLandingRecheckTest` 区块卸载重载回归 1 项；`run-server-matrix.sh` 采集 `xrwarpadmin rtpstats` 并支持关闭点池/重复 RTP 基准；版本、配置注释与脚本同步 2.3.4。
+
+### 真实验收
+
+- 默认 **235 tests / 73 个默认测试类**；JDK17/JDK21 `mvn -B clean verify` 均 235 tests / 0 failures / 0 errors / 0 skipped，JaCoCo 与许可证通过（`verification/logs/r12-jdk17-verify.log`、`r12-jdk21-verify.log`）。
+- Paper 26.4 + Folia 26.3 真实客户端矩阵全 PASS（`r12-server-matrix.log`、`server-matrix-20261222-005958-Paper-26.4--*`、`server-matrix-20261222-010524-Folia-26.3--*`）。
+- Paper 26.4 预生成世界关闭点池实时搜索基准：7 个样本 P50 229ms、P95 1255ms，7/7 成功、0 超时/异常/背压；6 次 RTP 同秒找到落点（`server-matrix-20261222-010725-Paper-26.4--*`、`r12-live-search-benchmark-paper.log`）。
+- **边界**：Folia 冷模板现场生成区块的延迟 RTP 实时搜索约 11s，受物理区块生成限制；1 秒内目标适用于预生成普通地形/点池就绪点，已如实写入文档，不通过放宽安全规则换速度。
+
+### 未复跑/未宣称
+
+- 本轮未另行复跑 MySQL/MariaDB、Velocity 代理三节点、外部领地插件集成与安全 profile OSV 扫描；由 2.3.3 历史记录与既有测试覆盖，不冒充本轮结果。
 
 ## 0.1 2.3.3 配置排版与单世界定价交付（2026-12-21）
 

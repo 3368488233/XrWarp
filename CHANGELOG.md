@@ -1,5 +1,26 @@
 # 版本变更记录
 
+## 2.3.4 — 2026-12-22 随机落点极速化、Folia 并发与倒计时票据复检
+
+### 性能与可靠性变更
+
+- **空池不再白等**：`SpotPoolManager.acquireReady` 立即取已就绪点，空池只标记需求并触发后台补货后立刻返回；`RtpModule`、`FirstJoinService`、`WorldFirstEntrySearch` 统一改用 `acquireReady`，点池无点时直接进入实时搜索，消除最长达 `acquire-timeout-ms: 5000` 的无意义等待；玩家进服与重载后自动预热点池。
+- **Paper/Folia 双端并行搜索**：`RandomSearchRunner` 按 `search.probe-parallelism` 批量预加载候选区块，谁先加载完成谁先检查，不再强制 Folia 串行；`ProbeChunk` 与 `SpotPoolCandidatePipeline.ColumnSearch` 改为同区块多列并发检查，任一列通过本地规则即异步查询 WorldGuard/领地并返回。
+- **Folia 区域线程票据与延迟复检**：候选检查的区块票据在目标区块所属区域线程申请，覆盖加载完成到多列检查的全过程；`RtpModule.scheduleLandingCheck` 统一初始与倒计时复检，倒计时中目标区块若被卸载则持票异步重载后再复检，消除合法落点被误判“地形已经变化”的 Folia 冷世界缺陷；`done` 闭包在传送/扣费/倒计时/取消/失败时统一释放票据，并移除重复票据包装。
+- **测试与脚本**：新增 `FastSpotLookupTest` 3 项（空池立即返回、同区块多列并发、整批候选并发加载），`DelayedRtpLandingRecheckTest` 新增倒计时区块卸载持票重载后复检回归 1 项；默认套件增至 **235 tests / 73 个默认测试类**；`run-server-matrix.sh` 增加 `xrwarpadmin rtpstats` 采集，并支持 `XRS_POOL_ENABLED=0`、`XRS_RTP_REPEAT=N` 做真实实时搜索基准。
+
+### 验证结果（真实日志见 `verification/logs/r12-*` 与 `server-matrix-20261222-*`）
+
+- JDK17 / JDK21 `mvn -B clean verify`：均 **235 tests / 0 failures / 0 errors / 0 skipped**，10 组 JaCoCo 与许可证通过（`r12-jdk17-verify.log`、`r12-jdk21-verify.log`）。
+- 真实客户端矩阵（Paper 26.4 + Folia 26.3）全 PASS：首次进服随机落点、RTP 坐标变化、2 秒延迟 RTP（实测等待 Paper 11s / Folia 15s，含 7 秒默认动画与搜索）、未显式授权 `send` 拒绝、授权 `send` 提交、`admin status/reload`、退服重进无重复首登、首登 DONE=1 与 H2 落库（`r12-server-matrix.log`、`server-matrix-20261222-005958-Paper-26.4--*`、`server-matrix-20261222-010524-Folia-26.3--*`）。
+- Paper 26.4 已预生成世界关闭点池实时搜索基准（登录准备搜索 + 6 次 RTP 共 7 个样本）：**P50=229ms、P95=1255ms**，累计加载 52 个区块、检查 144 列，0 超时/异常/背压跳过；6 次 RTP 客户端日志均在同一秒内显示“正在寻找安全落点→已找到安全落点”（`server-matrix-20261222-010725-Paper-26.4--*`、`r12-live-search-benchmark-paper.log`）。
+- Folia 26.3 冷模板实时搜索（延迟 RTP）：从“正在寻找”到“已找到”实测约 11s，耗时来自现场生成候选新区块，非安全规则/调度；已如实记录为冷世界边界。
+
+### 边界说明
+
+- 1 秒内目标是已预生成普通地形或有点池就绪点的常规运行场景；全新冷世界（尤其 Folia 低 CPU 模板无预生成区块）首次实时搜索受区块生成物理速度限制，无法以不破坏安全规则的方式保证 1 秒，建议开启点池预热或预生成世界。
+- 2.3.4 未改动经济扣费 WAL、配置迁移、存储格式、权限默认值、消息占位符与公共命令/API；本轮未另行复跑 MySQL/MariaDB、Velocity 代理三节点和外部领地插件集成，相关回归由默认 235 项测试与 2.3.3 历史实机记录覆盖，不冒充本轮结果。
+
 ## 2.3.3 — 2026-12-21 配置排版整理、逐项中文注释与删除全局 RTP 扣费
 
 ### 配置与行为变更

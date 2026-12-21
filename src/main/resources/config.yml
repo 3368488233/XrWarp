@@ -77,7 +77,7 @@ rtp:
     max-in-flight: 12
     # 点池补货周期（tick），20 tick 约等于 1 秒。
     refill-interval-ticks: 20
-    # 玩家取点时最多等待点池的毫秒数，超时后改为现场搜索。
+    # 仅兼容显式等待点池的扩展调用；RTP、首登与按世界首次进入都不等待，空池立即实时搜索。
     acquire-timeout-ms: 5000
     # 点池中落点的最长保留秒数，过期后丢弃并重新预检。
     spot-ttl-seconds: 90
@@ -159,7 +159,7 @@ search:
   pressure-low-tps: 17.0
   # 服务端平均 MSPT 高于此值时降低区块加载并发。
   pressure-high-mspt: 40.0
-  # 同时预加载多少个候选区块；1 为完全顺序，Folia 自动按 1 处理。
+  # 同时预加载并检查多少个候选区块；1 为完全顺序，Paper 与 Folia 都按此值并发。
   probe-parallelism: 4
   # 单次实时搜索超时秒数，超时返回未找到安全落点。
   search-timeout-seconds: 60

@@ -43,7 +43,7 @@ make_server() {
   cp -a "$SRC/." "$work/"
   rm -rf "$work/plugins" "$work/logs" "$work/world/playerdata" "$work/world/players" "$work/world/advancements" "$work/world/stats" "$work/usercache.json" 2>/dev/null || true
   mkdir -p "$work/plugins/XrWarp"
-  cp "$ROOT/target/XrWarp-2.3.3.jar" "$work/plugins/XrWarp.jar"
+  cp "$ROOT/target/XrWarp-2.3.4.jar" "$work/plugins/XrWarp.jar"
   python3 - "$work/server.properties" "$port" <<'PY'
 import re, sys
 path, port = sys.argv[1:]

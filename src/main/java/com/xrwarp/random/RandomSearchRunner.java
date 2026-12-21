@@ -71,13 +71,11 @@ final class RandomSearchRunner {
         // 一个搜索线程复用一个二元数组，避免每个候选点都分配 int[2]。
         final int[] samplePoint = new int[2];
 
-        // 候选区块并行预加载：实时搜索最贵的是 chunk 生成/读盘，不是 5×5 物理检查。
-        // 顺序搜索一次只等一个区块，1 万格环上经常要等 7～10 秒；这里一次预取
-        // 多个候选，谁先就绪谁先检查，命中安全点立即返回。Folia 的区块归属由
-        // 区域线程管理，不做跨区域并行，自动退回顺序模式。
-        final boolean parallel = !scheduler.isFolia() && settings.probeParallelism() > 1;
-        final int batchSize = parallel
-                ? Math.min(settings.probeParallelism(), settings.maxChunkLoads()) : 1;
+        // 候选区块并行加载 + 并发检查：Paper 与 Folia 都一次预取多个候选，
+        // 物理检查固定在各自区块所属线程执行；任一批候选命中安全点立即返回。
+        final int batchSize = settings.probeParallelism() > 1
+                ? Math.max(1, Math.min(settings.probeParallelism(), settings.maxChunkLoads()))
+                : 1;
         final List<Candidate> batch = new ArrayList<>(batchSize);
         int attempt = 0;
         while (attempt < settings.maxCandidates()) {
@@ -166,27 +164,15 @@ final class RandomSearchRunner {
                     }
                     continue;
                 }
-                while (!pendingLoads.isEmpty()) {
+                final List<PendingProbe> activeProbes = new ArrayList<>(batch.size());
+                while (!pendingLoads.isEmpty() || !activeProbes.isEmpty()) {
                     if (future.isDone()) return;
                     long left = deadline - System.currentTimeMillis();
                     if (left <= 0) {
                         future.complete(null);
                         return;
                     }
-                    CompletableFuture<?>[] futures = new CompletableFuture<?>[pendingLoads.size()];
-                    for (int i = 0; i < futures.length; i++) {
-                        futures[i] = pendingLoads.get(i).future;
-                    }
-                    try {
-                        await(CompletableFuture.anyOf(futures), future, left);
-                    } catch (InterruptedException e) {
-                        Thread.currentThread().interrupt();
-                        future.complete(null);
-                        return;
-                    } catch (TimeoutException | ExecutionException e) {
-                        // 单个区块失败不应终止整批；下面按 isDone 逐个处理，
-                        // 全部失败时自然退出本次搜索。
-                    }
+                    // 已就绪的区块立刻异步发起物理检查，不等同批慢区块。
                     for (int i = pendingLoads.size() - 1; i >= 0; i--) {
                         PendingLoad pending = pendingLoads.get(i);
                         if (!pending.future.isDone()) continue;
@@ -201,26 +187,25 @@ final class RandomSearchRunner {
                         // 区块加载已结束，无论成功失败都立刻归还全局许可，不等到下一批。
                         pending.release();
                         if (chunk == null || !chunk.isLoaded()) continue;
-
-                        // 物理检查固定在区块线程执行；claim 与 WG 在本地检查通过后异步查询。
-                        // Folia 下异步加载完成后区块可能在下一次区域任务前被卸载，票据保住到检查结束。
                         Candidate candidate = pending.candidate;
-                        int candidateChunkX = candidate.x() >> 4;
-                        int candidateChunkZ = candidate.z() >> 4;
-                        ChunkTicketLease lease = ChunkTicketLease.acquire(
-                                scheduler, world, candidateChunkX, candidateChunkZ);
+                        activeProbes.add(startProbe(world, candidate.x(), candidate.z(),
+                                minY, maxYLimit, region, centerXClamped, centerZClamped,
+                                minRadius, maxRadius, future, deadline));
+                    }
+                    // 收集已完成的检查结果；任一列命中立即返回。
+                    for (int i = activeProbes.size() - 1; i >= 0; i--) {
+                        PendingProbe probe = activeProbes.get(i);
+                        if (!probe.future.isDone()) continue;
+                        activeProbes.remove(i);
                         ProbeOutcome outcome;
                         try {
-                            outcome = probeChunk(world, candidate.x(), candidate.z(),
-                                    minY, maxYLimit, region, centerXClamped, centerZClamped,
-                                    minRadius, maxRadius, future, deadline);
-                        } finally {
-                            lease.close();
+                            outcome = probe.future.getNow(
+                                    ProbeOutcome.none(SearchDiagnostics.Reason.OTHER));
+                        } catch (Throwable t) {
+                            outcome = ProbeOutcome.none(SearchDiagnostics.Reason.OTHER);
                         }
-                        if (outcome == null) {
-                            if (future.isDone()) return;
-                            continue;
-                        }
+                        if (outcome == null) continue;
+                        if (future.isDone()) return;
                         diagnostics.candidate(outcome.reason());
                         if (outcome.found()) {
                             future.complete(new SearchTicket.LocationHolder(
@@ -228,6 +213,26 @@ final class RandomSearchRunner {
                                     outcome.z() + 0.5, yaw, pitch));
                             return;
                         }
+                    }
+                    if (pendingLoads.isEmpty() && activeProbes.isEmpty()) break;
+                    long waitLeft = deadline - System.currentTimeMillis();
+                    if (waitLeft <= 0) {
+                        future.complete(null);
+                        return;
+                    }
+                    List<CompletableFuture<?>> waiters = new ArrayList<>(
+                            pendingLoads.size() + activeProbes.size());
+                    for (PendingLoad pending : pendingLoads) waiters.add(pending.future);
+                    for (PendingProbe probe : activeProbes) waiters.add(probe.future);
+                    try {
+                        await(CompletableFuture.anyOf(waiters.toArray(new CompletableFuture<?>[0])),
+                                future, Math.min(waitLeft, 25L));
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        future.complete(null);
+                        return;
+                    } catch (TimeoutException | ExecutionException e) {
+                        // 25ms 分段等待或单个候选失败：回到循环检查 owner/截止时间与其它候选。
                     }
                 }
             } finally {
@@ -239,19 +244,34 @@ final class RandomSearchRunner {
     }
 
     /**
-     * 区块线程物理检查 + 同区块多列救援 + 异步 claim/WG 查询。调用方已确认区块加载完成。
-     * 主候选列失败后，最多再尝试 columnsPerChunk-1 列同区块内的合法列，
-     * 避免一次失败就浪费整个已加载区块；最终只对通过本地规则的候选查领地。
+     * 异步发起单候选区块检查：物理检查固定在区块所属线程，同区块多列并发推进，
+     * 领地查询在异步线程完成。返回的 future 不阻塞搜索线程，可并行观察多个候选。
      */
-    private ProbeOutcome probeChunk(World world, int x, int z, int minY, int maxYLimit,
+    private PendingProbe startProbe(World world, int x, int z, int minY, int maxYLimit,
                                     RegionSpec region, int centerX, int centerZ,
                                     int minRadius, int maxRadius,
                                     CompletableFuture<?> owner, long deadline) {
         CompletableFuture<ProbeOutcome> check = new CompletableFuture<>();
+        PendingProbe probe = new PendingProbe(check);
+        if (owner.isDone() || System.currentTimeMillis() >= deadline) {
+            check.complete(ProbeOutcome.none(owner.isDone()
+                    ? SearchDiagnostics.Reason.CANCELLED : SearchDiagnostics.Reason.TIMEOUT));
+            return probe;
+        }
+        owner.whenComplete((value, error) -> check.complete(
+                ProbeOutcome.none(SearchDiagnostics.Reason.CANCELLED)));
         try {
             scheduler.runAtChunk(world, x >> 4, z >> 4, () -> {
                 try {
                     if (owner.isDone() || check.isDone()) return;
+                    // 票据在目标区块所属区域线程申请：Folia 只允许区域线程安全持票，
+                    // 同时覆盖从区块加载完成到多列物理检查结束的整个窗口。
+                    ChunkTicketLease lease = ChunkTicketLease.acquire(
+                            scheduler, world, x >> 4, z >> 4);
+                    AtomicBoolean leaseClosed = new AtomicBoolean();
+                    check.whenComplete((outcome, error) -> {
+                        if (leaseClosed.compareAndSet(false, true)) lease.close();
+                    });
                     runProbeChunk(world, x, z, minY, maxYLimit, region, centerX, centerZ,
                             minRadius, maxRadius, owner, check);
                 } catch (Throwable t) {
@@ -261,18 +281,7 @@ final class RandomSearchRunner {
         } catch (Throwable t) {
             check.complete(ProbeOutcome.none(SearchDiagnostics.Reason.OTHER));
         }
-
-        try {
-            ProbeOutcome outcome = await(check, owner, Math.max(1, deadline - System.currentTimeMillis()));
-            return outcome == null ? ProbeOutcome.none(SearchDiagnostics.Reason.CANCELLED) : outcome;
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            return ProbeOutcome.none(SearchDiagnostics.Reason.CANCELLED);
-        } catch (TimeoutException e) {
-            return ProbeOutcome.none(SearchDiagnostics.Reason.TIMEOUT);
-        } catch (ExecutionException e) {
-            return ProbeOutcome.none(SearchDiagnostics.Reason.OTHER);
-        }
+        return probe;
     }
 
     /** 区块线程内执行的多列物理检查与异步领地查询；异常由调用方兜底结算。 */
@@ -345,6 +354,10 @@ final class RandomSearchRunner {
      * 回退到区块所属线程同步加载，保证功能可用而不是让所有候选点直接失败。
      */
     private record Candidate(int x, int z) {
+    }
+
+    /** 一个正在异步检查的候选区块；owner 结束或检查完成时自动释放区块票据。 */
+    private record PendingProbe(CompletableFuture<ProbeOutcome> future) {
     }
 
     /** 一次已拿到全局许可的区块加载；release 幂等，避免回调与提前放弃重复归还。 */

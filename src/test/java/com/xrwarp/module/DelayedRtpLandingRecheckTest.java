@@ -125,6 +125,23 @@ public final class DelayedRtpLandingRecheckTest {
     }
 
     @Test
+    void chunkUnloadedDuringCountdownIsReloadedUnderTicketBeforeRecheck() throws Exception {
+        try (Fixture f = new Fixture("unloaded-recheck")) {
+            Object token = f.startDelayedRtp();
+            assertTrue(f.countdown.isActive(f.player.proxy()));
+            // 模拟等待倒计时期间目标区块被 Folia 卸载：不能在未加载状态直接判“地形变化”，
+            // 必须持票异步加载完成后再执行完整复检并正常传送。
+            f.worldState.chunkLoaded = false;
+            f.scheduler.advanceTicks(40);
+            assertEquals(1, f.player.teleports, "区块重新加载后应完成传送");
+            assertEquals(90.0, f.balance, 1e-9, "只收费一次");
+            assertFalse(f.pools.owns(f.player.uuid, token));
+            assertEquals(0, f.scheduler.ticketsHeld - f.scheduler.ticketsReleased);
+            assertFalse(f.countdown.isActive(f.player.proxy()));
+        }
+    }
+
+    @Test
     void permissionLossOrInsufficientFundsDuringWaitRejectsWithoutCharge() throws Exception {
         try (Fixture f = new Fixture("revoked-permission")) {
             Object token = f.startDelayedRtp();
@@ -180,6 +197,7 @@ public final class DelayedRtpLandingRecheckTest {
     private static final class MutableWorld {
         final Map<Long, Material> overrides = new ConcurrentHashMap<>();
         volatile boolean clearTargetColumn;
+        volatile boolean chunkLoaded = true;
         Material typeAt(int x, int y, int z) {
             if (y < -64 || y >= 320) return Material.AIR;
             if (clearTargetColumn && x == 10 && z == 10) return Material.AIR;
@@ -334,7 +352,15 @@ public final class DelayedRtpLandingRecheckTest {
                         case "getMaxHeight" -> 320;
                         case "getEnvironment" -> World.Environment.NORMAL;
                         case "getWorldBorder" -> border;
-                        case "isChunkLoaded" -> true;
+                        case "isChunkLoaded" -> state.chunkLoaded;
+                        case "getChunkAtAsync" -> {
+                            state.chunkLoaded = true;
+                            Object chunk = java.lang.reflect.Proxy.newProxyInstance(
+                                    org.bukkit.Chunk.class.getClassLoader(),
+                                    new Class<?>[]{org.bukkit.Chunk.class},
+                                    (cp, cm, ca) -> Fakes.defaultValue(cm.getReturnType()));
+                            yield java.util.concurrent.CompletableFuture.completedFuture(chunk);
+                        }
                         case "getHighestBlockYAt" -> {
                             int x = (int) a[0];
                             int z = (int) a[1];

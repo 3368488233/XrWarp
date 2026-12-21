@@ -1,8 +1,32 @@
-# XrWarp 2.3.3 验证记录
+# XrWarp 2.3.4 验证记录
 
-本文件只记录有可复现命令与日志证据的结论，并明确区分**最终代码复跑**、**历史发布证据**与**未验证边界**。当前被测版本：XrWarp 2.3.3（`pom.xml` / `plugin.yml` 均为 2.3.3）。2.3.2 最终验收见第 0 节，2.3.3 配置排版与单世界定价验收见第 0.1 节；历史 2.3.1/2.3.2 记录保留。2.3.2 Release 的 commit/tag/资产哈希与下载校验见第 0.5 节、`REMEDIATION_REPORT.md` 第 8 节与 `verification/logs/github-actions-release-2.3.2.txt`（以下 0.5/8 节发布记录为 main 文档补记，不写入 tag 内 source zip，避免自引用哈希）。所有日志位于 `verification/logs/`。
+本文件只记录有可复现命令与日志证据的结论，并明确区分**最终代码复跑**、**历史发布证据**与**未验证边界**。当前被测版本：XrWarp 2.3.4（`pom.xml` / `plugin.yml` 均为 2.3.4）。2.3.4 随机落点极速化验收见第 0.0 节，2.3.3 配置排版与单世界定价验收见第 0.1 节；历史 2.3.1/2.3.2 记录保留。2.3.2 Release 的 commit/tag/资产哈希与下载校验见第 0.5 节、`REMEDIATION_REPORT.md` 第 8 节与 `verification/logs/github-actions-release-2.3.2.txt`（以下 0.5/8 节发布记录为 main 文档补记，不写入 tag 内 source zip，避免自引用哈希）。所有日志位于 `verification/logs/`。
 
 > 版本说明：本文件顶部新增“第 0 节 2.3.2 最终验收”，这是 2.3.2 的最终有效证据。第 1–6 节保留为 2.3.1 已发布版本的完整历史验证记录（含其 115 tests 与 2.3.1 Release 信息）；凡与 2.3.2 冲突处，以第 0 节与 2.3.2 构建/真机日志为准。
+
+## 0.0 2.3.4 随机落点极速化、Folia 并发与倒计时票据复检（2026-12-22）
+
+本轮目标：普通已预生成地形下，从发出 RTP 到找到安全落点在 1 秒内并尽量更快，同时不放宽任何安全规则、不阻塞主线程、保留 Paper/Folia 兼容与既有功能。
+
+### 变更与回归覆盖
+
+- `SpotPoolManager.acquireReady`：立即 poll 已就绪点；空池仅标记需求并触发后台补货后立即返回 null；`RtpModule`、`FirstJoinService`、`WorldFirstEntrySearch` 改用它，消除 5 秒空等；进服与重载后在有需要时预热点池。
+- `RandomSearchRunner`：Paper 与 Folia 都按 `probe-parallelism` 批量预取候选区块，异步观察已加载区块并立即发起检查；`startProbe` 在目标区块所属区域线程申请 `ChunkTicketLease`，覆盖加载完成到多列检查结束并随 future 完成统一释放；`ProbeChunk` 与 `SpotPoolCandidatePipeline.ColumnSearch` 同区块多列并发、首个本地安全列异步查领地并返回。
+- `RtpModule.scheduleLandingCheck`：统一初始与倒计时复检；区域线程持票，若复检时区块已卸载则持票异步加载后再复检；`deliver` 去除重复票据；取消/退出/超时/失败释放票据与倒计时状态。
+- 新增 `FastSpotLookupTest` 3 项（空池立即返回、同区块多列并发、Folia 整批候选并发加载）与 `DelayedRtpLandingRecheckTest` 1 项（倒计时区块卸载持票重载后再复检并只扣费一次）；默认套件 **235 tests / 73 个默认测试类**（另有 `RedisBusRealServerTest` 2 项由跨服矩阵运行）。
+
+### 自动化门禁真实结果
+
+| 命令 | 结果 | 证据 |
+|---|---|---|
+| JDK21 `mvn -B clean verify` | **BUILD SUCCESS**；**235 tests / 0 failures / 0 errors / 0 skipped**；10 组 JaCoCo 与许可证通过 | `r12-jdk21-verify.log` |
+| JDK17 `mvn -B clean verify` | **BUILD SUCCESS**；**235 tests / 0 failures / 0 errors / 0 skipped**；许可证通过 | `r12-jdk17-verify.log` |
+
+### 真实服务端验证
+
+- **Paper 26.4 + Folia 26.3 真实客户端矩阵 PASS**：`r12-server-matrix.log`、归档 `server-matrix-20261222-005958-Paper-26.4--*` 与 `server-matrix-20261222-010524-Folia-26.3--*`。覆盖首次进服随机落点、RTP 坐标变化、2 秒延迟 RTP（实测等待 Paper 11s / Folia 15s，含默认 7 秒动画）、未授权 OP `send` 拒绝、显式授权 `send` 提交、`admin status/reload`、退服重进无重复首登、正常退服与首登 DONE=1/H2 落库。此前失败现场保留：一次 Paper 矩阵功能项全 PASS 但因启动阶段外部 `Failed to request Minecraft Services public key` 网络超时触发 ERROR 扫描退出 1（`server-matrix-20261222-005958` 前次临时运行，不计通过）；重跑后 Exit 0。
+- **实时搜索基准（Paper 26.4，关闭点池）**：`XRS_POOL_ENABLED=0 XRS_RTP_REPEAT=6 XRS_MATRIX='Paper-26.4|/home/user/tools/server264|26.4' bash verification/run-server-matrix.sh`，日志 `r12-live-search-benchmark-paper.log` 与 `server-matrix-20261222-010725-Paper-26.4--*`。7 个搜索样本（登录准备搜索 + 6 次 `/xrwarp rtp`）：**P50=229ms、P95=1255ms**，开始=成功=7，超时=0、异常=0、无落点=0、背压跳过=0；累计加载 52 个候选区块、检查 144 列；客户端 6 次 RTP 均在开始同秒收到“已找到安全落点”。所有安全规则与领地/群系/边界过滤保持原样。
+- **Folia 26.3 冷世界边界**：`server-matrix-20261222-010524-Folia-26.3--client1-chat.log` 中延迟 RTP 实时搜索“正在寻找安全落点…”（01:06:12）→“已找到安全落点，正在传送…”（01:06:23）实测约 11s；日志显示候选逐步检查，瓶颈是 Folia 模板无预生成区域的现场区块生成，而非安全规则；不能冒充普通预生成地形的 1 秒结果。已在 README/教程/CHANGELOG 如实标注。
 
 ## 0.1 2.3.3 配置排版、逐项中文注释与删除全局 RTP 扣费（2026-12-21 22:00–23:00 +08:00）
 

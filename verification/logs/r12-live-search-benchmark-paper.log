@@ -1,0 +1,13 @@
+XrWarp 2.3.4 服务端矩阵开始；临时目录 /home/user/tmp-tests/xrwarp-matrix.0TjbcX
+===== Paper-26.4 (source=/home/user/tools/server264, port=49415, player=M72845P) =====
+[Paper-26.4] 服务端已启动：[01:11:09 INFO]: Done (15.458s)! For help, type "help"
+[Paper-26.4] 首次进服 PASS：[01:11:30] [Render thread/INFO]: [System] [CHAT] [XrWarp] 你已在新世界安家，这里就是你的出生点。
+[Paper-26.4] RTP PASS：[01:11:43] [Render thread/INFO]: [System] [CHAT] [XrWarp] 已随机传送到 world（312, -71）
+[Paper-26.4] RTP 坐标：before=[01:11:33 INFO]: System chat: M72845P has the following entity data: [732.5d, 63.0d, -187.5d] after=[01:11:44 INFO]: System chat: M72845P has the following entity data: [311.5d, 63.0d, -71.5d]
+[Paper-26.4] 延迟 RTP PASS（2s 倒计时，实测等待 11s）：[01:12:37] [Render thread/INFO]: [System] [CHAT] [XrWarp] 已随机传送到 world（37, 345）
+[Paper-26.4] 未显式授权 OP 的 send 拒绝 PASS
+[Paper-26.4] 显式授权后 send PASS：[01:12:44] [Render thread/INFO]: [System] [CHAT] [XrWarp] 已把 M72845P 提交传送到 server-2
+[Paper-26.4] admin status/reload PASS
+[Paper-26.4] 退服重进 PASS（无重复首次落点提示）
+[Paper-26.4] 正常退服 PASS；首登 DONE 行数=1；H2=28672 字节
+服务端矩阵全部 PASS（Paper 26.4 + Folia 26.3）

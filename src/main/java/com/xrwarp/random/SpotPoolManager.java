@@ -405,6 +405,34 @@ public final class SpotPoolManager implements PoolHost {
         return null;
     }
 
+    /** 有玩家在线/进入时把所有已配置点池标记为有需求并触发一次后台补货。 */
+    public void noteDemandAll() {
+        if (closed) return;
+        boolean trigger = false;
+        for (SpotPool pool : pools.values()) {
+            try {
+                health.noteDemand(pool);
+                if (pool.queued() < pool.spec().targetSize()) trigger = true;
+            } catch (RuntimeException | LinkageError suppressedError) {
+                com.xrwarp.util.CatchLog.suppressed("SpotPoolManager", "点池需求标记", suppressedError);
+            }
+        }
+        if (trigger) scheduleRefill();
+    }
+
+    /**
+     * 立即取一个已就绪点，不等待补货。空池时触发后台补货并直接返回 null，
+     * 由调用方立刻走实时搜索兜底，避免白等 acquire-timeout-ms。
+     */
+    public PoolSpot acquireReady(String regionId) {
+        if (closed || regionId == null) return null;
+        SpotPool pool = pool(regionId);
+        if (pool == null) return null;
+        health.noteDemand(pool);
+        if (pool.queued() == 0) scheduleRefill();
+        return pool.poll();
+    }
+
     /**
      * 取一个预检落点：先看队列，没有就短暂等待补货；等待超时返回 null，由调用方退回实时搜索。
      */

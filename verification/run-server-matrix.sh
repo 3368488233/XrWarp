@@ -234,7 +234,7 @@ PY
   # 真实客户端日志只固化聊天栏文本，故矩阵显式将提示位置切到 chat 以验证文案；
   # 默认 actionbar 及 chat/title 三种位置由 MessagesDisplayTest 与默认资源断言覆盖。
   python3 - "$ROOT/src/main/resources/config.yml" "$work/plugins/XrWarp/config.yml" "$level_name" <<'PY'
-import re, sys
+import os, re, sys
 src, dst, level = sys.argv[1:]
 text = open(src, encoding='utf-8').read()
 def change(pattern, repl, count=1):
@@ -262,6 +262,12 @@ change(r'^(\s*cooldown-seconds:\s*)30$', r'\g<1>0')
 # disable animation block specifically (first animation enabled after animation key)
 text = text.replace('  animation:\n    # 是否启用随机传送动画。false 时 RTP 保持原来的瞬间传送。\n    enabled: true',
                     '  animation:\n    # 是否启用随机传送动画。false 时 RTP 保持原来的瞬间传送。\n    enabled: false')
+if os.environ.get('XRS_POOL_ENABLED', '1') == '0':
+    old_pool = '  pool:\n    # 是否启用后台预检点池；false 时 RTP 与首次进服都现场搜索。\n    enabled: true'
+    new_pool = '  pool:\n    # 是否启用后台预检点池；false 时 RTP 与首次进服都现场搜索。\n    enabled: false'
+    if old_pool not in text:
+        raise SystemExit('无法关闭 RTP 点池用于实时搜索基准')
+    text = text.replace(old_pool, new_pool, 1)
 text = text.replace('  worlds:\n    world:', f'  worlds:\n    {level}:')
 text = text.replace('      world: world\n', f'      world: {level}\n', 1)
 # join range exact block (first occurrence under join is already altered above for min-distance/max-distance)
@@ -274,7 +280,7 @@ text = text.replace('  request-cooldown-seconds: 5', '  request-cooldown-seconds
 text = text.replace('  request-timeout-ms: 5000', '  request-timeout-ms: 1500')
 open(dst, 'w', encoding='utf-8').write(text)
 PY
-  # 2.3.3 起 RTP 范围/高度在 worlds.yml 每世界块中配置；矩阵使用已预生成的世界中心小范围，
+  # 2.3.3+ 起 RTP 范围/高度在 worlds.yml 每世界块中配置；矩阵使用已预生成的世界中心小范围，
   # 避免冷区块搜索超时，同时保持真实的搜索/复检/延迟倒计时/RTP 全流程。
   # 以仓库默认模板为起点生成 worlds.yml（旧测试服的旧格式/无文件不作为输入）。
   cp "$ROOT/src/main/resources/worlds.yml" "$work/plugins/XrWarp/worlds.yml"
@@ -388,6 +394,32 @@ PY
     kill "$client_pid" 2>/dev/null || true; kill "$server_pid" 2>/dev/null || true
     return 1
   fi
+  console_cmd "xrwarpadmin rtpstats"
+  if ! wait_file_grep "$server_log" "RTP 搜索统计" 8; then
+    echo "管理员 rtpstats 输出异常" >&2
+    kill "$client_pid" 2>/dev/null || true; kill "$server_pid" 2>/dev/null || true
+    return 1
+  fi
+  local repeat="${XRS_RTP_REPEAT:-1}"
+  if [ "$repeat" -gt 1 ]; then
+    local i success_count
+    for i in $(seq 2 "$repeat"); do
+      success_count="$(grep -c '已随机传送到' "$client_log" 2>/dev/null || true)"
+      send_chat "/xrwarp rtp"
+      if ! wait_grep_count "$client_log" '已随机传送到' $((success_count + 1)) 60; then
+        echo "第 ${i} 次 RTP 未在 60 秒内完成" >&2
+        grep -E '\[CHAT\]' "$client_log" | tail -15 >&2 || true
+        kill "$client_pid" 2>/dev/null || true; kill "$server_pid" 2>/dev/null || true
+        return 1
+      fi
+    done
+    console_cmd "xrwarpadmin rtpstats"
+    if ! wait_file_grep "$server_log" "RTP 搜索统计" 8; then
+      echo "多次 RTP 后 rtpstats 输出异常" >&2
+      kill "$client_pid" 2>/dev/null || true; kill "$server_pid" 2>/dev/null || true
+      return 1
+    fi
+  fi
 
   # P1-01 实机回归：延迟 >0 的每世界 RTP 必须经过倒计时并重新复检目标区块后成功。
   python3 - "$work/plugins/XrWarp/worlds.yml" "$level_name" <<'PY'
@@ -489,7 +521,7 @@ PY
     kill "$client_pid" 2>/dev/null || true; kill "$server_pid" 2>/dev/null || true
     return 1
   fi
-  grep -E "XrWarp 状态|已重载" "$server_log" | tail -8 > "$work/admin.txt"
+  grep -E "XrWarp 状态|已重载|RTP 搜索统计|搜索：|区块：|候选：|耗时：|背压：" "$server_log" | tail -24 > "$work/admin.txt"
   echo "[${label}] admin status/reload PASS"
 
   # 断线重进：同一玩家第二次进服不得再触发首次落点，位置应保持上次落点（服务端 last location）。

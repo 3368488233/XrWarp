@@ -520,6 +520,7 @@ public final class XrWarpPlugin extends JavaPlugin {
         if (economy != null) economy.reload();
         engine.reload();
         pools.reload();
+        if (config.rtpEnabled() && org.bukkit.Bukkit.getServer() != null && org.bukkit.Bukkit.getOnlinePlayers() != null && !org.bukkit.Bukkit.getOnlinePlayers().isEmpty()) pools.noteDemandAll();
         if (worldFirstEntry != null) worldFirstEntry.reload();
         if (config.joinEnabled()) {
             try {
