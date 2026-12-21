@@ -40,6 +40,8 @@ public final class PluginConfigFilesTest {
         legacy.set("rtp.regions.arena.min-radius", 50);
         legacy.set("rtp.regions.arena.max-radius", 150);
         legacy.set("rtp.regions.arena.animation", false);
+        legacy.set("rtp.regions.arena.biomes", java.util.List.of("taiga"));
+        legacy.set("rtp.regions.arena.biome-weights.taiga", 2.5);
         legacy.set("rtp.regions.join.world", "must_not_migrate");
         legacy.set("rtp.worlds.join.world", "must_not_migrate");
         legacy.save(dir.resolve("config.yml").toFile());
@@ -53,32 +55,40 @@ public final class PluginConfigFilesTest {
         assertTrue(Files.readString(messages).contains("rtp:"), "生成的 messages.yml 应包含默认文案");
         assertTrue(Files.isRegularFile(worlds), "worlds.yml 必须由旧配置迁移生成");
         String worldsText = Files.readString(worlds, StandardCharsets.UTF_8);
-        assertTrue(worldsText.contains("legacy:"), "旧 rtp.worlds 必须迁移");
-        assertTrue(worldsText.contains("arena:"), "旧 rtp.regions 必须迁移");
+        assertTrue(worldsText.contains("legacy_world:"), "旧 rtp.worlds 必须迁移到以真实世界名为 key 的配置块");
+        assertTrue(worldsText.contains("arena_world:"), "旧 rtp.regions 必须迁移到以真实世界名为 key 的配置块");
         assertFalse(worldsText.contains("must_not_migrate"), "保留区域 join 不得迁移");
-        assertTrue(worldsText.startsWith("# 从旧版 config.yml"), "迁移文件应有来源说明表头");
+        assertTrue(worldsText.startsWith("# 已从旧版 config.yml"), "迁移文件应有来源说明表头");
 
         YamlConfiguration migrated = YamlConfiguration.loadConfiguration(worlds.toFile());
-        assertEquals("legacy_world", migrated.getString("legacy.world"));
-        assertEquals(100, migrated.getInt("legacy.min-distance"));
-        assertEquals(500, migrated.getInt("legacy.max-distance"));
-        assertEquals(4, migrated.getInt("legacy.teleport-delay-seconds"));
-        assertEquals("arena_world", migrated.getString("arena.world"));
-        assertEquals("square", migrated.getString("arena.shape"));
-        assertEquals(50, migrated.getInt("arena.min-radius"));
-        assertEquals(150, migrated.getInt("arena.max-radius"));
-        assertFalse(migrated.getBoolean("arena.animation", true));
+        assertTrue(migrated.getBoolean("legacy_world.rtp-enabled", false));
+        assertEquals(100, migrated.getInt("legacy_world.rtp-min-distance"));
+        assertEquals(500, migrated.getInt("legacy_world.rtp-max-distance"));
+        assertEquals(4, migrated.getInt("legacy_world.rtp-teleport-delay-seconds"));
+        assertTrue(migrated.getBoolean("arena_world.rtp-enabled", false));
+        assertEquals("square", migrated.getString("arena_world.rtp-shape"));
+        assertEquals(50, migrated.getInt("arena_world.rtp-min-radius"));
+        assertEquals(150, migrated.getInt("arena_world.rtp-max-radius"));
+        assertFalse(migrated.getBoolean("arena_world.rtp-animation", true));
+        assertEquals(java.util.List.of("taiga"), migrated.getStringList("arena_world.rtp-biomes"));
+        assertEquals(2.5, migrated.getDouble("arena_world.rtp-biome-weights.taiga"), 1e-9);
         assertFalse(migrated.contains("join"));
+        assertFalse(migrated.contains("legacy_world.world"), "新版世界块顶层 key 即世界名，不再重复写 world");
 
         // 迁移完成后，正常读盘快照应看到迁移后的世界配置与默认消息模板。
         XrConfig config = new XrConfig(Fakes.plugin(dir, YamlConfiguration.loadConfiguration(
                 dir.resolve("config.yml").toFile())));
         config.applySnapshot(config.loadSnapshotFromDisk());
-        assertTrue(config.rtpRegions().containsKey("legacy"));
-        assertTrue(config.rtpRegions().containsKey("arena"));
+        assertTrue(config.rtpRegions().containsKey("legacy_world"));
+        assertTrue(config.rtpRegions().containsKey("arena_world"));
         assertFalse(config.rtpRegions().containsKey("world"), "迁移后不得额外注入内置示例世界");
-        assertEquals(4, config.teleportDelaySeconds("legacy", "legacy_world"));
-        assertEquals(Boolean.FALSE, config.animationOverride("arena", "arena_world"));
+        assertEquals(4, config.teleportDelaySeconds("legacy_world", "legacy_world"));
+        assertEquals(Boolean.FALSE, config.animationOverride("arena_world", "arena_world"));
+        com.xrwarp.random.BiomeRules arenaBiomes = config.biomeRules("arena_world");
+        assertTrue(arenaBiomes.filterEnabled());
+        assertTrue(arenaBiomes.allows("taiga"));
+        assertFalse(arenaBiomes.allows("plains"));
+        assertTrue(arenaBiomes.weightEnabled());
         assertEquals("已随机传送到 {target}（{x}, {z}）", config.messageTemplates().get("rtp.success"));
 
         // 幂等：已有 worlds.yml/messages.yml 时再次准备不得覆盖用户修改。
@@ -102,12 +112,15 @@ public final class PluginConfigFilesTest {
         assertTrue(Files.isRegularFile(messages));
         assertTrue(Files.isRegularFile(worlds));
         String worldsText = Files.readString(worlds);
-        assertTrue(worldsText.contains("teleport-delay-seconds:"), "全新安装应复制带注释的示例 worlds.yml");
-        assertTrue(worldsText.contains("animation:"));
+        assertTrue(worldsText.contains("rtp-teleport-delay-seconds:"), "全新安装应复制一世界一配置块的示例 worlds.yml");
+        assertTrue(worldsText.contains("rtp-animation:"));
         YamlConfiguration parsed = YamlConfiguration.loadConfiguration(worlds.toFile());
-        assertEquals("world", parsed.getString("world.world"));
-        assertTrue(parsed.getBoolean("world.enabled", false));
-        assertEquals(0, parsed.getInt("world.teleport-delay-seconds"));
+        assertFalse(parsed.contains("world.world"), "顶层 world 就是世界名，不再重复 world 字段");
+        assertTrue(parsed.getBoolean("world.rtp-enabled", false));
+        assertEquals(0, parsed.getInt("world.rtp-teleport-delay-seconds"));
+        assertTrue(parsed.isConfigurationSection("world.first-entry-enabled") == false);
+        assertFalse(parsed.getBoolean("world.first-entry-enabled", true));
+        assertFalse(parsed.isConfigurationSection("first-entry"), "不再使用顶层 first-entry 段");
     }
 
     @Test
@@ -166,8 +179,8 @@ public final class PluginConfigFilesTest {
         assertTrue(new ConfigFilePreparer(plugin).prepare(), "重启重试必须成功");
         assertTrue(Files.isRegularFile(worlds));
         YamlConfiguration parsed = YamlConfiguration.loadConfiguration(worlds.toFile());
-        assertEquals("legacy_world", parsed.getString("legacy.world"));
-        assertEquals(7, parsed.getInt("legacy.teleport-delay-seconds"));
+        assertTrue(parsed.getBoolean("legacy_world.rtp-enabled", false));
+        assertEquals(7, parsed.getInt("legacy_world.rtp-teleport-delay-seconds"));
         assertTrue(java.util.Arrays.equals(configBefore, Files.readAllBytes(configPath)),
                 "迁移全过程不得改动旧 config.yml");
         assertTrue(java.util.Arrays.equals(messagesBefore, Files.readAllBytes(messages)),
@@ -180,6 +193,67 @@ public final class PluginConfigFilesTest {
         assertEquals(damaged, Files.readString(worlds), "损坏的已有 worlds.yml 不得被自动改写");
         XrConfig strict = new XrConfig(com.xrwarp.testutil.Fakes.plugin(dir, legacy));
         assertThrows(IOException.class, strict::loadSnapshotFromDisk);
+    }
+
+    @Test
+    void migrationKeepsLegacyRegionIdsWhenMultipleRegionsShareSameWorld() throws Exception {
+        Path dir = Files.createTempDirectory("xrwarp-migrate-duplicate-world-");
+        YamlConfiguration legacy = TestSupport.defaultYaml();
+        legacy.set("rtp.regions.end_inner.world", "world_the_end");
+        legacy.set("rtp.regions.end_inner.shape", "circle");
+        legacy.set("rtp.regions.end_inner.min-radius", 0);
+        legacy.set("rtp.regions.end_inner.max-radius", 1000);
+        legacy.set("rtp.regions.end_outer.world", "world_the_end");
+        legacy.set("rtp.regions.end_outer.shape", "circle");
+        legacy.set("rtp.regions.end_outer.min-radius", 1000);
+        legacy.set("rtp.regions.end_outer.max-radius", 20000);
+        legacy.save(dir.resolve("config.yml").toFile());
+
+        XrWarpPlugin plugin = allocatePlugin(dir, legacy);
+        plugin.prepareConfigFiles();
+        YamlConfiguration parsed = YamlConfiguration.loadConfiguration(dir.resolve("worlds.yml").toFile());
+        assertTrue(parsed.contains("end_inner"), "同一世界多个区域时必须保留旧区域 id 格式");
+        assertTrue(parsed.contains("end_outer"));
+        assertEquals("world_the_end", parsed.getString("end_inner.world"));
+        assertEquals("world_the_end", parsed.getString("end_outer.world"));
+
+        XrConfig config = new XrConfig(Fakes.plugin(dir, legacy));
+        config.applySnapshot(config.loadSnapshotFromDisk());
+        assertTrue(config.rtpRegions().containsKey("end_inner"));
+        assertTrue(config.rtpRegions().containsKey("end_outer"), "两个末地区域都不得丢失");
+    }
+
+    @Test
+    void migrationDoesNotMergeOverriddenLegacyWorldFieldsIntoRegion() throws Exception {
+        Path dir = Files.createTempDirectory("xrwarp-migrate-precedence-");
+        YamlConfiguration legacy = TestSupport.defaultYaml();
+        // 旧运行时：同名 id 存在 rtp.regions 时完全覆盖 rtp.worlds，而不是字段合并。
+        legacy.set("rtp.worlds.shared.world", "old_world");
+        legacy.set("rtp.worlds.shared.min-distance", 10);
+        legacy.set("rtp.worlds.shared.max-distance", 20);
+        legacy.set("rtp.worlds.shared.teleport-delay-seconds", 9);
+        legacy.set("rtp.regions.shared.world", "new_world");
+        legacy.set("rtp.regions.shared.shape", "circle");
+        legacy.set("rtp.regions.shared.max-radius", 5000);
+        legacy.save(dir.resolve("config.yml").toFile());
+
+        XrWarpPlugin plugin = allocatePlugin(dir, legacy);
+        plugin.prepareConfigFiles();
+        YamlConfiguration migrated = YamlConfiguration.loadConfiguration(dir.resolve("worlds.yml").toFile());
+        assertTrue(migrated.getBoolean("new_world.rtp-enabled", false));
+        assertEquals(5000, migrated.getInt("new_world.rtp-max-radius"));
+        assertFalse(migrated.contains("new_world.rtp-min-distance"),
+                "被 rtp.regions 完全覆盖的旧 rtp.worlds 字段不得混入迁移结果");
+        assertFalse(migrated.contains("new_world.rtp-teleport-delay-seconds"),
+                "被覆盖的旧延迟不得混入迁移结果");
+        assertFalse(migrated.contains("old_world"), "被覆盖的旧世界配置不得残留");
+
+        XrConfig config = new XrConfig(Fakes.plugin(dir, legacy));
+        config.applySnapshot(config.loadSnapshotFromDisk());
+        assertTrue(config.rtpRegions().containsKey("new_world"));
+        assertEquals(1000, config.rtpRegions().get("new_world").minRadius(),
+                "只按 rtp.regions 段解析时应回到默认 min-radius 1000");
+        assertEquals(5000, config.rtpRegions().get("new_world").maxRadius());
     }
 
     private static XrWarpPlugin allocatePlugin(Path dataFolder, YamlConfiguration config) throws Exception {

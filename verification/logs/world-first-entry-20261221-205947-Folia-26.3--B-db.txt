@@ -1,0 +1,6 @@
+world_name | visit_state | x     | y  | z
+world      | DONE        | -1759 | 63 | 2180
+(1 row, 30 ms)
+record_state | x     | y  | z
+DONE         | -1759 | 63 | 2180
+(1 row, 0 ms)

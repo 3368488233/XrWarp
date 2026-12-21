@@ -4,6 +4,34 @@
 
 整改提交：首轮 `6e72d6cea7c5664f8c52237de40955dce22cf190`；真机复验追加修复 `30e3357`（Redis 订阅空闲读超时、跨服审计终态回写、MySQL/领地/真实代理证据）；发布门禁修复 `7b016d02e5793a612c86e47121ad467045d0f2b0`（`verify-license.sh` 在 `pipefail` 下 `grep -q` 管道 SIGPIPE 偶发失败）；tag `v2.3.1` 指向 `7b016d0`；最终 Release id `486741870`、run `50110763627` 与下载校验记录见第 8 节，原始日志见 `verification/logs/github-actions-release-20261218.txt`。 2.3.2 发布后的 CI 加固通过用户已登录的 GitHub 网页会话落地到 main：`05e289e`（`release.yml`）与 `d665f37`（`ci.yml`），加固 CI run `50203440732` 在 JDK17/21 实际执行 `mvn -B -Psecurity verify` 成功；首轮 `v2.3.2` tag 与 Release id `487265375` 为历史记录；2026-12-18 第二轮 P2/P3 整改后已按发布流程重建 tag 并重发 Release。
 
+## 0.000000000 第十轮交付：`worlds.yml` 一世界一配置块、单世界 RTP 费用与全库深审（2026-12-21）
+
+对象：`https://github.com/3368488233/XrWarp/`，版本保持 2.3.2，全部既有已关闭缺陷未回退。
+
+### 变更位置
+
+- 新增 `src/main/java/com/xrwarp/config/FlatWorldSections.java`：新版扁平世界块视图/前缀剥离/O(1) 索引，`getValues(false)` 顶层读取，兼容旧版区域块与顶层旧 `first-entry:`。
+- `WorldSettingsLoader.java`：新版世界块优先，支持 `rtp-*`/`first-entry-*`、旧格式只读兼容、同世界新版 first-entry 完整覆盖旧配置（含群系优先级修复）、`rtpCost`。
+- `XrConfig.java` / `TeleportSettingsLoader.java` / `RtpModule.java`：`rtpCost(regionId, worldName)` 委托与所有 RTP 准入/扣费/退款路径统一按目标世界价格。
+- `ConfigFilePreparer.java`：旧 `rtp.worlds`/`rtp.regions` 迁移为新扁平格式，多区域同世界回退旧格式，`rtp.regions` 同名 id 完整覆盖 `rtp.worlds`（不再字段合并）。
+- `src/main/resources/worlds.yml` / `config.yml`：中文一世界一配置块模板（三世界独立开关、`rtp-cost` 注释示例、`first-entry-enabled: false` + ±5000），配置注释同步。
+- `verification/run-world-first-entry-matrix.sh`：直接修改新版世界块开关，场景 A 启用三世界、场景 B 仅启用 world。
+- 测试：新增 `WorldConfigFlatFormatTest` 4 项；`PluginConfigFilesTest` 5 项；`RtpFinalAuthorizationTest` 4 项；`PluginStartupLifecycleTest` 迁移断言更新。
+
+### 深审真实发现
+
+1. 旧迁移合并 `rtp.worlds` 与同名 `rtp.regions` 字段，与旧运行时 regions 完全覆盖语义不符；先写失败回归后修复。
+2. 同世界新版 `first-entry-biomes` 被旧顶层 `first-entry` 抢占；先写失败回归后修复。
+3. 默认模板写死 `rtp-cost: 0` / `rtp-pool-size: 12` 覆盖全局；改注释示例并加继承断言。
+4. 顶层世界名含点被 Bukkit 路径解析拆错；改 `getValues(false)` 读写并保留 O(1) 缓存。
+
+### 验收结果
+
+- 自动化：默认 227 tests / 71 个默认测试类（另有 `RedisBusRealServerTest` 2 项需真实 Redis）；JDK17/JDK21 `clean verify` 均 227 tests 全绿；JDK21 `-Psecurity` SpotBugs 0、OSV 4 依赖 0 漏洞；全新空本地仓库 verify 227 tests 且 JAR 同哈希；默认套件连续 3 轮全绿；指定 6 类 26 tests 全绿；配置/费用定向 27 tests 全绿；许可证通过。
+- 真机：Paper 26.4 + Folia 26.3 新版扁平配置矩阵场景 A/B 全 PASS（`world-first-entry-20261221-205947-*`、`r10-world-first-entry-matrix.log`）。
+- 最终 JAR：5,736,003 字节 SHA-256 `c56ecd50f1d8d830273971651c493ce52df3de82e51bb5d4a51e3302dd5b9a5f`。
+- 边界：按世界收费真机经济插件未单独复跑（单元测试覆盖）；Velocity 代理三节点与 2s 延迟 RTP 真机客户端本轮未复跑，历史证据与当前定向回归保留，不冒充本轮实机。
+
 ## 0.00000000 第二轮深审交付：Folia 阶段级丢任务自愈与首入可靠性加固（2026-12-21）
 
 对象：`https://github.com/3368488233/XrWarp/` 版本保持 2.3.2；本轮承接按世界首次进入功能，继续深审并修复真实残留缺陷，未回退既有修复。

@@ -349,6 +349,15 @@ public final class XrConfig {
         return teleportLoader.teleportDelaySeconds(regionId, worldName);
     }
 
+    /**
+     * 某世界/区域单次随机传送的实际费用。
+     * 新版 worlds.yml 世界块的 rtp-cost 优先；不写或写负数继承 config.yml 的 rtp.cost；
+     * 写 0 表示该世界免费。区域重启/配置重载后读取新快照，不缓存旧价格。
+     */
+    public double rtpCost(String regionId, String worldName) {
+        return teleportLoader.rtpCost(regionId, worldName);
+    }
+
     /** 解析某世界的动画开关覆盖：null 表示跟随 rtp.animation.enabled。 */
     public Boolean animationOverride(String regionId, String worldName) {
         return teleportLoader.animationOverride(regionId, worldName);

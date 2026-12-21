@@ -250,7 +250,9 @@ public final class PluginStartupLifecycleTest {
             assertTrue(Files.isRegularFile(dir.resolve("worlds.yml")), "IO 线程完成后才出现完整 worlds.yml");
             assertTrue(Files.isRegularFile(dir.resolve("messages.yml")), "IO 线程完成后才出现完整 messages.yml");
             assertNotNull(YamlConfiguration.loadConfiguration(dir.resolve("worlds.yml").toFile())
-                    .getString("legacy.world"));
+                    .get("legacy_world.rtp-enabled"));
+            assertEquals(6, YamlConfiguration.loadConfiguration(dir.resolve("worlds.yml").toFile())
+                    .getInt("legacy_world.rtp-teleport-delay-seconds"));
             assertFalse(mainQueue.isEmpty(), "完整快照应通过 scheduler 回主线程待发布");
             assertFalse(plugin.isReady(), "主线程尚未处理发布回调前不得提前 ready");
             assertEquals("XrWarp-IO", prepareThread.get());

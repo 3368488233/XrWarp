@@ -76,50 +76,24 @@ t, n = re.subn(r'(?m)^(\s*join:\s*)(?:true|false)\s*$', r'\g<1>' + join, t, coun
 if n != 1: raise SystemExit('无法修改 modules.join')
 open(cfg, 'w', encoding='utf-8').write(t)
 w = open(worlds, encoding='utf-8').read()
-w = re.split(r'(?m)^first-entry:\s*$', w, maxsplit=1)[0].rstrip() + '\n'
-blocks = {
- 'world': '''first-entry:
-  world:
-    world: world
-    enabled: true
-    shape: square
-    min-x: -5000
-    max-x: 5000
-    min-z: -5000
-    max-z: 5000
-    min-y: 30
-    max-y: 200
-    pool-size: 8
-    timeout-ms: 3000
-''',
- 'nether': '''  nether:
-    world: world_nether
-    enabled: true
-    shape: square
-    min-x: -5000
-    max-x: 5000
-    min-z: -5000
-    max-z: 5000
-    min-y: 30
-    max-y: 110
-    pool-size: 8
-    timeout-ms: 3000
-''',
- 'end': '''  end:
-    world: world_the_end
-    enabled: true
-    shape: square
-    min-x: -5000
-    max-x: 5000
-    min-z: -5000
-    max-z: 5000
-    min-y: 30
-    max-y: 200
-    pool-size: 8
-    timeout-ms: 3000
-'''}
-w += blocks['world'] + (blocks['nether'] + blocks['end'] if mode == 'all' else '')
-open(worlds, 'w', encoding='utf-8').write(w)
+# 新版 worlds.yml 为一世界一配置块：直接修改对应世界块内的 first-entry-enabled 开关，
+# 不再向文件末尾追加旧版顶层 first-entry 段，真机同时覆盖新版扁平配置解析。
+lines = w.splitlines()
+current = None
+enabled = 0
+for i, line in enumerate(lines):
+    stripped = line.strip()
+    if line and not line.startswith((' ', '#')) and stripped.endswith(':'):
+        current = stripped[:-1]
+        continue
+    if stripped == 'first-entry-enabled: false' and current is not None:
+        if mode == 'all' or current == 'world':
+            indent = line[:len(line) - len(line.lstrip())]
+            lines[i] = indent + 'first-entry-enabled: true'
+            enabled += 1
+if (mode == 'all' and enabled != 3) or (mode == 'world' and enabled != 1):
+    raise SystemExit(f'无法启用 first-entry 世界开关：mode={mode} enabled={enabled}')
+open(worlds, 'w', encoding='utf-8').write('\n'.join(lines) + '\n')
 PY2
 }
 start_server() {

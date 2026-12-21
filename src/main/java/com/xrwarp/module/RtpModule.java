@@ -100,8 +100,9 @@ public final class RtpModule implements Listener {
             return false;
         }
         XrConfig.RtpSettings settings = config.rtp();
+        double cost = effectiveCost(target);
         int effectiveCooldown = settings.effectiveCooldown(player::hasPermission);
-        TeleportService.CheckResult check = teleport.precheck(player, settings.cost(),
+        TeleportService.CheckResult check = teleport.precheck(player, cost,
                 effectiveCooldown);
         if (!check.ok()) {
             notifyErrorBody(player, check.reason());
@@ -551,8 +552,9 @@ public final class RtpModule implements Listener {
         }
         boolean animationAllowed = !config.animationDisabledForWorld(
                 target.regionId(), target.region().world());
+        final double cost = effectiveCost(target);
         try {
-            teleport.teleport(player, location, config.rtp().cost(), finalCooldown(player),
+            teleport.teleport(player, location, cost, finalCooldown(player),
                     animationAllowed, () -> {
                         // 只有真正传送成功才记入间距窗口；扣费失败/传送被拒不能污染后续落点。
                         pools.noteHanded(spot);
@@ -573,7 +575,7 @@ public final class RtpModule implements Listener {
                         release.run();
                         if (player.isOnline()) {
                             // 免费服不该看到“费用已退回”；收费服必须明确告知已退款，避免玩家以为钱白扣。
-                            if (config.rtp().cost() > 0) {
+                            if (cost > 0) {
                                 notifyErrorKey(player, "rtp.failed-refunded",
                                         "随机传送失败，费用已退回");
                             } else {
@@ -613,9 +615,15 @@ public final class RtpModule implements Listener {
             return Messages.body("rtp.target-unavailable", "目标区域已不可用，请重新发起随机传送");
         }
         int cooldown = finalCooldown(player);
-        TeleportService.CheckResult check = teleport.precheck(player, config.rtp().cost(), cooldown);
+        TeleportService.CheckResult check = teleport.precheck(player, effectiveCost(target), cooldown);
         if (!check.ok()) return check.reason();
         return null;
+    }
+
+    /** 当前世界/区域的单次 RTP 价格；worlds.yml 的 rtp-cost 优先，缺省继承全局 rtp.cost。 */
+    private double effectiveCost(Target target) {
+        if (target == null) return config.rtp().cost();
+        return config.rtpCost(target.regionId(), target.region().world());
     }
 
     private int finalCooldown(Player player) {

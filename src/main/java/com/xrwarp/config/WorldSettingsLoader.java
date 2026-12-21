@@ -4,7 +4,6 @@ import com.xrwarp.random.BiomeRules;
 import com.xrwarp.random.RegionSpec;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
-import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.Plugin;
 
 import java.util.ArrayList;
@@ -18,15 +17,18 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * worlds.yml（按世界分表）+ 旧版 config.yml 的 rtp.worlds / rtp.regions 解析器。
- * 新文件优先级最高；旧段继续兼容读取，保证升级不丢已有世界配置。
+ * worlds.yml 与旧版 config.yml rtp.worlds / rtp.regions 解析器。
+ *
+ * <p>新版 worlds.yml 为“一世界一配置块”：顶层 key 即真实世界名，下面写带前缀的
+ * {@code rtp-*}（随机传送）与 {@code first-entry-*}（按世界首次进入）配置；
+ * 旧版区域 id + 顶层 first-entry 段继续只读兼容。两种结构的索引、前缀剥离和
+ * 大小写无关查找由 {@link FlatWorldSections} 统一缓存，解析阶段只做 O(1) 查询。</p>
  */
 final class WorldSettingsLoader {
 
     private final Plugin plugin;
     private final FileConfiguration cfg;
-    private final FileConfiguration worldsCfg;
-    private volatile Map<String, ConfigurationSection> worldsFileEntriesCache;
+    private final FlatWorldSections sections;
     private volatile Map<String, XrConfig.RtpWorld> worldsCache;
     private volatile Map<String, RegionSpec> rtpRegionCache;
     private final Map<String, BiomeRules> biomeRuleCache = new ConcurrentHashMap<>();
@@ -34,75 +36,77 @@ final class WorldSettingsLoader {
     WorldSettingsLoader(Plugin plugin, FileConfiguration cfg, FileConfiguration worldsCfg) {
         this.plugin = plugin;
         this.cfg = cfg;
-        this.worldsCfg = worldsCfg == null ? new YamlConfiguration() : worldsCfg;
+        this.sections = new FlatWorldSections(plugin, worldsCfg);
     }
 
-    /** 新 worlds.yml 的分区表；顶层保留键 version 不当作世界。 */
-    private Map<String, ConfigurationSection> worldsFileEntries() {
-        Map<String, ConfigurationSection> cached = worldsFileEntriesCache;
-        if (cached != null) return cached;
-        Map<String, ConfigurationSection> out = new LinkedHashMap<>();
-        for (String key : worldsCfg.getKeys(false)) {
-            if (key == null || key.isBlank() || "version".equalsIgnoreCase(key)
-                    || "first-entry".equalsIgnoreCase(key)) continue;
-            ConfigurationSection section = worldsCfg.getConfigurationSection(key);
-            if (section != null) out.put(key, section);
-        }
-        Map<String, ConfigurationSection> immutable = Collections.unmodifiableMap(out);
-        worldsFileEntriesCache = immutable;
-        return immutable;
-    }
-
-    /** worlds.yml 顶层 first-entry 段：每个子段是一个独立世界的首次进入配置。 */
-    private Map<String, ConfigurationSection> firstEntryEntries() {
-        ConfigurationSection root = worldsCfg.getConfigurationSection("first-entry");
-        if (root == null) return Map.of();
-        Map<String, ConfigurationSection> out = new LinkedHashMap<>();
-        for (String key : root.getKeys(false)) {
-            if (key == null || key.isBlank()) continue;
-            ConfigurationSection section = root.getConfigurationSection(key);
-            if (section != null) out.put(key, section);
-        }
-        return Collections.unmodifiableMap(out);
-    }
-
-    /** 按世界首次进入配置；每个配置项生成独立区域 id，绝不混入 RTP 目标表。 */
+    /** 按世界首次进入配置：兼容旧顶层 first-entry 段 + 新版世界块内 first-entry-* 字段。 */
     Map<String, XrConfig.WorldFirstEntrySettings> worldFirstEntries(XrConfig.PoolSettings pool,
                                                                      int defaultMinY, int defaultMaxY) {
         Map<String, XrConfig.WorldFirstEntrySettings> out = new LinkedHashMap<>();
-        for (Map.Entry<String, ConfigurationSection> entry : firstEntryEntries().entrySet()) {
+        Set<String> flatWorlds = new LinkedHashSet<>();
+        // 新版一世界一配置块优先：同世界即使旧版 first-entry 段仍存在，也不与新范围混用。
+        for (Map.Entry<String, ConfigurationSection> entry : sections.flatFirstEntrySections().entrySet()) {
+            String world = entry.getKey().trim();
+            if (world.isEmpty()) continue;
+            ConfigurationSection section = entry.getValue();
+            String regionId = "first-entry:" + world;
+            RegionSpec region = buildRegion(regionId, section, pool, defaultMinY, defaultMaxY,
+                    0, 7000, Math.max(1, Math.min(8, pool.targetSize())));
+            int timeoutMs = clamp(section.getInt("timeout-ms", 3000), 500, 15_000);
+            out.put(regionId, new XrConfig.WorldFirstEntrySettings(world, regionId, world,
+                    region, section.getBoolean("send-message", true), timeoutMs));
+            flatWorlds.add(world.toLowerCase(Locale.ROOT));
+        }
+        for (Map.Entry<String, ConfigurationSection> entry : sections.legacyFirstEntryEntries().entrySet()) {
             String id = entry.getKey().trim();
             ConfigurationSection section = entry.getValue();
             if (id.isEmpty() || !section.getBoolean("enabled", true)) continue;
             String world = trimWorld(section.getString("world", id));
             if (world.isEmpty()) world = id;
-            String regionId = "first-entry:" + id;
-            RegionSpec region = buildRegion(regionId, section, pool, defaultMinY, defaultMaxY,
-                    0, 7000, Math.max(1, Math.min(8, pool.targetSize())));
-            int timeoutMs = clamp(section.getInt("timeout-ms", 3000), 500, 15_000);
-            out.put(regionId, new XrConfig.WorldFirstEntrySettings(id, regionId, world,
-                    region, section.getBoolean("send-message", true), timeoutMs));
+            if (flatWorlds.contains(world.toLowerCase(Locale.ROOT))) continue;
+            putFirstEntry(out, id, section, pool, defaultMinY, defaultMaxY);
         }
         return Collections.unmodifiableMap(out);
     }
 
-    /** 简单世界目标表：旧版 rtp.worlds 先加载，新 worlds.yml 同名项覆盖。 */
+    private void putFirstEntry(Map<String, XrConfig.WorldFirstEntrySettings> out, String id,
+                               ConfigurationSection section, XrConfig.PoolSettings pool,
+                               int defaultMinY, int defaultMaxY) {
+        String world = trimWorld(section.getString("world", id));
+        if (world.isEmpty()) world = id;
+        String regionId = "first-entry:" + id;
+        RegionSpec region = buildRegion(regionId, section, pool, defaultMinY, defaultMaxY,
+                0, 7000, Math.max(1, Math.min(8, pool.targetSize())));
+        int timeoutMs = clamp(section.getInt("timeout-ms", 3000), 500, 15_000);
+        out.put(regionId, new XrConfig.WorldFirstEntrySettings(id, regionId, world,
+                region, section.getBoolean("send-message", true), timeoutMs));
+    }
+
+    /** 简单世界目标表：旧版 rtp.worlds → 旧版 worlds.yml 块 → 新版世界块覆盖。 */
     Map<String, XrConfig.RtpWorld> worldsMap() {
         Map<String, XrConfig.RtpWorld> cached = worldsCache;
         if (cached != null) return cached;
         Map<String, XrConfig.RtpWorld> worlds = new LinkedHashMap<>();
-        ConfigurationSection section = cfg.getConfigurationSection("rtp.worlds");
-        if (section != null) {
-            for (String name : section.getKeys(false)) {
-                ConfigurationSection worldSection = section.getConfigurationSection(name);
+        ConfigurationSection legacyWorlds = cfg.getConfigurationSection("rtp.worlds");
+        if (legacyWorlds != null) {
+            for (String name : legacyWorlds.getKeys(false)) {
+                ConfigurationSection worldSection = legacyWorlds.getConfigurationSection(name);
                 if (worldSection == null) continue;
                 worlds.put(name.toLowerCase(Locale.ROOT), parseWorld(name, worldSection));
             }
         }
-        for (Map.Entry<String, ConfigurationSection> entry : worldsFileEntries().entrySet()) {
+        for (Map.Entry<String, ConfigurationSection> entry : sections.legacyEntries().entrySet()) {
             String key = entry.getKey();
             if ("join".equalsIgnoreCase(key)) {
                 plugin.getLogger().warning("worlds.yml 的 join 是保留区域，已忽略；首次进服请配置 join 段");
+                continue;
+            }
+            worlds.put(key.toLowerCase(Locale.ROOT), parseWorld(key, entry.getValue()));
+        }
+        for (Map.Entry<String, ConfigurationSection> entry : sections.flatRtpSections().entrySet()) {
+            String key = entry.getKey();
+            if ("join".equalsIgnoreCase(key)) {
+                plugin.getLogger().warning("worlds.yml 的 join 是保留世界名，已忽略 RTP 配置；首次进服请配置 join 段");
                 continue;
             }
             worlds.put(key.toLowerCase(Locale.ROOT), parseWorld(key, entry.getValue()));
@@ -141,8 +145,8 @@ final class WorldSettingsLoader {
     /** 解析某 RTP 区域 / 目标世界实际生效的等待秒数。 */
     int teleportDelaySeconds(String regionId, String worldName, int defaultSeconds) {
         if (regionId != null && !regionId.isBlank()) {
-            // 新 worlds.yml 同名目标完全覆盖旧段：即使没写延迟也继承全局默认，不混用旧配置。
-            ConfigurationSection newEntry = worldsFileEntry(regionId);
+            // 新版世界块/旧版同名目标完全覆盖旧段：即使没写延迟也继承全局默认，不混用旧配置。
+            ConfigurationSection newEntry = sections.entry(regionId);
             if (newEntry != null) {
                 if (!newEntry.getBoolean("enabled", true)) return defaultSeconds;
                 Integer delay = explicitDelay(newEntry);
@@ -176,7 +180,7 @@ final class WorldSettingsLoader {
     /** 解析某世界的动画覆盖；null 表示跟随全局 rtp.animation.enabled。 */
     Boolean animationOverride(String regionId, String worldName) {
         if (regionId != null && !regionId.isBlank()) {
-            ConfigurationSection newEntry = worldsFileEntry(regionId);
+            ConfigurationSection newEntry = sections.entry(regionId);
             if (newEntry != null) {
                 if (newEntry.contains("animation")) return newEntry.getBoolean("animation", true);
                 return worldsFileAnimationByWorldName(worldName);
@@ -197,13 +201,19 @@ final class WorldSettingsLoader {
         return legacyWorldAnimationByWorld(worldName);
     }
 
-    private ConfigurationSection worldsFileEntry(String id) {
-        if (id == null || id.isBlank()) return null;
-        String wanted = id.trim();
-        for (Map.Entry<String, ConfigurationSection> entry : worldsFileEntries().entrySet()) {
-            if (entry.getKey().equalsIgnoreCase(wanted)) return entry.getValue();
+    /**
+     * 某世界的单次 RTP 费用：新版世界块的 rtp-cost 优先；不写/负数继承全局。
+     * 兼容按区域 id 或真实世界名查询，O(1) 命中缓存索引。
+     */
+    double rtpCost(String regionId, String worldName, double defaultCost) {
+        ConfigurationSection direct = sections.flatRtp(regionId);
+        if (direct == null) direct = sections.flatRtp(worldName);
+        if (direct == null || !direct.getBoolean("enabled", true) || !direct.contains("cost")) {
+            return defaultCost;
         }
-        return null;
+        double cost = direct.getDouble("cost", defaultCost);
+        if (!Double.isFinite(cost) || cost < 0) return defaultCost;
+        return cost;
     }
 
     private ConfigurationSection legacyRegionEntry(String id) {
@@ -232,12 +242,15 @@ final class WorldSettingsLoader {
     private Integer worldsFileDelayByWorldName(String worldName) {
         if (worldName == null || worldName.isBlank()) return null;
         String wanted = worldName.trim();
-        for (Map.Entry<String, ConfigurationSection> entry : worldsFileEntries().entrySet()) {
+        ConfigurationSection flat = sections.flatRtp(wanted);
+        if (flat != null) {
+            return flat.getBoolean("enabled", true) ? explicitDelay(flat) : null;
+        }
+        for (Map.Entry<String, ConfigurationSection> entry : sections.legacyEntries().entrySet()) {
             if ("join".equalsIgnoreCase(entry.getKey())) continue;
             ConfigurationSection section = entry.getValue();
             if (!section.getBoolean("enabled", true)) continue;
-            String world = worldOf(entry.getKey(), section);
-            if (!world.equalsIgnoreCase(wanted)) continue;
+            if (!worldOf(entry.getKey(), section).equalsIgnoreCase(wanted)) continue;
             Integer delay = explicitDelay(section);
             if (delay != null) return delay;
         }
@@ -247,7 +260,11 @@ final class WorldSettingsLoader {
     private Boolean worldsFileAnimationByWorldName(String worldName) {
         if (worldName == null || worldName.isBlank()) return null;
         String wanted = worldName.trim();
-        for (Map.Entry<String, ConfigurationSection> entry : worldsFileEntries().entrySet()) {
+        ConfigurationSection flat = sections.flatRtp(wanted);
+        if (flat != null) {
+            return flat.contains("animation") ? flat.getBoolean("animation", true) : null;
+        }
+        for (Map.Entry<String, ConfigurationSection> entry : sections.legacyEntries().entrySet()) {
             if ("join".equalsIgnoreCase(entry.getKey())) continue;
             ConfigurationSection section = entry.getValue();
             if (!section.contains("animation")) continue;
@@ -263,7 +280,7 @@ final class WorldSettingsLoader {
         if (section == null || worldName == null || worldName.isBlank()) return null;
         String wanted = worldName.trim();
         for (String id : section.getKeys(false)) {
-            if ("join".equalsIgnoreCase(id) || worldsFileEntry(id) != null) continue;
+            if ("join".equalsIgnoreCase(id) || sections.entry(id) != null) continue;
             ConfigurationSection region = section.getConfigurationSection(id);
             if (region == null) continue;
             Integer delay = explicitDelay(region);
@@ -277,7 +294,7 @@ final class WorldSettingsLoader {
         if (section == null || worldName == null || worldName.isBlank()) return null;
         String wanted = worldName.trim();
         for (String id : section.getKeys(false)) {
-            if ("join".equalsIgnoreCase(id) || worldsFileEntry(id) != null) continue;
+            if ("join".equalsIgnoreCase(id) || sections.entry(id) != null) continue;
             ConfigurationSection region = section.getConfigurationSection(id);
             if (region == null || !region.contains("animation")) continue;
             if (worldOf(id, region).equalsIgnoreCase(wanted)) return region.getBoolean("animation", true);
@@ -290,7 +307,7 @@ final class WorldSettingsLoader {
         if (section == null || worldName == null || worldName.isBlank()) return null;
         String wanted = worldName.trim();
         for (String id : section.getKeys(false)) {
-            if ("join".equalsIgnoreCase(id) || worldsFileEntry(id) != null) continue;
+            if ("join".equalsIgnoreCase(id) || sections.entry(id) != null) continue;
             ConfigurationSection legacy = section.getConfigurationSection(id);
             if (legacy == null) continue;
             XrConfig.RtpWorld world = parseWorld(id, legacy);
@@ -307,7 +324,7 @@ final class WorldSettingsLoader {
         if (section == null || worldName == null || worldName.isBlank()) return null;
         String wanted = worldName.trim();
         for (String id : section.getKeys(false)) {
-            if ("join".equalsIgnoreCase(id) || worldsFileEntry(id) != null) continue;
+            if ("join".equalsIgnoreCase(id) || sections.entry(id) != null) continue;
             ConfigurationSection legacy = section.getConfigurationSection(id);
             if (legacy == null || !legacy.contains("animation")) continue;
             XrConfig.RtpWorld world = parseWorld(id, legacy);
@@ -333,10 +350,9 @@ final class WorldSettingsLoader {
         Map<String, RegionSpec> cached = rtpRegionCache;
         if (cached != null) return cached;
         Map<String, RegionSpec> out = new LinkedHashMap<>();
-        Map<String, ConfigurationSection> worldsFile = worldsFileEntries();
 
-        // 1) 新 worlds.yml：所有形状都支持，优先级最高。
-        for (Map.Entry<String, ConfigurationSection> entry : worldsFile.entrySet()) {
+        // 1) 新版 worlds.yml 世界块（rtp-*）：所有形状都支持，优先级最高。
+        for (Map.Entry<String, ConfigurationSection> entry : sections.flatRtpSections().entrySet()) {
             String id = entry.getKey();
             if ("join".equalsIgnoreCase(id)) continue;
             ConfigurationSection region = entry.getValue();
@@ -344,7 +360,17 @@ final class WorldSettingsLoader {
             out.put(id, buildRegion(id, region, pool, defaultMinY, defaultMaxY));
         }
 
-        // 2) 旧版 rtp.regions：同名被 worlds.yml 覆盖，其余照旧工作。
+        // 2) 旧版 worlds.yml 顶层区域 id：同名被新版覆盖。
+        for (Map.Entry<String, ConfigurationSection> entry : sections.legacyEntries().entrySet()) {
+            String id = entry.getKey();
+            if ("join".equalsIgnoreCase(id)) continue;
+            if (containsIgnoreCase(out, id)) continue;
+            ConfigurationSection region = entry.getValue();
+            if (!region.getBoolean("enabled", true)) continue;
+            out.put(id, buildRegion(id, region, pool, defaultMinY, defaultMaxY));
+        }
+
+        // 3) 旧版 rtp.regions：同名被 worlds.yml 覆盖，其余照旧工作。
         ConfigurationSection section = cfg.getConfigurationSection("rtp.regions");
         if (section != null) {
             for (String id : section.getKeys(false)) {
@@ -352,21 +378,21 @@ final class WorldSettingsLoader {
                     plugin.getLogger().warning("rtp.regions.join 是保留区域，已忽略；首次进服请配置 join 段");
                     continue;
                 }
-                if (worldsFileEntry(id) != null || containsIgnoreCase(out, id)) continue;
+                if (sections.entry(id) != null || containsIgnoreCase(out, id)) continue;
                 ConfigurationSection region = section.getConfigurationSection(id);
                 if (region == null) continue;
                 out.put(id, buildRegion(id, region, pool, defaultMinY, defaultMaxY));
             }
         }
 
-        // 3) 旧版 rtp.worlds：未被 worlds.yml / rtp.regions 覆盖的简单世界目标。
+        // 4) 旧版 rtp.worlds：未被 worlds.yml / rtp.regions 覆盖的简单世界目标。
         for (Map.Entry<String, XrConfig.RtpWorld> entry : worldsMap().entrySet()) {
             String id = entry.getKey();
             if ("join".equalsIgnoreCase(id)) {
                 plugin.getLogger().warning("rtp.worlds.join 是保留区域，已忽略");
                 continue;
             }
-            if (worldsFileEntry(id) != null || containsIgnoreCase(out, id)
+            if (sections.entry(id) != null || containsIgnoreCase(out, id)
                     || !entry.getValue().enabled()) {
                 continue;
             }
@@ -490,18 +516,23 @@ final class WorldSettingsLoader {
     }
 
     private BiomeRules buildBiomeRules(String regionId) {
-        // 新 worlds.yml 显式写了 biomes / biome-weights 时优先；没写则继续兼容旧配置。
         ConfigurationSection section = regionSection(regionId);
         if (section == null || (!section.contains("biomes") && !section.contains("biome-weights"))) {
-            section = cfg.getConfigurationSection("rtp.regions." + regionId);
-            if (section == null) {
-                section = cfg.getConfigurationSection("rtp.worlds." + regionId);
-            } else if (!section.contains("biomes") && !section.contains("biome-weights")) {
-                ConfigurationSection legacyWorld = cfg.getConfigurationSection("rtp.worlds." + regionId);
-                if (legacyWorld != null) section = legacyWorld;
+            ConfigurationSection legacy = null;
+            if (!regionId.startsWith("first-entry:")) {
+                legacy = cfg.getConfigurationSection("rtp.regions." + regionId);
+                if (legacy == null) {
+                    legacy = cfg.getConfigurationSection("rtp.worlds." + regionId);
+                } else if (!legacy.contains("biomes") && !legacy.contains("biome-weights")) {
+                    ConfigurationSection legacyWorld = cfg.getConfigurationSection("rtp.worlds." + regionId);
+                    if (legacyWorld != null) legacy = legacyWorld;
+                }
             }
+            if (legacy == null || (!legacy.contains("biomes") && !legacy.contains("biome-weights"))) {
+                return new BiomeRules(Set.of(), Map.of());
+            }
+            section = legacy;
         }
-        if (section == null) return new BiomeRules(Set.of(), Map.of());
         Set<String> biomes = new LinkedHashSet<>(section.getStringList("biomes"));
         Map<String, Double> weights = new LinkedHashMap<>();
         ConfigurationSection weightSection = section.getConfigurationSection("biome-weights");
@@ -517,9 +548,13 @@ final class WorldSettingsLoader {
     private ConfigurationSection regionSection(String regionId) {
         if (regionId == null) return null;
         if (regionId.startsWith("first-entry:")) {
-            return firstEntryEntries().get(regionId.substring("first-entry:".length()));
+            String id = regionId.substring("first-entry:".length());
+            // 与 worldFirstEntries 一致：新版世界块内 first-entry-* 优先于旧顶层同世界配置。
+            ConfigurationSection flat = sections.flatFirstEntry(id);
+            return flat != null ? flat : sections.legacyFirstEntry(id);
         }
-        return worldsCfg.getConfigurationSection(regionId);
+        ConfigurationSection flat = sections.flatRtp(regionId);
+        return flat != null ? flat : sections.legacy(regionId);
     }
 
     private static int clamp(int value, int lo, int hi) {

@@ -299,6 +299,11 @@ final class TeleportSettingsLoader {
         return worldLoader.teleportDelaySeconds(regionId, worldName, teleportDelay().defaultSeconds());
     }
 
+    /** 某世界的单次 RTP 费用：世界块 rtp-cost 优先，未写/负数继承全局 rtp.cost。 */
+    double rtpCost(String regionId, String worldName) {
+        return worldLoader.rtpCost(regionId, worldName, rtp().cost());
+    }
+
     Boolean animationOverride(String regionId, String worldName) {
         return worldLoader.animationOverride(regionId, worldName);
     }

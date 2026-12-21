@@ -103,6 +103,63 @@ public final class RtpFinalAuthorizationTest {
     }
 
     @Test
+    void perWorldRtpCostOverridesGlobalCostAndZeroMeansFree() throws Exception {
+        // 全局 10，主世界单独 25：只按主世界价格扣一次。
+        YamlConfiguration worlds = new YamlConfiguration();
+        worlds.set("world.rtp-enabled", true);
+        worlds.set("world.rtp-cost", 25.0);
+        try (Fixture f = new Fixture("per-world-cost")) {
+            f.config.applySnapshot(f.config.prepareSnapshot(f.yaml, worlds, null));
+            Object token = f.pools.enter(f.player.uuid);
+            assertNotNull(token);
+            TargetHolder.invoke(f.module, f.player, f.world, f.pools, token,
+                    f.config.reloadEpoch(), 0);
+            assertEquals(1, f.player.teleports, "单世界价格配置不得阻止传送");
+            assertEquals(75.0, f.balance, 1e-9, "应扣该世界自己的 25，而不是全局 10");
+            assertFalse(f.pools.owns(f.player.uuid, token));
+        }
+        // 单世界价格同样参与最终余额准入：余额不足时不得传送、不得扣费、释放 token。
+        try (Fixture f = new Fixture("per-world-cost-balance")) {
+            f.config.applySnapshot(f.config.prepareSnapshot(f.yaml, worlds, null));
+            f.balance = 20.0;
+            Object token = f.pools.enter(f.player.uuid);
+            assertNotNull(token);
+            TargetHolder.invoke(f.module, f.player, f.world, f.pools, token,
+                    f.config.reloadEpoch(), 0);
+            assertEquals(0, f.player.teleports, "余额不足于该世界 25 的价格时不得传送");
+            assertEquals(20.0, f.balance, 1e-9, "失败不得扣费");
+            assertFalse(f.pools.owns(f.player.uuid, token));
+            assertTrue(f.player.messages.stream().anyMatch(m -> m.contains("余额不足")),
+                    "应按该世界价格提示余额不足: " + f.player.messages);
+        }
+        // 显式 0 表示免费，即使全局价格 > 0。
+        YamlConfiguration free = new YamlConfiguration();
+        free.set("world.rtp-enabled", true);
+        free.set("world.rtp-cost", 0.0);
+        try (Fixture f = new Fixture("per-world-free")) {
+            f.config.applySnapshot(f.config.prepareSnapshot(f.yaml, free, null));
+            Object token = f.pools.enter(f.player.uuid);
+            TargetHolder.invoke(f.module, f.player, f.world, f.pools, token,
+                    f.config.reloadEpoch(), 0);
+            assertEquals(1, f.player.teleports);
+            assertEquals(100.0, f.balance, 1e-9, "rtp-cost: 0 的世界不得扣费");
+        }
+        // 不写 rtp-cost 继承全局 10。
+        YamlConfiguration inherit = new YamlConfiguration();
+        inherit.set("world.rtp-enabled", true);
+        inherit.set("world.rtp-min-distance", 100);
+        inherit.set("world.rtp-max-distance", 500);
+        try (Fixture f = new Fixture("per-world-inherit")) {
+            f.config.applySnapshot(f.config.prepareSnapshot(f.yaml, inherit, null));
+            Object token = f.pools.enter(f.player.uuid);
+            TargetHolder.invoke(f.module, f.player, f.world, f.pools, token,
+                    f.config.reloadEpoch(), 0);
+            assertEquals(1, f.player.teleports);
+            assertEquals(90.0, f.balance, 1e-9, "未写 rtp-cost 必须继续使用全局价格");
+        }
+    }
+
+    @Test
     void perWorldDelayCountsDownThenTeleportsAndCancelReleasesToken() throws Exception {
         YamlConfiguration worlds = new YamlConfiguration();
         worlds.set("world.teleport-delay-seconds", 2);

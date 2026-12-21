@@ -1,5 +1,29 @@
 # 版本变更记录
 
+## 2.3.2 — 2026-12-21 第十轮：`worlds.yml` 一世界一配置块、单世界 RTP 费用与全库深审
+
+### 重构与新增
+
+- **一世界一配置块**：`worlds.yml` 顶层 key 改为真实世界名，该世界的随机传送（`rtp-*`）、按世界首次进入（`first-entry-*`）与 `rtp-cost` 全部写在同一个世界块下；要加世界只需复制整块改世界名。默认模板为 `world`（RTP 开、圆环 1000..7000、Y 30..200）、`world_nether`（关）、`world_the_end`（关），三世界均内置 `first-entry-enabled: false` 与 `-5000..5000` 正方形配置，按需改 `true` 即启用。`rtp-cost`/`rtp-pool-size` 在模板中仅作注释示例，不写时继承 `config.yml` 全局值，避免默认模板把全局收费/点池大小写死覆盖。
+- **单世界 RTP 费用**：`XrConfig.rtpCost(regionId, worldName)` + `WorldSettingsLoader.rtpCost` 按新版世界块 `rtp-cost` 解析（非负有限数覆盖、`0` 该世界免费、不写/负数/非法值继承全局 `rtp.cost`，非法数字告警）；`RtpModule` 预检、最终准入、实际扣费与失败退款统一使用目标世界价格，收费/余额校验/退款/WAL 沿用既有 `TeleportService` 流程。
+- **旧配置迁移与兼容**：旧版 `worlds.yml`（区域 id 顶层块 + 顶层 `first-entry:`）继续只读兼容；首次生成 `worlds.yml` 时把旧 `config.yml` 的 `rtp.worlds`/`rtp.regions` 迁移为新格式（字段加 `rtp-`、嵌套 `biome-weights` 保留层级）；多个区域指向同一真实世界或世界名不适合作为顶层 key 时自动回退旧格式，不丢区域。
+- **性能与健壮性**：新增 `FlatWorldSections` 统一剥离前缀并缓存只读视图与大小写无关 O(1) 索引，重载/命令/解析不重复扫描 YAML；顶层世界块改用 `getValues(false)` 读取，世界名含 `.` 等字符也不会被 YAML 路径解析拆错。
+
+### 深审发现并修复（先稳定失败回归 → 修复 → 通过）
+
+- **迁移字段合并缺陷**：旧运行时同名 id 时 `rtp.regions` 完全覆盖 `rtp.worlds`，旧迁移却把两者字段合并，凭空生成从未生效的混合配置。新增 `migrationDoesNotMergeOverriddenLegacyWorldFieldsIntoRegion` 并实测失败（`r10-migration-overwrite-bug-fail.log`），修复为复制 `rtp.regions` 同名 id 前先清除旧 `rtp.worlds` 段，回归转绿。
+- **同世界 first-entry 群系优先级**：旧顶层 `first-entry` 若与新世界块同名，`biomeRules("first-entry:<world>")` 会先命中旧段而忽略新版 `first-entry-biomes`，与范围/开关的新版优先规则不一致。扩展 `flatWorldBlockOverridesLegacyFirstEntryForSameWorld` 断言后实测失败（`r10-biome-precedence-bug-fail.log`），修复 `regionSection` 新版优先后通过。
+- **默认模板覆盖全局值**：默认模板曾写死 `rtp-cost: 0` / `rtp-pool-size: 12`，会覆盖 `config.yml` 的全局价格与点池目标大小；已改为注释示例并加回归断言全局收费 77 时默认世界继承 77。
+- **真机脚本同步**：`verification/run-world-first-entry-matrix.sh` 不再向文件尾追加旧版顶层 `first-entry:`，改为直接修改新版 `worlds.yml` 三个世界块内的 `first-entry-enabled` 开关，确保真机走新版扁平解析。
+
+### 验证
+
+- 先失败证据：`r10-regression-baseline-compile-fail.log`（新增扁平格式/每世界费用测试在旧代码缺少 `rtpCost` 编译失败）、`r10-migration-overwrite-bug-fail.log`、`r10-biome-precedence-bug-fail.log`；修复后对应回归日志均为 0 failures。
+- 全量门禁：JDK17 / JDK21 `mvn -B clean verify` 均 **227 tests / 0 failures / 0 errors / 0 skipped**；JDK21 `-Psecurity clean verify` 227 tests、SpotBugs 0、OSV 4 个运行时依赖 0 漏洞、许可证通过；全新空 `maven.repo.local` JDK21 `clean verify` 227 tests 且 JAR SHA-256 与本地完全一致；默认套件 JDK21 连续 3 轮 227 tests 全绿；指定 6 个测试类 26 tests 全绿；`verify-license.sh` 通过。日志 `verification/logs/r10-*`。
+- 真机矩阵：Paper 26.4 + Folia 26.3（`world-first-entry-20261221-205947-*`、`r10-world-first-entry-matrix.log`）场景 A 三世界首次进入各一次/回访与退服重进不重复/H2 三行 DONE 0 PENDING/坐标与机器人实际落点一致；场景 B 全服首登一次、`first_join` 与 `world_visits` 一致；新格式启动日志正确识别场景 A 3 个、场景 B 1 个 first-entry 世界。
+- 最终 JAR：**5,736,003 字节**，SHA-256 `c56ecd50f1d8d830273971651c493ce52df3de82e51bb5d4a51e3302dd5b9a5f`（JDK21 干净构建与全新空仓库构建一致）。
+- 范围说明：本轮真实复跑为 227 项自动化门禁与新格式首入矩阵；Velocity 代理三节点、2 秒延迟 RTP 真机客户端矩阵未在本轮另行复跑，其逻辑（含延迟 RTP 完整地形复检、配置原子迁移/损坏保留、关服排空、收费 WAL）继续由默认套件与历史真机证据覆盖，不冒充本轮结果。
+
 ## 2.3.2 — 2026-12-21 第二轮深审：Folia 阶段级丢任务自愈与首入可靠性加固
 
 ### 修复与加固

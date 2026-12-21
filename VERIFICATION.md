@@ -4,6 +4,47 @@
 
 > 版本说明：本文件顶部新增“第 0 节 2.3.2 最终验收”，这是 2.3.2 的最终有效证据。第 1–6 节保留为 2.3.1 已发布版本的完整历史验证记录（含其 115 tests 与 2.3.1 Release 信息）；凡与 2.3.2 冲突处，以第 0 节与 2.3.2 构建/真机日志为准。
 
+## 0.000000000 第十轮：`worlds.yml` 一世界一配置块、单世界 RTP 费用与全库深审（2026-12-21 20:30 – 21:20 +08:00）
+
+本轮在 2.3.2 保持版本/默认权限/公共命令与 API 兼容的前提下重构世界配置并做全库深审；此前关闭项（延迟 RTP 完整地形复检、配置原子迁移与损坏保留、异步就绪 getter/`whenReady`/动态 Tab、30s 事件驱动启动测试、Folia 阶段级自愈）均未回退并在 227 项默认套件中回归通过。
+
+### 0.000000000.1 变更与先失败回归
+
+- **扁平世界配置**：新增 `FlatWorldSections`（剥离 `rtp-`/`first-entry-` 前缀、缓存归一化只读视图、大小写无关 O(1) 索引、顶层用 `getValues(false)` 避免世界名含点被路径拆分）；`WorldSettingsLoader` 重写为优先新版世界块、兼容旧版区域 id 块与顶层旧 `first-entry:`；`XrConfig.rtpCost`/`TeleportSettingsLoader.rtpCost`/`RtpModule.effectiveCost` 打通按世界费用。
+- **默认模板**：`worlds.yml` 三世界块均含独立 `rtp-enabled`/`first-entry-enabled` 开关、完整 `rtp-*`/`first-entry-*` 示例；`rtp-cost` 与 `rtp-pool-size` 仅注释示例，不写继承全局。
+- **迁移**：`ConfigFilePreparer` 将旧 `rtp.worlds`/`rtp.regions` 转为扁平世界块（字段加前缀、保留嵌套），多区域同世界或不安全世界名回退旧格式。
+- **先失败与深审修复**：
+  1. 先新增 `WorldConfigFlatFormatTest` 与 `RtpFinalAuthorizationTest.perWorldRtpCostOverridesGlobalCostAndZeroMeansFree`，旧生产代码因缺少 `XrConfig.rtpCost` 编译失败（`r10-regression-baseline-compile-fail.log`）。
+  2. 发现旧迁移把同名 `rtp.worlds` 字段并入 `rtp.regions`（旧运行时 regions 完全覆盖 worlds，会生成从未生效的混合配置）；新增 `migrationDoesNotMergeOverriddenLegacyWorldFieldsIntoRegion` 实测失败（`r10-migration-overwrite-bug-fail.log`），修复为复制 regions 前清除同名旧 worlds 段后通过。
+  3. 发现新版 `first-entry-biomes` 在旧顶层同世界 `first-entry` 存在时被旧规则抢占；扩展现有回归并实测失败（`r10-biome-precedence-bug-fail.log`），调整 `regionSection` 新版优先后通过（`r10-biome-precedence-bug-fix.log`）。
+  4. 模板默认值回归：修正写死 `rtp-cost: 0` / `rtp-pool-size: 12` 覆盖全局的问题，断言全局 `rtp.cost=77` 时默认 `world` 继承 77。
+  5. 真机脚本改为直接修改新版 `worlds.yml` 三个世界块内 `first-entry-enabled`，不再追加旧顶层段。
+
+### 0.000000000.2 自动化门禁真实结果
+
+| 命令 | 结果 | 证据 |
+|---|---|---|
+| JDK21 `mvn -B clean verify` | **BUILD SUCCESS**；**227 tests / 0 failures / 0 errors / 0 skipped**；10 组 JaCoCo 与许可证通过 | `r10-jdk21-verify.log` |
+| JDK17 `mvn -B clean verify` | **BUILD SUCCESS**；**227 tests / 0 failures / 0 errors / 0 skipped** | `r10-jdk17-verify.log` |
+| JDK21 `mvn -B -Psecurity clean verify` | **BUILD SUCCESS**；227 tests；SpotBugs 0；OSV 4 个运行时依赖 0 漏洞；许可证通过 | `r10-jdk21-security-verify.log` |
+| 全新空仓库 `-Dmaven.repo.local=/tmp/r10-empty-repo` JDK21 `clean verify` | **BUILD SUCCESS**；227 tests；JAR 与默认仓库构建同哈希 | `r10-customrepo-jdk21.log` |
+| 默认套件 JDK21 连续 3 轮 | 3/3 轮 227 tests / 0 failures / 0 errors / 0 skipped | `r10-default-round1.log`、`r10-default-round2.log`、`r10-default-round3.log` |
+| 指定 6 类定向回归（StartupReadinessRace/PluginStartupLifecycle/PaperCommandBridge/DelayedRtpLandingRecheck/PluginConfigFiles/ConfigReloadFailure） | 26 tests / 0 failures | `r10-required-targeted-tests.log` |
+| 配置/费用/迁移定向 | 27 tests / 0 failures（含扁平格式、旧格式兼容、同世界覆盖、每世界费用） | `r10-targeted-config-cost-tests.log` |
+| 许可证 | `verify-license.sh target/XrWarp-2.3.2.jar` 退出 0 | `r10-license-verify.log` |
+| 最终构建 | JDK21 可复现 JAR **5,736,003 字节**，SHA-256 `c56ecd50f1d8d830273971651c493ce52df3de82e51bb5d4a51e3302dd5b9a5f` | `r10-jdk21-verify.log`、`r10-customrepo-jdk21.log` |
+
+### 0.000000000.3 真实服务端矩阵（新版扁平配置，当次真实运行）
+
+命令：`bash verification/run-world-first-entry-matrix.sh`；日志 `verification/logs/world-first-entry-20261221-205947-*` 与 `r10-world-first-entry-matrix.log`（最终干净 JAR）。场景 A 用新版世界块开启三个世界 `first-entry-enabled: true`，场景 B 仅开启 `world` 并叠加全服首登。
+
+| 平台 | 场景 A：三世界独立首次进入 | 场景 B：全服首登协调 |
+|---|---|---|
+| Paper 26.4 | 启动识别 3 个 first-entry 世界；主世界 `4438.5,69,23.5` → 下界 `2138.5,97,-3819.5` → 末地 `500.5,57,3551.5`；回访/退服重进不重复；H2 `world=(DONE,4439,69,24)`、`world_nether=(DONE,2139,97,-3820)`、`world_the_end=(DONE,501,57,3552)`，0 PENDING、坐标一致 | 全服首登 `2200.5,114,-5876.5`（距圆心 6275.0 在 1000..7000 内）；`first_join` 与 `world_visits` 均为 `(2201,114,-5877)`；仅一次、无二次传送 |
+| Folia 26.3 | 启动识别 3 个 first-entry 世界；主世界 `3637.5,63,945.5` → 下界 `1273.5,79,1240.5` → 末地 `4252.5,63,495.5`；回访/退服重进不重复；H2 `world=(DONE,3638,63,946)`、`world_nether=(DONE,1274,79,1241)`、`world_the_end=(DONE,4253,63,496)`，0 PENDING、坐标一致 | 全服首登 `-1758.5,63,2179.5`（距圆心 2800.5）；`first_join` 与 `world_visits` 均为 `(-1759,63,2180)`；仅一次 |
+
+- 范围说明：本轮真实复跑覆盖新版扁平配置的 Paper 26.4/Folia 26.3 首入矩阵与全部自动化门禁；按世界 `rtp-cost` 扣费/余额不足/免费/继承由单元测试覆盖，未在真机装经济插件单独复跑；Velocity 代理三节点、2s 延迟 RTP 真机客户端矩阵未在本轮另行复跑，历史第 0 节/第 0.000000 节与当前 26 项定向回归继续覆盖，不冒充本轮实机结果。
+
 ## 0.00000000 第二轮深审：Folia 阶段级丢任务自愈与首入可靠性加固（2026-12-21 01:10 – 02:00 +08:00）
 
 本节是在上一节按世界首次进入功能交付后的继续深审加固，针对“极致性能、全功能正确、可维护、可测试”的追加检查；未回退上一节及更早已有关闭项。
