@@ -285,7 +285,7 @@ public final class CrossServerBukkitPathTest {
         yaml.set("cross-server.proxy-channel", "BungeeCord");
         yaml.set("cross-server.allowed-servers", List.of("survival", "lobby"));
         yaml.set("cross-server.request-cooldown-seconds", 0);
-        yaml.set("cross-server.request-timeout-ms", 1000);
+        yaml.set("cross-server.request-timeout-seconds", 1.0);
         yaml.set("redis.enabled", false);
         yaml.set("redis.channel", "xrwarp:network");
         yaml.set("redis.shared-secret", SECRET);

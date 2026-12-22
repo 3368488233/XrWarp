@@ -335,13 +335,13 @@ public final class CrossServerThreeNodeTest {
             yaml.set("cross-server.proxy-channel", "BungeeCord");
             yaml.set("cross-server.allowed-servers", List.of("a", "b", "c"));
             yaml.set("cross-server.request-cooldown-seconds", 0);
-            yaml.set("cross-server.request-timeout-ms", 2000);
+            yaml.set("cross-server.request-timeout-seconds", 2.0);
             yaml.set("redis.enabled", true);
             yaml.set("redis.host", "127.0.0.1");
             yaml.set("redis.port", port);
             yaml.set("redis.channel", CHANNEL);
             yaml.set("redis.shared-secret", SECRET);
-            yaml.set("redis.timeout-ms", 800);
+            yaml.set("redis.timeout-seconds", 0.8);
             Plugin plugin = TestSupport.fakePlugin(yaml);
             XrConfig config = new XrConfig(plugin);
             CrossServerService service = new CrossServerService(plugin, new FakeScheduler(), config,

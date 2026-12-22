@@ -1,10 +1,38 @@
-# XrWarp 2.3.4 验证记录
+# XrWarp 2.3.5 验证记录
 
-本文件只记录有可复现命令与日志证据的结论，并明确区分**最终代码复跑**、**历史发布证据**与**未验证边界**。当前被测版本：XrWarp 2.3.4（`pom.xml` / `plugin.yml` 均为 2.3.4）。2.3.4 随机落点极速化验收见第 0.0 节，2.3.3 配置排版与单世界定价验收见第 0.1 节；历史 2.3.1/2.3.2 记录保留。2.3.2 Release 的 commit/tag/资产哈希与下载校验见第 0.5 节、`REMEDIATION_REPORT.md` 第 8 节与 `verification/logs/github-actions-release-2.3.2.txt`（以下 0.5/8 节发布记录为 main 文档补记，不写入 tag 内 source zip，避免自引用哈希）。所有日志位于 `verification/logs/`。
+本文件只记录有可复现命令与日志证据的结论，并明确区分**最终代码复跑**、**历史发布证据**与**未验证边界**。当前被测版本：XrWarp 2.3.5（`pom.xml` / `plugin.yml` 均为 2.3.5）。2.3.5 秒单位、四形状与默认方形 0..10000 验收见第 0.0 节，2.3.4 随机落点极速化验收见第 0.01 节，2.3.3 配置排版与单世界定价验收见第 0.1 节；历史 2.3.1/2.3.2 记录保留。2.3.2 Release 的 commit/tag/资产哈希与下载校验见第 0.5 节、`REMEDIATION_REPORT.md` 第 8 节与 `verification/logs/github-actions-release-2.3.2.txt`（以下 0.5/8 节发布记录为 main 文档补记，不写入 tag 内 source zip，避免自引用哈希）。所有日志位于 `verification/logs/`。
 
 > 版本说明：本文件顶部新增“第 0 节 2.3.2 最终验收”，这是 2.3.2 的最终有效证据。第 1–6 节保留为 2.3.1 已发布版本的完整历史验证记录（含其 115 tests 与 2.3.1 Release 信息）；凡与 2.3.2 冲突处，以第 0 节与 2.3.2 构建/真机日志为准。
 
-## 0.0 2.3.4 随机落点极速化、Folia 并发与倒计时票据复检（2026-12-22）
+## 0.0 2.3.5 配置统一：秒单位、四形状与默认方形 0..10000（2026-12-22）
+
+本轮在 2.3.4 基础上完成配置与解析整改：所有用户可见时间项统一为 `*-seconds`（支持小数，旧 `*-ms` 只读回退）；`config.yml` 的 `join` 与 `worlds.yml` 的 `rtp-*`、`first-entry-*` 全部支持 `circle / square / rectangle / polygon` 四种形状；默认统一为方形 0..10000（10000×10000 格）；`worlds.yml` 每项配置正上方中文注释并给出各形状写法；点池、搜索与安全数值保持 2.3.4 稳健默认不变。新增 `ConfigSecondsAndShapeTest` 5 项，默认套件 **240 tests / 74 个默认测试类**。
+
+### 变更与回归覆盖
+
+- 新增 `ConfigDurations`：统一读取秒配置并换算毫秒，支持小数、上下限 clamp、旧毫秒键回退与非法值警告回退默认；`section.contains(key, true)` 忽略 JavaPlugin 合并的资源默认值，优先级为用户文件新 `*-seconds` > 用户文件旧 `*-ms` > 默认值；修复负无穷输入误落上限的边界并用测试锁定。
+- `join` 与 `worlds.yml` 全部接入四形状区域：`join.shape` 支持 `circle/square/rectangle/polygon`，旧配置缺 `join.shape` 即使合并新默认值仍按圆形解析；`worlds.yml` 主世界/下界/末地 `rtp-*` 与 `first-entry-*` 默认 `square 0..10000`，三世界 `first-entry-enabled` 默认仍为 false。
+- 所有时间键改名并等额换算默认值（`join.prepare-timeout-seconds`、`rtp.pool.acquire-timeout-seconds`、动画各段 `*-seconds`、倒计时命令窗口、标题、连接/请求/Redis 超时、`first-entry-timeout-seconds`）；`search.pressure-high-mspt` 为 MSPT 指标保持原名。默认模板不再含旧 `*-ms` 键。
+- `worlds.yml` 每个配置项正上方均有中文注释，每个世界块内注释展示 circle/rectangle/polygon 写法；`config.yml` 的 `join` 注释明确 `join.world` 与同世界 `first-entry-enabled: true` 同时命中时全服首登优先、只落一次并登记该世界首次进入完成、不二次传送。
+- 脚本与测试同步：`run-server-matrix.sh` 改用 join 方形边界、秒超时和 RTP 方形边界；`run-world-first-entry-matrix.sh` 断言 0..10000、`TMPDIR` 临时目录以及场景 B 等待冷启动新世界 join 点池就绪后再进新玩家；`ConfigLayoutAndPricingTest` 检查 `worlds.yml` 每个配置项逐项中文注释；`ConfigSecondsAndShapeTest` 覆盖默认模板无 `-ms`、join 四形状、旧 join 缺 shape 仍圆形、旧毫秒回退/小数/非法值/负无穷、worlds 四形状与秒小数/旧 `first-entry-timeout-ms`。
+
+### 自动化门禁真实结果
+
+| 命令 | 结果 | 证据 |
+|---|---|---|
+| JDK21 `mvn -B clean verify` | **BUILD SUCCESS**；**240 tests / 0 failures / 0 errors / 0 skipped**；10 组 JaCoCo 与许可证通过 | `r13-jdk21-verify.log` |
+| JDK17 `mvn -B clean verify` | **BUILD SUCCESS**；**240 tests / 0 failures / 0 errors / 0 skipped**；许可证通过 | `r13-jdk17-verify.log` |
+| JDK21 `mvn -B -Psecurity clean verify` | **BUILD SUCCESS**；240 tests；SpotBugs 0；OSV 4 个运行时依赖 0 漏洞；许可证通过 | `r13-jdk21-security-verify.log` |
+| 许可证 | `verify-license.sh target/XrWarp-2.3.5.jar` 退出 0 | `r13-license-verify.log` |
+| 最终 JAR | **5,737,530 字节**；SHA-256 `3f3cf360e913a2daf3cfd46d67e03ded3e448410a07c5fdd22b21cee66e8439b` | `r13-jdk21-security-verify.log`、`target/XrWarp-2.3.5.jar` |
+
+### 真实服务端验证
+
+- **Paper 26.4 + Folia 26.3 真实客户端矩阵全 PASS**：`r13-server-matrix.log`、归档 `server-matrix-20261222-212047-Paper-26.4--*` 与 `server-matrix-20261222-212047-Folia-26.3--*`。覆盖默认 join 方形 0..10000 首次进服随机落点、RTP 坐标变化、2 秒延迟 RTP（实测等待 Paper 11s / Folia 5s）、未授权 OP `send` 拒绝、显式授权 `send` 提交、`admin status/reload`、退服重进无重复首登、正常退服与首登 DONE=1/H2 落库，末行“服务端矩阵全部 PASS（Paper 26.4 + Folia 26.3）”。
+- **Paper 26.4 + Folia 26.3 按世界首次进入矩阵全 PASS**：`r13-world-first-entry-matrix.log`、归档 `world-first-entry-20261222-213745-{Paper-26.4,Folia-26.3}--{A,B}-*`。场景 A 三世界独立首次进入均落在 0..10000 方形内（Paper：主世界 7593/2481、下界 1155/4476、末地 2203/9336；Folia：主世界 7076/8631、下界 3811/4094、末地 4135/7781），回访/退服重进不重复，H2 `world_visits` 三行 DONE、0 行 PENDING、坐标一致；场景 B 全服首登在等待冷启动新世界 join 点池就绪后一次落在 0..10000 方形内（Paper 6475/6373、Folia 5982/5443），同世界 first-entry 不二次触发，`first_join` 与 `world_visits` 坐标一致。
+- **冷世界边界说明**：全新空世界冷启动时，0..10000 的现场区块生成需要时间；`join.prepare-timeout-seconds: 5.0` 是登录阶段等待上限，点池未就绪时会保持默认出生（不站桩），点池继续后台预热。上述场景 B 脚本等待 `xrwarpadmin pool` 显示 join 点池队列 ≥1 后再进新玩家，验证的是全服首登优先协调路径；不把冷区块生成速度冒充为 1 秒内。普通预生成地形/点池就绪点仍按 2.3.4 极速结果。
+
+## 0.01 2.3.4 随机落点极速化、Folia 并发与倒计时票据复检（2026-12-22）
 
 本轮目标：普通已预生成地形下，从发出 RTP 到找到安全落点在 1 秒内并尽量更快，同时不放宽任何安全规则、不阻塞主线程、保留 Paper/Folia 兼容与既有功能。
 

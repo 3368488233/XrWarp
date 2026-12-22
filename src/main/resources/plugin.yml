@@ -1,5 +1,5 @@
 name: XrWarp
-version: 2.3.4
+version: 2.3.5
 main: com.xrwarp.XrWarpPlugin
 api-version: '1.20'
 folia-supported: true

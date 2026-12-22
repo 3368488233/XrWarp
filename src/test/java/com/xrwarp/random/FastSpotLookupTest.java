@@ -52,7 +52,7 @@ public final class FastSpotLookupTest {
             YamlConfiguration yaml = TestSupport.defaultYaml();
             yaml.set("modules.join", false);
             yaml.set("rtp.pool.enabled", true);
-            yaml.set("rtp.pool.acquire-timeout-ms", 5000);
+            yaml.set("rtp.pool.acquire-timeout-seconds", 5.0);
             yaml.set("claims.require-provider", false);
             Plugin plugin = Fakes.plugin(Files.createTempDirectory("xrwarp-fast-pool"), yaml);
             XrConfig config = new XrConfig(plugin);

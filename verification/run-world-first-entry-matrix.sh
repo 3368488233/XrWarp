@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 按世界首次进入（first-entry）真实服务端验收矩阵：Paper 26.4 + Folia 26.3 + 无头 mineflayer 客户端。
-# 场景 A（modules.join=false）：主世界/下界/末地各自 square -5000..5000 首次进入一次；回访不重复；退服重进不重复；
-#   H2 world_visits 三行 DONE、0 行 PENDING，坐标与机器人最终落点一致且在 ±5000 内。
+# 场景 A（modules.join=false）：主世界/下界/末地各自 square 0..10000 首次进入一次；回访不重复；退服重进不重复；
+#   H2 world_visits 三行 DONE、0 行 PENDING，坐标与机器人最终落点一致且在 0..10000 内。
 # 场景 B（modules.join=true）：全服首登与同世界按世界首次进入协调，仅全服首登一次传送；first_join 与 world_visits 坐标一致。
 # 说明：真实版本协议适配与无头驱动位于本机工具目录（XRS_BOT_MODULES），仓库仅保存可复现脚本。
 # 用法：XRS_MATRIX="Paper-26.4|/path/Paper-26.4|26.4;Folia-26.3|/path/Folia-26.3|26.3" bash verification/run-world-first-entry-matrix.sh
@@ -22,7 +22,7 @@ MATRIX="${XRS_MATRIX:-Paper-26.4|/home/user/xrwarp-matrix-src/Paper-26.4|26.4;Fo
 LOG_DIR="$ROOT/verification/logs"
 mkdir -p "$LOG_DIR"
 STAMP="$(date +%Y%m%d-%H%M%S)"
-TMP_ROOT="$(mktemp -d /tmp/xrwarp-wfe.XXXXXX)"
+TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/xrwarp-wfe.XXXXXX")"
 echo "XrWarp ${VERSION} 按世界首次进入实机矩阵开始；临时目录 ${TMP_ROOT}"
 free_port() { python3 - <<'PY'
 import socket
@@ -43,22 +43,22 @@ label, xyz, min_y, max_y, where = sys.argv[1:]
 parts = xyz.split()
 if len(parts) != 3: raise SystemExit(f'{label} 坐标缺失：{xyz!r}')
 x, y, z = map(float, parts)
-if abs(x) > 5000.01 or abs(z) > 5000.01: raise SystemExit(f'{label} 坐标超出 ±5000：{x},{y},{z}')
+if not (-0.01 <= x <= 10000.01) or not (-0.01 <= z <= 10000.01): raise SystemExit(f'{label} 坐标超出 0..10000：{x},{y},{z}')
 if not (float(min_y) - 2 <= y <= float(max_y) + 2): raise SystemExit(f'{label} Y 超出范围：{y}')
 print(f'{label} 坐标在界内：{x:.2f} {y:.2f} {z:.2f} ({where})')
 PY
 }
 assert_join_range() { python3 - "$1" "$2" "$3" <<'PY'
-import math, sys
+import sys
 label, xyz, where = sys.argv[1:]
 parts = xyz.split()
 if len(parts) != 3: raise SystemExit(f'{label} 坐标缺失：{xyz!r}')
 x, y, z = map(float, parts)
-d = math.hypot(x, z)
-# 场景 B 使用 config.yml 默认 join 圆环：min-distance=1000、max-distance=7000、Y 30..200，与 first-entry ±5000 无关。
-if not (998.0 <= d <= 7002.0): raise SystemExit(f'{label} 距圆心超出 1000..7000：d={d:.2f} {xyz}')
+# 场景 B 使用 config.yml 默认 join 方形范围：0..10000、Y 30..200，与 first-entry 范围独立但同值。
+if not (-0.01 <= x <= 10000.01 and -0.01 <= z <= 10000.01):
+    raise SystemExit(f'{label} 超出 join 方形 0..10000：{x},{y},{z}')
 if not (28.0 <= y <= 202.0): raise SystemExit(f'{label} Y 超出 30..200：{y}')
-print(f'{label} 坐标符合 join 圆环 1000..7000：{x:.2f} {y:.2f} {z:.2f} d={d:.1f} ({where})')
+print(f'{label} 坐标符合 join 方形 0..10000：{x:.2f} {y:.2f} {z:.2f} ({where})')
 PY
 }
 write_configs() {
@@ -240,7 +240,7 @@ for w in ('world', 'world_nether', 'world_the_end'):
     if w not in rows: raise SystemExit(f'world_visits 缺少 {w}：{rows}')
     st, x, y, z = rows[w]
     if st != 'DONE': raise SystemExit(f'{w} 状态不是 DONE：{rows[w]}')
-    if abs(x) > 5000 or abs(z) > 5000: raise SystemExit(f'{w} 超出 ±5000：{rows[w]}')
+    if not (0 <= x <= 10000) or not (0 <= z <= 10000): raise SystemExit(f'{w} 超出 0..10000：{rows[w]}')
     if w == 'world_nether' and not (30 <= y <= 110): raise SystemExit(f'{w} Y 超出 30..110：{rows[w]}')
     if w != 'world_nether' and not (30 <= y <= 200): raise SystemExit(f'{w} Y 超出 30..200：{rows[w]}')
     if any(abs(a - b) > 4 for a, b in zip((x, y, z), actual[w])): raise SystemExit(f'{w} 数据库坐标与实际落点不一致：{rows[w]} vs {actual[w]}')
@@ -261,8 +261,20 @@ PY
   start_server "$work"
   if ! wait_file_grep "$server_log" 'Done (' 120; then echo "场景 B 服务端未启动" >&2; tail -40 "$server_log" >&2; stop_server || true; return 1; fi
   sleep 10
-  printf 'xrwarpadmin pool\n' >&3 2>/dev/null || true
-  sleep 1
+  # 冷启动新世界按 0..10000 范围预热点池需要生成区块；等 join 点池真正有点再进新玩家，
+  # 才能稳定验证“全服首登优先且只落一次”，而不是让登录预算超时后退回默认出生点。
+  local pool_ready=0
+  for _ in $(seq 1 45); do
+    printf 'xrwarpadmin pool\n' >&3 2>/dev/null || true
+    sleep 2
+    if grep -aE '区域 join（.*队列=[1-9]' "$server_log" >/dev/null 2>&1; then pool_ready=1; break; fi
+  done
+  if [ "$pool_ready" -ne 1 ]; then
+    echo "[${label}] join 点池 90 秒内未就绪" >&2
+    grep -a '区域 join' "$server_log" | tail -3 >&2 || true
+    stop_server || true
+    return 1
+  fi
   start_bot "$port" "$player2" "$mc_version" "$bot3" 45000 "$work/stop-b"
   if ! wait_file_grep "$server_log" "${player2} joined the game" 70; then echo "场景 B 机器人未加入" >&2; cat "$bot3" >&2 || true; kill_bot; stop_server || true; return 1; fi
   if ! wait_grep_count "$bot3" '你已在新世界安家' 1 55; then echo "场景 B 全服首登未触发" >&2; tail -25 "$bot3" >&2; tail -30 "$server_log" >&2; kill_bot; stop_server || true; return 1; fi

@@ -22,26 +22,42 @@ modules:
 join:
   # 首次进服落点所在世界，必须是已加载世界的真实名称。
   world: world
-  # 首次落点圆形范围的圆心 X 坐标。
-  center-x: 0
-  # 首次落点圆形范围的圆心 Z 坐标。
-  center-z: 0
-  # 首次落点距圆心的最小距离（方块）。
-  min-distance: 1000
-  # 首次落点距圆心的最大距离（方块），不要超过世界边界。
-  max-distance: 7000
+  # 首次落点范围形状：circle 圆形、square 正方形、rectangle 矩形、polygon 多边形。
+  shape: square
+  # 方形/矩形范围的最小 X 坐标；默认 0..10000 表示 10000×10000 正方形。
+  min-x: 0
+  # 方形/矩形范围的最大 X 坐标。
+  max-x: 10000
+  # 方形/矩形范围的最小 Z 坐标。
+  min-z: 0
+  # 方形/矩形范围的最大 Z 坐标。
+  max-z: 10000
+  # 圆形写法：把 shape 改成 circle，并取消下面四行前面的 #。
+  # center-x: 0
+  # center-z: 0
+  # min-distance: 1000
+  # max-distance: 7000
+  # 多边形写法：把 shape 改成 polygon，并取消下面区块的注释；每行一个 "x,z" 顶点，至少 3 个。
+  # polygon:
+  #   - "0,0"
+  #   - "10000,0"
+  #   - "10000,10000"
+  #   - "0,10000"
+  # 矩形写法：把 shape 改成 rectangle，直接修改上面的 min-x/max-x 与 min-z/max-z。
   # 首次落点允许的最低 Y 坐标；不写时跟随 search.min-y。
   min-y: 30
   # 首次落点允许的最高 Y 坐标；不写时跟随 search.max-y。
   max-y: 200
-  # 玩家登录阶段等待落点的最长时间（毫秒），0 表示不等待。
-  prepare-timeout-ms: 5000
+  # 玩家登录阶段等待落点的最长时间（秒，支持 0.8、1.1 等小数），0 表示不等待。
+  prepare-timeout-seconds: 5.0
   # 首次落点是否写入玩家强制重生点；之后玩家设置的床或重生锚会覆盖它。
   set-respawn: true
   # 首次落点成功后是否给玩家发送提示。
   send-message: true
   # 首次进服独立预检点池的目标库存，与 RTP 点池分开。
   pool-size: 8
+  # 与 worlds.yml 的关系：如果 join.world 对应的世界同时开启 first-entry-enabled: true，
+  # 全服首次进服会优先落点，并自动登记该世界的首次进入为已完成，只落一次、不会二次传送。
 
 # ============================================================
 # 随机传送（RTP）
@@ -77,8 +93,8 @@ rtp:
     max-in-flight: 12
     # 点池补货周期（tick），20 tick 约等于 1 秒。
     refill-interval-ticks: 20
-    # 仅兼容显式等待点池的扩展调用；RTP、首登与按世界首次进入都不等待，空池立即实时搜索。
-    acquire-timeout-ms: 5000
+    # 仅兼容显式等待点池的扩展调用，单位秒，支持小数；RTP、首登与按世界首次进入都不等待，空池立即实时搜索。
+    acquire-timeout-seconds: 5.0
     # 点池中落点的最长保留秒数，过期后丢弃并重新预检。
     spot-ttl-seconds: 90
     # 连续两个落点之间的最小水平间距（方块）；0 表示不限制。
@@ -108,14 +124,14 @@ rtp:
     segments: 3
     # 每段升空高度（方块），总升空高度 = segments × 本值。
     segment-height: 20
-    # 每段升空时长（毫秒），完整升空时长 = segments × 本值。
-    segment-duration-ms: 800
-    # 完整下降时长（毫秒）；默认与完整升空时长相等，保持升降同速。
-    descent-duration-ms: 2400
-    # 到达最高点后的最短停留毫秒数。
-    top-hold-ms: 100
-    # 超远距离目标区块未加载时，顶点最多等待毫秒数；0 表示只靠 top-hold-ms 与就绪条件。
-    far-apex-hold-ms: 1500
+    # 每段升空时长（秒，支持 0.8、1.1 等小数）；完整升空时长 = segments × 本值。
+    segment-duration-seconds: 0.8
+    # 完整下降时长（秒，支持小数）；默认与完整升空时长相等，保持升降同速。
+    descent-duration-seconds: 2.4
+    # 到达最高点后的最短停留秒数（支持 0.1 这类小数）。
+    top-hold-seconds: 0.1
+    # 超远距离目标区块未加载时，顶点最多等待秒数（支持小数）；0 表示只靠 top-hold-seconds 与就绪条件。
+    far-apex-hold-seconds: 1.5
     # 顶点等待策略：CONDITION 满足条件就下降；FIXED 固定站满再下降。
     apex-wait-mode: CONDITION
     # 目的地区块预加载半径：0 只加载中心，8 加载 17×17，最大 16 加载 33×33。
@@ -134,8 +150,8 @@ rtp:
     takeoff-look-enabled: true
     # 起飞下压的目标俯仰角，正数向下。
     takeoff-look-pitch: 62.0
-    # 起飞下压过程持续毫秒数；0 表示不压，直接使用 view-pitch。
-    takeoff-look-ms: 700
+    # 起飞下压过程持续秒数（支持 0.7、1.2 等小数）；0 表示不压，直接使用 view-pitch。
+    takeoff-look-seconds: 0.7
     # 动画开始和结束是否播放原版传送音效。
     sound: true
     # 是否在相机位置生成少量原版粒子；低配客户端建议关闭。
@@ -237,8 +253,8 @@ teleport-delay:
   cancel-on-move: true
   # 倒计时期间玩家受到伤害是否取消传送。
   cancel-on-damage: true
-  # 命令归因窗口（毫秒），用于区分命令传送与传送门传送。
-  command-window-ms: 3000
+  # 命令归因窗口（秒，支持小数），用于区分命令传送与传送门传送。
+  command-window-seconds: 3.0
   # 时间接管自身的冷却秒数，防止传送门每 tick 重置倒计时；0 表示不限制。
   cooldown-seconds: 3
   # 第三方插件时间接管：只控制等待倒计时，不控制动画。
@@ -293,8 +309,8 @@ integrations:
   ignore-combat: true
   # 跨世界传送动画策略：skip 不播放；arrival 到达后从高空下降。
   cross-world: arrival
-  # 动画接管的命令归因窗口（毫秒），与 teleport-delay 的时间接管独立。
-  command-window-ms: 3000
+  # 动画接管的命令归因窗口（秒，支持小数），与 teleport-delay 的时间接管独立。
+  command-window-seconds: 3.0
 
 # ============================================================
 # 经济、消息显示
@@ -308,14 +324,14 @@ messages:
   position: actionbar
   # 提示文案前缀；留空字符串表示不加前缀。
   prefix: "&b[XrWarp] &r"
-  # 屏幕标题参数（毫秒），仅 position=title 时生效。
+  # 屏幕标题参数（秒，支持小数），仅 position=title 时生效。
   title:
-    # 标题淡入毫秒数。
-    fade-in-ms: 0
-    # 标题停留毫秒数。
-    stay-ms: 1500
-    # 标题淡出毫秒数。
-    fade-out-ms: 300
+    # 标题淡入秒数。
+    fade-in-seconds: 0.0
+    # 标题停留秒数（支持 1.5 这类小数）。
+    stay-seconds: 1.5
+    # 标题淡出秒数（支持 0.3 这类小数）。
+    fade-out-seconds: 0.3
 
 # ============================================================
 # 存储：首次进服、世界首次进入与跨服审计
@@ -353,8 +369,8 @@ storage:
     maximum-size: 6
     # 最小空闲连接数，不能大于 maximum-size。
     minimum-idle: 1
-    # 获取连接的最长等待毫秒数。
-    connection-timeout-ms: 5000
+    # 获取连接的最长等待秒数（支持小数）。
+    connection-timeout-seconds: 5.0
 
 # ============================================================
 # 跨服传送与 Redis 协调
@@ -370,8 +386,8 @@ cross-server:
   allowed-servers: []
   # 同一执行者的请求冷却秒数；0 表示不限制。
   request-cooldown-seconds: 5
-  # 等待玩家所在服响应的毫秒数。
-  request-timeout-ms: 5000
+  # 等待玩家所在服响应的秒数（支持小数）。
+  request-timeout-seconds: 5.0
   # Redis 心跳间隔秒数。
   heartbeat-seconds: 15
 
@@ -386,8 +402,8 @@ redis:
   password: ""
   # Redis 数据库编号 0-15。
   database: 0
-  # Redis 连接与读写超时毫秒数。
-  timeout-ms: 3000
+  # Redis 连接与读写超时秒数（支持小数）。
+  timeout-seconds: 3.0
   # 发布订阅频道；所有跨服节点必须一致。
   channel: xrwarp:network
   # 共享密钥；启用 Redis 时至少 32 字节，所有节点一致。

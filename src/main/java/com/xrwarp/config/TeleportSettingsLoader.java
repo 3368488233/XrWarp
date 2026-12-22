@@ -61,26 +61,45 @@ final class TeleportSettingsLoader {
         XrConfig.SearchSettings search = search();
         String world = trimWorld(cfg.getString("join.world", "world"));
         if (world.isEmpty()) world = "world";
-        int minDistance = clamp(cfg.getInt("join.min-distance", 1000), 0, 30_000_000);
-        int maxDistance = clamp(cfg.getInt("join.max-distance", 7000), 0, 30_000_000);
-        if (maxDistance <= minDistance) {
-            maxDistance = minDistance == 30_000_000 ? 30_000_000 : minDistance + 1;
+        int poolSize = clamp(cfg.getInt("join.pool-size", 8), 1, 128);
+        int prepareTimeoutMs = ConfigDurations.millis(plugin, cfg,
+                "join.prepare-timeout-seconds", "join.prepare-timeout-ms",
+                5.0, 0, 15_000, "join.prepare-timeout-seconds");
+        ConfigurationSection joinSection = cfg.getConfigurationSection("join");
+        RegionSpec region;
+        if (joinSection != null) {
+            // 旧配置没有 join.shape 时按圆形兼容；新默认配置显式写 shape: square 与 0..10000 边界。
+            region = worldLoader.buildRegion("join", joinSection, pool(),
+                    search.minY(), search.maxY(), 1000, 7000, poolSize, "circle", world);
+        } else {
+            int minDistance = clamp(cfg.getInt("join.min-distance", 1000), 0, 30_000_000);
+            int maxDistance = clamp(cfg.getInt("join.max-distance", 7000), 0, 30_000_000);
+            if (maxDistance <= minDistance) {
+                maxDistance = minDistance == 30_000_000 ? 30_000_000 : minDistance + 1;
+            }
+            region = RegionSpec.builder("join", world)
+                    .shape(RegionSpec.Shape.CIRCLE)
+                    .spread(RegionSpec.Spread.UNIFORM)
+                    .center(clamp(cfg.getInt("join.center-x", 0), -30_000_000, 30_000_000),
+                            clamp(cfg.getInt("join.center-z", 0), -30_000_000, 30_000_000))
+                    .radius(minDistance, maxDistance)
+                    .pool(poolSize, pool().batchSize(), pool().maxInFlight())
+                    .height(search.minY(), search.maxY())
+                    .build();
         }
-        int minY = clamp(cfg.getInt("join.min-y", search.minY()), -4096, 4096);
-        int maxY = clamp(cfg.getInt("join.max-y", search.maxY()), -4096, 4097);
-        if (maxY <= minY) maxY = minY == 4097 ? 4097 : minY + 1;
         XrConfig.JoinSettings built = new XrConfig.JoinSettings(
                 world,
-                clamp(cfg.getInt("join.center-x", 0), -30_000_000, 30_000_000),
-                clamp(cfg.getInt("join.center-z", 0), -30_000_000, 30_000_000),
-                minDistance,
-                maxDistance,
-                minY,
-                maxY,
-                clamp(cfg.getInt("join.prepare-timeout-ms", 5000), 0, 15_000),
+                region.centerX(),
+                region.centerZ(),
+                region.minRadius(),
+                region.maxRadius(),
+                region.minY(),
+                region.maxY(),
+                prepareTimeoutMs,
                 cfg.getBoolean("join.set-respawn", true),
                 cfg.getBoolean("join.send-message", true),
-                clamp(cfg.getInt("join.pool-size", 8), 1, 128)
+                poolSize,
+                region
         );
         joinCache = built;
         return built;
@@ -238,7 +257,9 @@ final class TeleportSettingsLoader {
                 cfg.getBoolean("teleport-delay.cancel-on-move", true),
                 cfg.getBoolean("teleport-delay.cancel-on-damage", true),
                 takeover,
-                clamp(cfg.getInt("teleport-delay.command-window-ms", 3000), 200, 10_000),
+                ConfigDurations.millis(plugin, cfg,
+                        "teleport-delay.command-window-seconds", "teleport-delay.command-window-ms",
+                        3.0, 200, 10_000, "teleport-delay.command-window-seconds"),
                 clamp(cfg.getInt("teleport-delay.cooldown-seconds", 3), 0, 600)
         );
         teleportDelayCache = built;
@@ -319,29 +340,35 @@ final class TeleportSettingsLoader {
         if (cached != null) return cached;
         int segments = clamp(cfg.getInt("rtp.animation.segments", 3), 1, 12);
         int segmentHeight = clamp(cfg.getInt("rtp.animation.segment-height", 20), 1, 256);
-        int segmentDuration = clamp(cfg.getInt("rtp.animation.segment-duration-ms", 800),
-                100, 10_000);
+        int segmentDuration = ConfigDurations.millis(plugin, cfg,
+                "rtp.animation.segment-duration-seconds", "rtp.animation.segment-duration-ms",
+                0.8, 100, 10_000, "rtp.animation.segment-duration-seconds");
         // 下降段独立时长：升空和下降高度相同，默认时长也保持一致（各 2400ms），
         // 同一缓动曲线下两者的平均速度与峰值速度完全一致，不会出现“起飞快、下降慢”。
         // 3×800ms + 2400ms + 顶点 100ms 仍是 98 tick（4.9 秒），实机约 6 秒。
-        int descentDuration = clamp(cfg.getInt("rtp.animation.descent-duration-ms", 2400),
-                100, 15_000);
+        int descentDuration = ConfigDurations.millis(plugin, cfg,
+                "rtp.animation.descent-duration-seconds", "rtp.animation.descent-duration-ms",
+                2.4, 100, 15_000, "rtp.animation.descent-duration-seconds");
         // 兼容旧版默认配置：旧默认升空 3×600ms=1800ms、下降 3000ms（更早的配置
         // 甚至没有 descent-duration-ms 键，靠缺省回退 3000ms），升降速度相差 1.67 倍。
         // 若读取到的仍是这套旧默认值，自动迁移成等速的 800/2400；管理员主动改过
         // 任一值则原样保留，不覆盖自定义配置。
-        boolean legacyDescentKeyMissing = !cfg.contains("rtp.animation.descent-duration-ms", true);
+        boolean legacyDescentKeyMissing = !cfg.contains("rtp.animation.descent-duration-seconds", true)
+                && !cfg.contains("rtp.animation.descent-duration-ms", true);
         if (segments == 3 && segmentDuration == 600
                 && (legacyDescentKeyMissing || descentDuration == 3000)) {
             segmentDuration = 800;
             descentDuration = 2400;
         }
-        int topHold = clamp(cfg.getInt("rtp.animation.top-hold-ms", 100), 0, 10_000);
+        int topHold = ConfigDurations.millis(plugin, cfg,
+                "rtp.animation.top-hold-seconds", "rtp.animation.top-hold-ms",
+                0.1, 0, 10_000, "rtp.animation.top-hold-seconds");
         // 超远距离且目标区块原本未加载时，服务端把区块发给客户端后，客户端仍要
         // 用一段时间构建网格；只等“已发送”会在客户端加载画面上直接播完下降。
         // 这段停留单独配置，避免为了远距离把普通近距离 RTP 也拖长。
-        int farApexHold = clamp(cfg.getInt("rtp.animation.far-apex-hold-ms", 1_500),
-                0, 30_000);
+        int farApexHold = ConfigDurations.millis(plugin, cfg,
+                "rtp.animation.far-apex-hold-seconds", "rtp.animation.far-apex-hold-ms",
+                1.5, 0, 30_000, "rtp.animation.far-apex-hold-seconds");
         // CONDITION：顶点只等“最短停留 + 客户端就绪”，far-apex-hold-ms 是上限；
         // FIXED：保持旧行为，far-apex-hold-ms 是固定最低停留。默认 CONDITION。
         XrConfig.RtpAnimationSettings.ApexWaitMode apexWaitMode = apexWaitModeOf(
@@ -354,7 +381,9 @@ final class TeleportSettingsLoader {
         // 平滑下压到 takeoff-look-pitch，时长由 takeoff-look-ms 决定（在升空
         // 前 72% 内完成，之后全程保持俯视）。这是纯客户端观感参数，锁视角关闭时不生效。
         boolean takeoffLookEnabled = cfg.getBoolean("rtp.animation.takeoff-look-enabled", true);
-        int takeoffLookMs = clamp(cfg.getInt("rtp.animation.takeoff-look-ms", 700), 0, 3000);
+        int takeoffLookMs = ConfigDurations.millis(plugin, cfg,
+                "rtp.animation.takeoff-look-seconds", "rtp.animation.takeoff-look-ms",
+                0.7, 0, 3000, "rtp.animation.takeoff-look-seconds");
         double takeoffLookPitch = cfg.getDouble("rtp.animation.takeoff-look-pitch", 62.0);
         if (!Double.isFinite(takeoffLookPitch)) takeoffLookPitch = 62.0;
         takeoffLookPitch = Math.max(-90.0, Math.min(90.0, takeoffLookPitch));
@@ -426,7 +455,9 @@ final class TeleportSettingsLoader {
                 clamp(cfg.getInt("rtp.pool.batch-size", 2), 1, 16),
                 clamp(cfg.getInt("rtp.pool.max-in-flight", 4), 1, 64),
                 clamp(cfg.getInt("rtp.pool.refill-interval-ticks", 20), 5, 72_000),
-                clamp(cfg.getInt("rtp.pool.acquire-timeout-ms", 1200), 1, 60_000),
+                ConfigDurations.millis(plugin, cfg,
+                        "rtp.pool.acquire-timeout-seconds", "rtp.pool.acquire-timeout-ms",
+                        5.0, 1, 60_000, "rtp.pool.acquire-timeout-seconds"),
                 clamp(cfg.getInt("rtp.pool.spot-ttl-seconds", 90), 1, 86_400),
                 clamp(cfg.getInt("rtp.pool.spacing-blocks", 48), 0, 1_000_000),
                 clamp(cfg.getInt("rtp.pool.spacing-window-seconds", 120), 0, 86_400),
@@ -450,15 +481,7 @@ final class TeleportSettingsLoader {
         if (cached != null) return cached;
         Map<String, RegionSpec> out = new LinkedHashMap<>();
         if (cfg.getBoolean("modules.join", true)) {
-            XrConfig.JoinSettings join = join();
-            out.put("join", RegionSpec.builder("join", join.world())
-                    .shape(RegionSpec.Shape.CIRCLE)
-                    .spread(RegionSpec.Spread.UNIFORM)
-                    .center(join.centerX(), join.centerZ())
-                    .radius(join.minDistance(), join.maxDistance())
-                    .pool(join.poolSize(), pool().batchSize(), pool().maxInFlight())
-                    .height(join.minY(), join.maxY())
-                    .build());
+            out.put("join", join().region());
         }
         if (cfg.getBoolean("modules.rtp", true)) out.putAll(rtpRegions());
         Map<String, RegionSpec> immutable = Collections.unmodifiableMap(out);

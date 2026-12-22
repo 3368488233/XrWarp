@@ -1,10 +1,34 @@
-# XrWarp 2.3.4 整改报告与验收清单
+# XrWarp 2.3.5 整改报告与验收清单
 
 整改对象：`https://github.com/3368488233/XrWarp/`（基线版本 2.3.1，整改前 `main` 提交 `bbcc3b2`，原始发布 `9c3bdee`）。本报告记录全部整改、验证证据、兼容矩阵、剩余风险、回滚方案与 19 项验收清单。所有详细日志位于 `verification/logs/`，验证环境与输出见 [VERIFICATION.md](VERIFICATION.md)。
 
 整改提交：首轮 `6e72d6cea7c5664f8c52237de40955dce22cf190`；真机复验追加修复 `30e3357`（Redis 订阅空闲读超时、跨服审计终态回写、MySQL/领地/真实代理证据）；发布门禁修复 `7b016d02e5793a612c86e47121ad467045d0f2b0`（`verify-license.sh` 在 `pipefail` 下 `grep -q` 管道 SIGPIPE 偶发失败）；tag `v2.3.1` 指向 `7b016d0`；最终 Release id `486741870`、run `50110763627` 与下载校验记录见第 8 节，原始日志见 `verification/logs/github-actions-release-20261218.txt`。 2.3.2 发布后的 CI 加固通过用户已登录的 GitHub 网页会话落地到 main：`05e289e`（`release.yml`）与 `d665f37`（`ci.yml`），加固 CI run `50203440732` 在 JDK17/21 实际执行 `mvn -B -Psecurity verify` 成功；首轮 `v2.3.2` tag 与 Release id `487265375` 为历史记录；2026-12-18 第二轮 P2/P3 整改后已按发布流程重建 tag 并重发 Release。
 
-## 0.0 2.3.4 随机落点极速化交付（2026-12-22）
+## 0.0 2.3.5 配置统一、秒单位、四形状与默认方形 0..10000 交付（2026-12-22）
+
+对象：`https://github.com/3368488233/XrWarp/`，版本升至 2.3.5，保持 2.3.4 既有已关闭缺陷、存储结构、公共命令/API 与点池/搜索/安全稳健默认不回退。
+
+### 完成项
+
+- **秒配置统一**：新增 `ConfigDurations`，`config.yml` 与 `worlds.yml` 所有用户可见时间项统一为 `*-seconds` 并支持 `0.8 / 1.1 / 1.2 / 2.4` 等小数；默认值等额换算；用户文件新 `*-seconds` > 用户文件旧 `*-ms` > 默认值，默认模板不再展示旧 `*-ms`；`search.pressure-high-mspt` 是 MSPT 指标保持原名；负无穷等极端输入 clamp 到下限并回归锁定。
+- **四形状统一**：`config.yml` 的 `join`（`join.shape` + `min-x/max-x/min-z/max-z`，圆形 `center-x/center-z/min-distance/max-distance`，多边形 `polygon` 列表）与 `worlds.yml` 每世界 `rtp-*` / `first-entry-*` 均支持 `circle / square / rectangle / polygon`；旧配置缺 `join.shape` 即使合并新默认值仍按旧圆形解析。
+- **默认方形 0..10000**：`join` 与三世界 `rtp-*` / `first-entry-*` 默认 `square`、X/Z 0..10000（10000×10000 格）；三世界 `first-entry-enabled` 默认仍为 false；点池/搜索/安全默认数值不变。
+- **注释与协调规则**：`worlds.yml` 每个配置项正上方独立中文注释，世界块内注释给出 circle/rectangle/polygon 完整写法；`config.yml` 的 `join` 注释明确与同世界 `first-entry-enabled: true` 同时命中时全服首登优先、只落一次、自动登记该世界首次进入完成、不二次传送。
+- **测试与脚本**：新增 `ConfigSecondsAndShapeTest` 5 项（默认模板无旧 ms 键且秒键齐全、join 四形状、旧 join 缺 shape 仍圆形、旧毫秒回退/小数/非法值/负无穷下限、worlds 各形状与 first-entry 秒/旧毫秒）；加强 `ConfigLayoutAndPricingTest` 逐项注释检查；默认套件 **240 tests / 74 个默认测试类**；矩阵脚本同步方形范围与秒键，世界首次进入矩阵支持 `TMPDIR` 并在场景 B 等待冷启动新世界 join 点池就绪后再进新玩家。
+
+### 真实验收
+
+- JDK21 与 JDK17 `mvn -B clean verify` 均 **240 tests / 0 failures / 0 errors / 0 skipped**，JaCoCo 与许可证通过；JDK21 `-Psecurity clean verify` 240 tests、SpotBugs 0、OSV 4 个运行时依赖 0 漏洞、许可证通过（`verification/logs/r13-jdk21-verify.log`、`r13-jdk17-verify.log`、`r13-jdk21-security-verify.log`）。
+- Paper 26.4 + Folia 26.3 **真实客户端全功能矩阵**全 PASS：`r13-server-matrix.log`、`server-matrix-20261222-212047-{Paper-26.4,Folia-26.3}--*`。
+- Paper 26.4 + Folia 26.3 **按世界首次进入矩阵**场景 A/B 全 PASS：`r13-world-first-entry-matrix.log`、`world-first-entry-20261222-213745-{Paper-26.4,Folia-26.3}--{A,B}-*`；场景 A 三世界均落 0..10000 方形且 H2 三行 DONE/0 PENDING/坐标一致，场景 B 全服首登一次落在 0..10000、同世界不二次触发、`first_join` 与 `world_visits` 坐标一致。
+- 最终 JDK21 JAR：**5,737,530 字节**，SHA-256 `3f3cf360e913a2daf3cfd46d67e03ded3e448410a07c5fdd22b21cee66e8439b`；`verify-license.sh` 退出 0（`r13-license-verify.log`）。
+
+### 未复跑/边界
+
+- 本轮未另行复跑 MySQL/MariaDB、Velocity 代理三节点、外部领地插件集成；由 2.3.4/2.3.3 历史记录与默认 240 项测试覆盖，不冒充本轮结果。
+- 冷启动全新空世界的 0..10000 现场区块生成慢于登录 5 秒等待上限时，首次进服按设计保持默认出生（不站桩），点池后台继续预热；场景 B 验证等待点池队列 ≥1 后再进新玩家，不把冷区块生成冒充为 1 秒内。
+
+## 0.01 2.3.4 随机落点极速化交付（2026-12-22）
 
 对象：`https://github.com/3368488233/XrWarp/`，版本升至 2.3.4，保持 2.3.3 既有已关闭缺陷不回退。
 

@@ -1,5 +1,17 @@
 # 版本变更记录
 
+## 2.3.5 — 2026-12-22 配置统一：秒单位、四形状与默认方形 0..10000
+
+- **时间配置全部改为秒**：`config.yml` 与 `worlds.yml` 所有面向用户的时间项统一为 `*-seconds`，支持小数（如 `0.8`、`1.1`、`1.2`、`2.4`），内部换算为毫秒/秒整数沿用既有逻辑。涉及 `join.prepare-timeout-seconds`、`rtp.pool.acquire-timeout-seconds`、`rtp.animation.{segment,descent}-duration-seconds`、`rtp.animation.{top-hold,far-apex-hold,takeoff-look}-seconds`、`teleport-delay.command-window-seconds`、`integrations.command-window-seconds`、`messages.title.{fade-in,stay,fade-out}-seconds`、`storage.pool.connection-timeout-seconds`、`cross-server.request-timeout-seconds`、`redis.timeout-seconds`、`first-entry-timeout-seconds`。默认值与旧毫秒等额换算；`search.pressure-high-mspt` 是 MSPT 指标，不是时长配置，保持原名。
+- **旧 `*-ms` 只读兼容**：优先级为用户文件里的新 `*-seconds` > 用户文件里的旧 `*-ms` > 默认值；默认模板不再展示旧键。旧动画默认 `600/3000`（含缺省 descent）仍自动迁移为等速 `800/2400`，自定义值原样保留。对齐检查忽略 JavaPlugin 合并的资源默认值，旧配置不会被新默认键误判。
+- **全服首次进服支持全部形状**：`join.shape` 支持 `circle / square / rectangle / polygon`；`square`/`rectangle` 使用 `join.min-x/max-x/min-z/max-z`，`circle` 使用 `join.center-x/center-z/min-distance/max-distance`，`polygon` 使用 `join.polygon` 列表。旧配置缺 `join.shape` 时继续按旧版圆形解析，不被新默认模板改成方形。
+- **默认统一方形 0..10000**：`join`、`worlds.yml` 的主世界/下界/末地三块中 `rtp-*` 与 `first-entry-*` 默认均为 `square`、`min-x/min-z: 0`、`max-x/max-z: 10000`（10000×10000）；三个世界 `first-entry-enabled` 默认仍为 `false`。
+- **配置注释清晰**：`worlds.yml` 每个配置项正上方都有中文注释，每个世界块内用注释完整给出 circle / rectangle / polygon 写法与对应字段，复制整块改世界名即可新增世界；`config.yml` 的 `join` 段重写为形状/边界/秒配置/首登协调说明。
+- **首登协调规则写明**：`join.world: world` 与同世界 `first-entry-enabled: true` 同时命中时全服首登优先，只落一次并登记该世界首次进入完成，不再二次传送。
+- **稳健默认不变**：点池库存/批量/并发、搜索并发/候选、安全高度与方块黑名单维持 2.3.4 数值，不提高并发。
+- **测试**：新增 `ConfigSecondsAndShapeTest` 5 项，加强 `ConfigLayoutAndPricingTest`（`worlds.yml` 所有配置项逐项中文注释检查）；默认套件 **240 tests / 74 个默认测试类**。
+- **版本与兼容**：`pom.xml`、`plugin.yml`、文档与校验脚本统一为 `2.3.5`；数据库表结构、公共命令、权限默认值与消息占位符不变。
+
 ## 2.3.4 — 2026-12-22 随机落点极速化、Folia 并发与倒计时票据复检
 
 ### 性能与可靠性变更

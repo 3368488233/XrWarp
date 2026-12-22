@@ -44,6 +44,9 @@ public final class ConfigTest {
         check("join 默认落点池 8", join.poolSize() == 8);
         check("join 默认直接写重生点", join.setRespawn());
         check("join 默认 5 秒登录等待", join.prepareTimeoutMs() == 5000);
+        check("join 默认方形范围", join.shape() == com.xrwarp.random.RegionSpec.Shape.SQUARE
+                && join.region().contains(0, 0) && join.region().contains(10000, 10000)
+                && !join.region().contains(-1, 0) && !join.region().contains(10001, 5000));
 
         XrConfig.RtpSettings rtp = config.rtp();
         check("rtp 默认世界解析", "world".equals(rtp.defaultWorld()));
@@ -104,16 +107,16 @@ public final class ConfigTest {
         check("起飞下压俯仰封顶 90°",
                 Math.abs(new XrConfig(fakePlugin(yaml)).rtpAnimation().takeoffLookPitch() - 90.0) < 1.0E-9);
         yaml.set("rtp.animation.takeoff-look-pitch", 62.0);
-        yaml.set("rtp.animation.takeoff-look-ms", 99_999);
+        yaml.set("rtp.animation.takeoff-look-seconds", 99.999);
         check("起飞下压时长封顶 3000ms",
                 new XrConfig(fakePlugin(yaml)).rtpAnimation().takeoffLookMs() == 3000);
-        yaml.set("rtp.animation.takeoff-look-ms", 700);
+        yaml.set("rtp.animation.takeoff-look-seconds", 0.7);
         check("RTP 动画默认总时长 98 tick（48 升 + 48 降 + 2 顶点，无平移段）",
                 animation.totalTicks() == 98);
-        yaml.set("rtp.animation.top-hold-ms", null);
+        yaml.set("rtp.animation.top-hold-seconds", null);
         XrConfig.RtpAnimationSettings fallback = new XrConfig(fakePlugin(yaml)).rtpAnimation();
-        check("缺省 top-hold-ms 回退 100ms（与 6 秒方案一致）", fallback.topHoldMs() == 100);
-        yaml.set("rtp.animation.top-hold-ms", 100);
+        check("缺省 top-hold-seconds 回退 100ms（与 6 秒方案一致）", fallback.topHoldMs() == 100);
+        yaml.set("rtp.animation.top-hold-seconds", 0.1);
         yaml.set("rtp.animation.camera-mode", "PACKET");
         check("PACKET 相机模式可解析", new XrConfig(fakePlugin(yaml)).rtpAnimation().cameraMode()
                 == XrConfig.RtpAnimationSettings.CameraMode.PACKET);
@@ -128,17 +131,19 @@ public final class ConfigTest {
         check("非法等待模式回退 CONDITION", new XrConfig(fakePlugin(yaml)).rtpAnimation().apexWaitMode()
                 == XrConfig.RtpAnimationSettings.ApexWaitMode.CONDITION);
         yaml.set("rtp.animation.apex-wait-mode", "CONDITION");
-        yaml.set("rtp.animation.descent-duration-ms", 99_999);
+        yaml.set("rtp.animation.descent-duration-seconds", 99.999);
         XrConfig.RtpAnimationSettings longDescent = new XrConfig(fakePlugin(yaml)).rtpAnimation();
         check("超长下降时长被压进 15 秒总预算",
                 longDescent.totalTicks() * 50L <= 15_000L);
         check("超长下降时长仍保留有效下降段", longDescent.descentTicks() >= 1);
-        yaml.set("rtp.animation.descent-duration-ms", 1);
+        yaml.set("rtp.animation.descent-duration-seconds", 0.001);
         check("下降时长下限 100ms", new XrConfig(fakePlugin(yaml)).rtpAnimation()
                 .descentDurationMs() == 100);
-        yaml.set("rtp.animation.descent-duration-ms", 2400);
+        yaml.set("rtp.animation.descent-duration-seconds", 2.4);
         // 旧版默认配置对 600/3000 自动迁移为等速 800/2400；自定义非默认值原样保留。
         YamlConfiguration legacy = YamlConfiguration.loadConfiguration(configFile);
+        legacy.set("rtp.animation.segment-duration-seconds", null);
+        legacy.set("rtp.animation.descent-duration-seconds", null);
         legacy.set("rtp.animation.segment-duration-ms", 600);
         legacy.set("rtp.animation.descent-duration-ms", 3000);
         XrConfig.RtpAnimationSettings migrated = new XrConfig(fakePlugin(legacy)).rtpAnimation();
@@ -149,11 +154,11 @@ public final class ConfigTest {
         legacy.set("rtp.animation.segment-duration-ms", 600);
         legacy.set("rtp.animation.descent-duration-ms", null);
         // 模拟真实 JavaPlugin：getConfig() 会把 jar 内默认 config.yml 合并成 defaults，
-        // 所以缺失键在 cfg.contains(path, true) 里看似存在，迁移必须忽略默认值判断。
+        // 所以缺失键在 cfg.contains(path) 里看似存在，迁移必须忽略默认值判断。
         YamlConfiguration defaults = YamlConfiguration.loadConfiguration(configFile);
         legacy.setDefaults(defaults);
         check("合并默认值后 contains(path) 看似存在（模拟真实环境）",
-                legacy.contains("rtp.animation.descent-duration-ms"));
+                legacy.contains("rtp.animation.descent-duration-seconds"));
         XrConfig.RtpAnimationSettings legacyMissingKey = new XrConfig(fakePlugin(legacy)).rtpAnimation();
         check("旧配置缺 descent 键且升空 600 时同样迁移为等速",
                 legacyMissingKey.segmentDurationMs() == 800
@@ -187,9 +192,9 @@ public final class ConfigTest {
         // 且按 tick 取整后仍然成立（毫秒估算容易低估取整带来的额外时间）。
         YamlConfiguration extreme = YamlConfiguration.loadConfiguration(configFile);
         extreme.set("rtp.animation.segments", 12);
-        extreme.set("rtp.animation.segment-duration-ms", 10_000);
-        extreme.set("rtp.animation.top-hold-ms", 10_000);
-        extreme.set("rtp.animation.descent-duration-ms", 10_000);
+        extreme.set("rtp.animation.segment-duration-seconds", 10.0);
+        extreme.set("rtp.animation.top-hold-seconds", 10.0);
+        extreme.set("rtp.animation.descent-duration-seconds", 10.0);
         XrConfig cappedConfig = new XrConfig(fakePlugin(extreme));
         XrConfig.RtpAnimationSettings capped = cappedConfig.rtpAnimation();
         check("极端动画配置被压到 15 秒以内",

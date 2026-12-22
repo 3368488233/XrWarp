@@ -246,14 +246,13 @@ change(r'^(\s*auto-server:\s*)true$', r'\g<1>false')
 change(r'^(\s*position:\s*)actionbar$', r'\g<1>chat')
 change(r'^(\s*join:\s*)$', r'\1')  # no-op anchor
 change(r'^(\s*world:\s*)world$', r'\g<1>' + level, count=1)
-change(r'^(\s*center-x:\s*)0$', r'\1 250', count=1)
-change(r'^(\s*center-z:\s*)0$', r'\1 250', count=1)
-change(r'^(\s*min-distance:\s*)1000$', r'\g<1>100', count=1)
-change(r'^(\s*max-distance:\s*)7000$', r'\g<1>700', count=1)
+change(r'^(\s*min-x:\s*)0$', r'\g<1>-350', count=1)
+change(r'^(\s*max-x:\s*)10000$', r'\g<1>350', count=1)
+change(r'^(\s*min-z:\s*)0$', r'\g<1>-350', count=1)
+change(r'^(\s*max-z:\s*)10000$', r'\g<1>350', count=1)
 change(r'^(\s*min-y:\s*)30$', r'\g<1>-64', count=1)
 change(r'^(\s*max-y:\s*)200$', r'\g<1>280', count=1)
 change(r'^(\s*default-world:\s*)world$', r'\g<1>' + level)
-text = text.replace('min-distance: 1000', 'min-distance: 100').replace('max-distance: 7000', 'max-distance: 700')
 text, n1 = re.subn(r'(^search:\n(?:.*\n)*?  min-y:\s*)30\b', r'\g<1>-64', text, count=1, flags=re.M)
 text, n2 = re.subn(r'(^search:\n(?:.*\n)*?  max-y:\s*)200\b', r'\g<1> 280', text, count=1, flags=re.M)
 if n1 != 1 or n2 != 1:
@@ -277,7 +276,7 @@ text = text.replace('cross-server:\n  # 是否启用跨服传送；关闭后 /xr
 text = text.replace('  server-id: server-1', '  server-id: server-1')
 text = text.replace('  allowed-servers: []', '  allowed-servers:\n    - server-2')
 text = text.replace('  request-cooldown-seconds: 5', '  request-cooldown-seconds: 0')
-text = text.replace('  request-timeout-ms: 5000', '  request-timeout-ms: 1500')
+text = text.replace('  request-timeout-seconds: 5.0', '  request-timeout-seconds: 1.5')
 open(dst, 'w', encoding='utf-8').write(text)
 PY
   # 2.3.3+ 起 RTP 范围/高度在 worlds.yml 每世界块中配置；矩阵使用已预生成的世界中心小范围，
@@ -298,14 +297,14 @@ for line in lines:
     if in_world and line and not line.startswith((' ', '\t')):
         in_world = False
     if in_world:
-        if re.match(r'^\s+rtp-center-x:\s*', line):
-            line = re.sub(r'(rtp-center-x:\s*).*$', r'\g<1>0', line)
-        elif re.match(r'^\s+rtp-center-z:\s*', line):
-            line = re.sub(r'(rtp-center-z:\s*).*$', r'\g<1>0', line)
-        elif re.match(r'^\s+rtp-min-distance:\s*', line):
-            line = re.sub(r'(rtp-min-distance:\s*).*$', r'\g<1>100', line)
-        elif re.match(r'^\s+rtp-max-distance:\s*', line):
-            line = re.sub(r'(rtp-max-distance:\s*).*$', r'\g<1>350', line)
+        if re.match(r'^\s+rtp-min-x:\s*', line):
+            line = re.sub(r'(rtp-min-x:\s*).*$', r'\g<1>-350', line)
+        elif re.match(r'^\s+rtp-max-x:\s*', line):
+            line = re.sub(r'(rtp-max-x:\s*).*$', r'\g<1>350', line)
+        elif re.match(r'^\s+rtp-min-z:\s*', line):
+            line = re.sub(r'(rtp-min-z:\s*).*$', r'\g<1>-350', line)
+        elif re.match(r'^\s+rtp-max-z:\s*', line):
+            line = re.sub(r'(rtp-max-z:\s*).*$', r'\g<1>350', line)
         elif re.match(r'^\s+rtp-min-y:\s*', line):
             line = re.sub(r'(rtp-min-y:\s*).*$', r'\g<1>-64', line)
         elif re.match(r'^\s+rtp-max-y:\s*', line):

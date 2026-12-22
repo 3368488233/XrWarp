@@ -1,6 +1,8 @@
-# XrWarp 2.3.4
+# XrWarp 2.3.5
 
 XrWarp 是面向 Paper / Folia 的进服落点与随机传送插件：首次进服把玩家直接安置到安全落点；`/xrwarp rtp` 在维度、领地与安全规则约束下异步寻点并传送；`/xrwarp send` 通过代理插件消息与 Redis 协调跨服传送。项目以 GNU GPLv3 发布，发布 JAR 内嵌完整第三方声明与许可证正文。
+
+2.3.5 配置统一更新：**所有面向用户的时间配置统一改为 `*-seconds`**（支持 `0.8`、`1.1`、`1.2`、`2.4` 等小数，旧 `*-ms` 仍只读兼容且默认模板不再展示）；`join`、`worlds.yml` 的 `rtp-*` 与 `first-entry-*` 全部支持 `circle / square / rectangle / polygon` 四种形状，**默认统一为方形 `0..10000`（10000×10000 格）**；`worlds.yml` 每个配置项正上方都有中文注释，并在每个世界块内用注释完整展示圆形、矩形、多边形写法；`config.yml` 的 `join` 注释明确 `join.world: world` 与同世界 `first-entry-enabled: true` 同时命中时**全服首登优先、只落一次、不二次传送**；三个世界 `first-entry-enabled` 默认仍为 `false`。点池、搜索与安全数值保持 2.3.4 稳健默认不变。新增 `ConfigSecondsAndShapeTest` 5 项并加强配置注释守卫，默认套件 **240 tests / 74 个默认测试类**。
 
 2.3.4 随机落点极速化更新：实时搜索不再在空点池上白等 5 秒，`SpotPoolManager.acquireReady` 立即取点/触发后台补货，空池直接进入实时搜索；Paper 与 Folia 均按 `search.probe-parallelism`（默认 4）批量预加载候选区块并异步观察，谁先加载完成谁先检查；同区块多列从串行改为并发检查，第一列通过即查领地并返回；Folia 的区块票据改在目标区域线程申请并覆盖加载完成到多列检查结束的全窗口，修正倒计时复检时目标区块被卸载误判“地形变化”的问题。新增 `FastSpotLookupTest` 3 项与延迟复检区块重载回归 1 项，默认套件 **235 tests / 73 个默认测试类**；Paper 26.4 预生成世界关闭点池实测 7 个搜索样本 P50 **229ms**、P95 1255ms（登录准备搜索+6 次 RTP，6 次 RTP 均在开始同秒找到落点，无超时/异常）；Paper 26.4 + Folia 26.3 真实客户端矩阵全 PASS（`verification/logs/r12-*`）。普通预生成世界以 1 秒内为目标；Folia 冷世界现场生成新区块仍受物理区块生成耗时限制（实测延迟 RTP 实时搜索约 11s，建议预生成或开启点池预热），安全规则未放宽。 GitHub 发布：main `2758647`、annotated tag `v2.3.4`（对象 `d07f8af87f96981daf886e76e65f759d1b1b01d2`）；CI run `50856496702` 与 Release run `50856496910` 均 success，Release id `491574420`（`https://github.com/3368488233/XrWarp/releases/tag/v2.3.4`）；下载三资产 `sha256sum -c` 两项 OK、JAR 与本地 `target/XrWarp-2.3.4.jar` 逐字节一致并通过许可证校验；JAR SHA-256 `de6f163203b016f92d68b79d907ed856d47449c72a6d16faec51f373b2f64d26`（5,733,250 字节），source zip SHA-256 `d51dcfd9f28b8c7227cc06232e99384e9ef36bf3984072e5af9e911529242e81`（7,937,084 字节）（`verification/logs/github-actions-release-2.3.4.txt`）。
 
@@ -50,19 +52,19 @@ XrWarp 是面向 Paper / Folia 的进服落点与随机传送插件：首次进�
 
 ## 按世界首次进入（first-entry）
 
-- 在 `worlds.yml` 每个世界块内用 `first-entry-enabled: true` 开启，并用 `first-entry-*` 配置该世界一次性首次进入随机落点（主世界、下界、末地默认模板都已写好 `-5000..5000`，即 10000×10000，默认 `false` 不自动开启）；支持 `shape: square` 与 `min-x/max-x/min-z/max-z`，也支持 `circle`/`rectangle`/`polygon`、`min-y/max-y`、群系过滤 `first-entry-biomes`/`first-entry-biome-weights`、`first-entry-pool-size`、`first-entry-timeout-ms`、`first-entry-send-message`。旧版顶层 `first-entry:` 仍可读取，但同一世界新版世界块配置优先且不混用。
+- 在 `worlds.yml` 每个世界块内用 `first-entry-enabled: true` 开启，并用 `first-entry-*` 配置该世界一次性首次进入随机落点（主世界、下界、末地默认模板都已写好 `0..10000`，即 10000×10000，默认 `false` 不自动开启）；支持 `shape: square`（默认 0..10000）与 `min-x/max-x/min-z/max-z`，也支持 `circle`/`rectangle`/`polygon`，每个世界块内均有完整注释示例、`min-y/max-y`、群系过滤 `first-entry-biomes`/`first-entry-biome-weights`、`first-entry-pool-size`、`first-entry-timeout-seconds`（秒，支持小数）、`first-entry-send-message`。旧版顶层 `first-entry:` 仍可读取，但同一世界新版世界块配置优先且不混用。
 - 每名玩家在每个世界只触发一次，按 `(player_uuid, world_name)` 持久化到新表 `world_visits`（`PENDING → DONE`，真实传送并核对落点成功才写 DONE）；老玩家首次去下界/末地同样触发，未配置世界零行为变化；失败/退出/切世界/重载/关服释放认领可重试；不设置床或重生点。
 - 与全服首登同世界协调只执行一次；Folia 26.3 增加真实世界 watchdog 与**分阶段丢任务自愈**（认领/搜索/区块加载/传送后核对任一阶段实体任务被静默退休都会恢复或补做核对，不会永久卡住；传送成功后核对任务丢失另有 2 秒兜底与退出收口）；Folia 守护按预算轮转分片、Paper 直接在主线程检查，避免每玩家每秒一个调度任务；点池预检修复多区域公平补货、first-entry/join 池 demand-only 常驻补货、关服取消不计系统失败退避。
-- 真实矩阵（无头机器人驱动）：Paper 26.4 与 Folia 26.3 三世界独立首次进入、回访/退服重进不重复、H2 三行 DONE/0 PENDING、实际落点与 DB 一致；场景 B 全服首登与 `world_visits` 坐标一致；矩阵脚本直接修改新版 `worlds.yml` 世界块中的 `first-entry-enabled` 开关，场景 B 按 `config.yml` 默认 join 圆环 1000..7000 校验，失败自动清理服务端/机器人/临时目录。日志见 `verification/logs/r10-*`。
+- 真实矩阵（无头机器人驱动）：Paper 26.4 与 Folia 26.3 三世界独立首次进入、回访/退服重进不重复、H2 三行 DONE/0 PENDING、实际落点与 DB 一致；场景 B 全服首登与 `world_visits` 坐标一致；矩阵脚本直接修改新版 `worlds.yml` 世界块中的 `first-entry-enabled` 开关，场景 B 按 `config.yml` 默认 join 方形 0..10000 校验，失败自动清理服务端/机器人/临时目录。日志见 `verification/logs/r10-*`。
 - 本轮默认测试 **220 项 / 71 个测试类**（含 3 项 Folia 阶段级丢任务/退出收口回归；JDK17/JDK21 `mvn -B clean verify` 与 `-Psecurity verify` 全绿），详见 [VERIFICATION.md](VERIFICATION.md) 第 0.00000000 节、[CHANGELOG.md](CHANGELOG.md) 顶部条目与 [docs/tutorial.md](docs/tutorial.md) 第 5.11 节。
 
 
 ## 构建
 
-要求：Maven 3.9+；JDK 17 或 JDK 21。默认产出 `target/XrWarp-2.3.4.jar`（Java 17 字节码，约 5.7 MB）。
+要求：Maven 3.9+；JDK 17 或 JDK 21。默认产出 `target/XrWarp-2.3.5.jar`（Java 17 字节码，约 5.7 MB）。
 
 ```bash
-# 默认完整构建（235 项测试、10 组 JaCoCo 门槛、许可证校验）
+# 默认完整构建（240 项测试、10 组 JaCoCo 门槛、许可证校验）
 mvn -B clean verify
 
 # JDK 21 交叉验证（--release 17，-Xlint:all -Werror）
@@ -78,7 +80,9 @@ mvn -o -B clean verify
 mvn -B -Psecurity clean verify
 ```
 
-2.3.4 本地最终门禁记录：默认 **235 tests / 73 个默认测试类**；JDK17/JDK21 `mvn -B clean verify` 均 235 tests 全绿（`verification/logs/r12-jdk17-verify.log`、`r12-jdk21-verify.log`）；Paper 26.4 + Folia 26.3 真实客户端矩阵全 PASS（`r12-server-matrix.log`、`server-matrix-20261222-005958-*`、`server-matrix-20261222-010524-*`），Paper 预生成世界关闭点池 7 个搜索样本 P50 229ms、P95 1255ms（`server-matrix-20261222-010725-*`）；Folia 冷世界实时搜索约 11s 受区块生成限制。
+2.3.5 本地最终门禁记录：默认 **240 tests / 74 个默认测试类**；JDK17/JDK21 `mvn -B clean verify` 均 240 tests / 0 failures / 0 errors / 0 skipped，JDK21 `-Psecurity clean verify` SpotBugs 0、OSV 4 个运行时依赖 0 漏洞，许可证通过（`verification/logs/r13-jdk17-verify.log`、`r13-jdk21-verify.log`、`r13-jdk21-security-verify.log`、`r13-license-verify.log`）；Paper 26.4 + Folia 26.3 真实客户端矩阵与按世界首次进入矩阵场景 A/B 均全 PASS（`r13-server-matrix.log`、`r13-world-first-entry-matrix.log` 及 `server-matrix-20261222-212047-*`、`world-first-entry-20261222-213745-*`）；JDK21 JAR **5,737,530 字节**，SHA-256 `3f3cf360e913a2daf3cfd46d67e03ded3e448410a07c5fdd22b21cee66e8439b`。详见 `VERIFICATION.md` 第 0.0 节。
+
+2.3.4 本地门禁记录：默认 **235 tests / 73 个默认测试类**；JDK17/JDK21 `mvn -B clean verify` 均 235 tests 全绿（`verification/logs/r12-jdk17-verify.log`、`r12-jdk21-verify.log`）；Paper 26.4 + Folia 26.3 真实客户端矩阵全 PASS（`r12-server-matrix.log`、`server-matrix-20261222-005958-*`、`server-matrix-20261222-010524-*`），Paper 预生成世界关闭点池 7 个搜索样本 P50 229ms、P95 1255ms（`server-matrix-20261222-010725-*`）；Folia 冷世界实时搜索约 11s 受区块生成限制。
 
 2.3.3 最终实机/门禁记录：默认 **231 tests / 72 个默认测试类**；JDK17/JDK21 `clean verify`、JDK21 `-Psecurity`（SpotBugs 0、OSV 4 依赖 0 漏洞）、全新空仓库 verify（JAR 同哈希）、默认套件连续 3 轮、指定 6 类 26 tests 与定向回归 52 tests、许可证全部通过；Paper 26.4 + Folia 26.3 新版扁平配置真实首入矩阵场景 A/B 全 PASS（`verification/logs/r11-*`、`world-first-entry-20261221-223735-*`）。真实客户端全功能矩阵最终全 PASS（Paper 26.4 + Folia 26.3：首登、RTP、2 秒延迟 RTP 实测 10s/21s、权限拒绝与授权 `send`、`admin status/reload`、退服重进、DONE=1/H2，日志 `r11-server-matrix.log` 与 `server-matrix-20261221-233808-*`；早期环境失败现场保留不计入通过）；Velocity 代理三节点未在本轮另行复跑，不冒充本轮结果。最终 JDK21 JAR **5,730,945 字节**，SHA-256 `58022812089acdd9cce726c105de1055ef14479de50a3fa8b845bce15f6c6e22`（JDK21 干净构建与全新空仓库构建一致）。
 
@@ -88,7 +92,7 @@ mvn -B -Psecurity clean verify
 
 ## 安装
 
-1. 将 `target/XrWarp-2.3.4.jar` 放入服务端 `plugins/`，启动一次生成 `plugins/XrWarp/config.yml`、`worlds.yml` 与 `messages.yml`（已有文件不会被覆盖）。
+1. 将 `target/XrWarp-2.3.5.jar` 放入服务端 `plugins/`，启动一次生成 `plugins/XrWarp/config.yml`、`worlds.yml` 与 `messages.yml`（已有文件不会被覆盖）。
 2. 默认存储为本地 H2；多服部署请把所有节点切换到同一 MySQL/MariaDB 数据库。
 3. 按需开启 `modules.rtp` / `modules.join`、`rtp.animation`、`cross-server` 与 `redis`。
 4. 如需跨服，必须同时安装兼容代理（BungeeCord/Velocity 兼容插件消息通道，默认 `BungeeCord`）并配置 Redis；所有节点必须使用相同的 `redis.channel` 与 32 字节以上随机 `redis.shared-secret`。
@@ -155,7 +159,7 @@ teleport-delay:
   default-seconds: 0
   cancel-on-move: true
   cancel-on-damage: true
-  command-window-ms: 3000
+  command-window-seconds: 3.0
   cooldown-seconds: 3
   takeover:
     cmi:
@@ -173,11 +177,18 @@ rtp:
 # worlds.yml（一世界一配置块；复制整块改顶层世界名即可新增世界）
 world:
   rtp-enabled: true                  # 本世界随机传送开关
-  rtp-shape: circle
-  rtp-center-x: 0
-  rtp-center-z: 0
-  rtp-min-distance: 1000
-  rtp-max-distance: 7000
+  rtp-shape: square                  # circle / square / rectangle / polygon
+  rtp-min-x: 0                       # 方形/矩形；0..10000 = 10000×10000
+  rtp-max-x: 10000
+  rtp-min-z: 0
+  rtp-max-z: 10000
+  # 圆形写法：改 rtp-shape: circle，取消注释并忽略上面的方形边界
+  # rtp-center-x: 0
+  # rtp-center-z: 0
+  # rtp-min-distance: 1000
+  # rtp-max-distance: 7000
+  # 多边形写法：改 rtp-shape: polygon，取消注释（每行 "x,z"，至少 3 个）
+  # rtp-polygon: ["0,0", "10000,0", "10000,10000", "0,10000"]
   rtp-min-y: 30
   rtp-max-y: 200
   # rtp-pool-size: 12                # 不写跟随 config.yml 的 rtp.pool.target-size
@@ -186,15 +197,15 @@ world:
   rtp-cost: 0                        # 单世界费用；0 或不写免费，正数收费，不存在全局默认价格
 
   first-entry-enabled: false         # 本世界“首次进入”独立开关
-  first-entry-shape: square
-  first-entry-min-x: -5000           # square -5000..5000 = 10000×10000
-  first-entry-max-x: 5000
-  first-entry-min-z: -5000
-  first-entry-max-z: 5000
+  first-entry-shape: square          # 同样支持 circle / square / rectangle / polygon
+  first-entry-min-x: 0               # 方形/矩形；默认 0..10000 = 10000×10000
+  first-entry-max-x: 10000
+  first-entry-min-z: 0
+  first-entry-max-z: 10000
   first-entry-min-y: 30
   first-entry-max-y: 200
   first-entry-pool-size: 8
-  first-entry-timeout-ms: 3000
+  first-entry-timeout-seconds: 3.0   # 秒，支持 0.5..15.0 小数（旧 -ms 只读兼容）
   first-entry-send-message: true
 ```
 
@@ -209,7 +220,7 @@ world:
 启用条件：`cross-server.enabled: true`，且目标服在 `allowed-servers` 中（空列表表示仅校验目标服名格式）。各节点必须使用唯一 `server-id`、一致的 Redis 频道与共享密钥。
 
 - **结果协议**：请求方 A 发布 `REQ`；只有真正持有玩家的服 B 才向代理发送一次 `Connect` 并发布正向结果；目标服 C 本地没有该玩家时**不发布失败回包**，不抢先结算；重复/非持有者结果不会提前结算；无人持有只在超时后失败一次。审计记录最终真实结果（成功为 `SUCCESS`）；跨节点审计写入采用可移植的原子条件更新，状态只允许前进（`REQUESTED → SENT → SUCCESS/FAILED/TIMEOUT`），迟到的 `SENT` 不会把 `SUCCESS` 降级，并保留/回填玩家 UUID。
-- **Redis 订阅连接**：订阅 socket 不设置读超时（连接超时仍由 `timeout-ms` 控制），避免空闲超过读取超时后周期性断线重连造成跨服消息丢失窗口；关闭通过关闭 socket 非阻塞唤醒。
+- **Redis 订阅连接**：订阅 socket 不设置读超时（连接超时仍由 `timeout-seconds` 控制），避免空闲超过读取超时后周期性断线重连造成跨服消息丢失窗口；关闭通过关闭 socket 非阻塞唤醒。
 - **Redis 认证**：合法 `shared-secret` 至少 32 字节随机值，不能包含 `|` 或换行；所有消息使用 `XRW2` + HMAC-SHA256 签名并用 `MessageDigest.isEqual` 常量时间比较。共享密钥绝不出现在消息中。错误密钥、过期时间戳、重放消息都会拒绝并计数。
 - **弱/空密钥失败关闭**：当 `redis.enabled=true` 且密钥为空、过短、含非法字符时，Redis 协调被停用并记录告警，绝不退化为空密钥继续接收跨服消息。旧配置升级时请先配置强密钥再启用多服。
 - **网络前置**：Redis 仍应部署在受信任内网或启用 TLS/访问控制；插件签名不能替代网络隔离。建议使用 Redis ACL 限制频道与来源。
@@ -232,7 +243,7 @@ cross-server:
   proxy-channel: BungeeCord
   allowed-servers: [survival, event]
   request-cooldown-seconds: 5
-  request-timeout-ms: 5000
+  request-timeout-seconds: 5.0
 
 redis:
   enabled: true
@@ -281,7 +292,7 @@ XRS_MATRIX='Paper-26.4|/path/Paper-26.4|26.4;Folia-26.3|/path/Folia-26.3|26.3' \
 bash verification/run-cross-server-matrix.sh
 
 # 许可证与安全门禁
-bash verification/verify-license.sh target/XrWarp-2.3.4.jar
+bash verification/verify-license.sh target/XrWarp-2.3.5.jar
 mvn -B -Psecurity verify
 ```
 

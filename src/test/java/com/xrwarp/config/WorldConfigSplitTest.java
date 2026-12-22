@@ -37,9 +37,12 @@ public final class WorldConfigSplitTest {
         assertFalse(config.rtpRegions().containsKey("join"), "RTP 区域永远不能包含保留的 join");
         RegionSpec spec = config.rtpRegions().get("world");
         assertEquals("world", spec.world());
-        assertEquals(RegionSpec.Shape.CIRCLE, spec.shape());
-        assertEquals(1000, spec.minRadius());
-        assertEquals(7000, spec.maxRadius());
+        assertEquals(RegionSpec.Shape.SQUARE, spec.shape());
+        assertEquals(0, spec.minRadius());
+        assertEquals(5000, spec.maxRadius());
+        assertTrue(spec.contains(0, 0));
+        assertTrue(spec.contains(10000, 10000));
+        assertFalse(spec.contains(10001, 10000));
         assertEquals(30, spec.minY());
         assertEquals(200, spec.maxY());
         assertTrue(config.regions().containsKey("join"));
@@ -89,7 +92,7 @@ public final class WorldConfigSplitTest {
         yaml.set("teleport-delay.default-seconds", 99999);
         yaml.set("teleport-delay.cancel-on-move", false);
         yaml.set("teleport-delay.cancel-on-damage", false);
-        yaml.set("teleport-delay.command-window-ms", 50);
+        yaml.set("teleport-delay.command-window-seconds", 0.05);
         yaml.set("teleport-delay.cooldown-seconds", 9999);
         yaml.set("teleport-delay.takeover.cmi.enabled", true);
         yaml.set("teleport-delay.takeover.cmi.commands", false);
@@ -395,9 +398,9 @@ public final class WorldConfigSplitTest {
     void invalidMessagesPositionFallsBackToActionbarWithClampedTitleTimes() {
         YamlConfiguration yaml = TestSupport.defaultYaml();
         yaml.set("messages.position", "bogus");
-        yaml.set("messages.title.fade-in-ms", 99999);
-        yaml.set("messages.title.stay-ms", 1);
-        yaml.set("messages.title.fade-out-ms", -10);
+        yaml.set("messages.title.fade-in-seconds", 99.999);
+        yaml.set("messages.title.stay-seconds", 0.001);
+        yaml.set("messages.title.fade-out-seconds", -0.01);
         XrConfig config = TestSupport.config(yaml).config();
         assertEquals(Messages.DisplayPosition.ACTIONBAR, config.messageSettings().position());
         assertEquals(10_000, config.messageSettings().titleFadeInMs());

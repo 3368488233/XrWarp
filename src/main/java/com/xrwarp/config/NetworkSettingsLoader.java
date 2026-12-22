@@ -56,7 +56,9 @@ final class NetworkSettingsLoader {
                 timezone,
                 maxPool,
                 minIdle,
-                clamp(cfg.getInt("storage.pool.connection-timeout-ms", 5000), 500, 60_000)
+                ConfigDurations.millis(plugin, cfg,
+                        "storage.pool.connection-timeout-seconds", "storage.pool.connection-timeout-ms",
+                        5.0, 500, 60_000, "storage.pool.connection-timeout-seconds")
         );
         storageCache = built;
         return built;
@@ -114,7 +116,9 @@ final class NetworkSettingsLoader {
                 clamp(cfg.getInt("integrations.cooldown-seconds", 3), 0, 600),
                 cfg.getBoolean("integrations.ignore-combat", true),
                 arrival,
-                clamp(cfg.getInt("integrations.command-window-ms", 3000), 200, 10_000)
+                ConfigDurations.millis(plugin, cfg,
+                        "integrations.command-window-seconds", "integrations.command-window-ms",
+                        3.0, 200, 10_000, "integrations.command-window-seconds")
         );
         integrationCache = built;
         return built;
@@ -137,7 +141,9 @@ final class NetworkSettingsLoader {
                 trim(cfg.getString("cross-server.proxy-channel", "BungeeCord")),
                 Collections.unmodifiableSet(allowed),
                 clamp(cfg.getInt("cross-server.request-cooldown-seconds", 5), 0, 3600),
-                clamp(cfg.getInt("cross-server.request-timeout-ms", 5000), 1000, 60_000),
+                ConfigDurations.millis(plugin, cfg,
+                        "cross-server.request-timeout-seconds", "cross-server.request-timeout-ms",
+                        5.0, 1000, 60_000, "cross-server.request-timeout-seconds"),
                 clamp(cfg.getInt("cross-server.heartbeat-seconds", 15), 5, 300)
         );
         crossServerCache = built;
@@ -153,7 +159,9 @@ final class NetworkSettingsLoader {
                 clamp(cfg.getInt("redis.port", 6379), 1, 65535),
                 cfg.getString("redis.password", ""),
                 clamp(cfg.getInt("redis.database", 0), 0, 15),
-                clamp(cfg.getInt("redis.timeout-ms", 3000), 500, 30_000),
+                ConfigDurations.millis(plugin, cfg,
+                        "redis.timeout-seconds", "redis.timeout-ms",
+                        3.0, 500, 30_000, "redis.timeout-seconds"),
                 trim(cfg.getString("redis.channel", "xrwarp:network")),
                 trim(cfg.getString("redis.shared-secret", ""))
         );

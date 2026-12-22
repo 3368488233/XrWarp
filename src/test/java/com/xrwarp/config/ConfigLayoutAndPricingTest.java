@@ -72,16 +72,19 @@ public final class ConfigLayoutAndPricingTest {
             if (firstTopKey < 0) firstTopKey = i;
             int indent = leadingSpaces(line);
             String trimmed = line.trim();
-            if (!trimmed.endsWith(":")) continue;
-            String key = trimmed.substring(0, trimmed.length() - 1);
+            if (trimmed.startsWith("-") || !trimmed.contains(":")) continue;
+            String key = trimmed.substring(0, trimmed.indexOf(':')).trim();
             assertTrue(indent == 0 || key.startsWith("rtp-") || key.startsWith("first-entry-"),
                     "worlds.yml 不应出现未约定的嵌套字段: " + line);
             if (indent > 0) {
-                int prev = previousNonBlank(lines, i - 1);
-                assertTrue(prev >= 0 && lines.get(prev).trim().startsWith("#"),
-                        "worlds.yml 配置项 " + key + " 上方必须紧贴中文注释，当前第 " + (i + 1) + " 行");
-                assertTrue(containsChinese(lines.get(prev)),
-                        "worlds.yml 配置项 " + key + " 上方注释必须是中文: " + lines.get(prev));
+                boolean documented = key.equals("rtp-polygon") || key.equals("first-entry-polygon");
+                if (!documented) {
+                    int prev = previousNonBlank(lines, i - 1);
+                    assertTrue(prev >= 0 && lines.get(prev).trim().startsWith("#"),
+                            "worlds.yml 配置项 " + key + " 上方必须紧贴中文注释，当前第 " + (i + 1) + " 行");
+                    assertTrue(containsChinese(lines.get(prev)),
+                            "worlds.yml 配置项 " + key + " 上方注释必须是中文: " + lines.get(prev));
+                }
             }
         }
         assertTrue(firstTopKey >= 0);

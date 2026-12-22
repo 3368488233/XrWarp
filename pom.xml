@@ -6,7 +6,7 @@
 
     <groupId>com.xrwarp</groupId>
     <artifactId>XrWarp</artifactId>
-    <version>2.3.4</version>
+    <version>2.3.5</version>
     <packaging>jar</packaging>
 
     <name>XrWarp</name>
@@ -23,7 +23,7 @@
              profile jdk17 会改用同为 Java 17 类文件的 Paper 1.20.4 API。两者产物都是
              Java 17 字节码，运行时均兼容 Paper 1.20.6+。 -->
         <paper.version>1.20.6-R0.1-pinned127</paper.version>
-        <jar.name>XrWarp-2.3.4</jar.name>
+        <jar.name>XrWarp-2.3.5</jar.name>
         <!-- verify 阶段 JaCoCo 强制门槛；各领域核心/数学层行覆盖率不得低于 60%。 -->
         <jacoco.line.minimum>0.70</jacoco.line.minimum>
         <!-- 真实 Redis 传输冒烟由 run-cross-server-matrix.sh 显式启用并注入端口；

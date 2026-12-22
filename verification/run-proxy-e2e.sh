@@ -86,15 +86,16 @@ text = text.replace("cross-server:\n  # 是否启用跨服传送；关闭后 /xr
 text = text.replace("  server-id: server-1", f"  server-id: {sid}")
 text = text.replace("  allowed-servers: []", "  allowed-servers:\n    - a\n    - b\n    - c")
 text = text.replace("  request-cooldown-seconds: 5", "  request-cooldown-seconds: 0")
-text = text.replace("  request-timeout-ms: 5000", "  request-timeout-ms: 4000")
+text = text.replace("  request-timeout-seconds: 5.0", "  request-timeout-seconds: 4.0")
 _ridx = text.index("\nredis:\n")
 _head, _redis = text[:_ridx], text[_ridx:]
 _redis = _redis.replace("  enabled: false", "  enabled: true", 1)
 text = _head + _redis
 text = text.replace("  port: 6379", "  port: 6380")
 text = text.replace('  shared-secret: ""', '  shared-secret: "0123456789abcdef0123456789abcdef"')
-text = text.replace("  pool:\n    # 是否启用后台预检点池。true：玩家取点几乎即时；false：RTP 与首次进服都现场实时搜索。\n    # 关掉点池只影响速度，不影响功能；首次进服的搜索预算仍受 join.prepare-timeout-ms 约束。\n    enabled: true",
-                    "  pool:\n    # 是否启用后台预检点池。true：玩家取点几乎即时；false：RTP 与首次进服都现场实时搜索。\n    # 关掉点池只影响速度，不影响功能；首次进服的搜索预算仍受 join.prepare-timeout-ms 约束。\n    enabled: false")
+text, n_pool = re.subn(r'(?m)^(  pool:\n(?:    #.*\n)*    enabled: )true$', r'\g<1>false', text, count=1)
+if n_pool != 1:
+    raise SystemExit('无法关闭 RTP 点池用于代理跨服验证')
 assert f"server-id: {sid}" in text and "type: mysql" in text and "port: 6380" in text and "join: false" in text
 _ridx2 = text.index("\nredis:\n")
 assert "  enabled: true" in text[_ridx2:_ridx2+500]

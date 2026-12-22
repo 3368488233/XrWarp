@@ -219,9 +219,15 @@ public final class XrConfig {
         }
         String prefix = next.getString("messages.prefix", "&b[XrWarp] &r");
         if (prefix == null) prefix = "&b[XrWarp] &r";
-        int fadeIn = clampInt(next.getInt("messages.title.fade-in-ms", 0), 0, 10_000);
-        int stay = clampInt(next.getInt("messages.title.stay-ms", 1500), 100, 60_000);
-        int fadeOut = clampInt(next.getInt("messages.title.fade-out-ms", 300), 0, 10_000);
+        int fadeIn = ConfigDurations.millis(plugin, next,
+                "messages.title.fade-in-seconds", "messages.title.fade-in-ms",
+                0.0, 0, 10_000, "messages.title.fade-in-seconds");
+        int stay = ConfigDurations.millis(plugin, next,
+                "messages.title.stay-seconds", "messages.title.stay-ms",
+                1.5, 100, 60_000, "messages.title.stay-seconds");
+        int fadeOut = ConfigDurations.millis(plugin, next,
+                "messages.title.fade-out-seconds", "messages.title.fade-out-ms",
+                0.3, 0, 10_000, "messages.title.fade-out-seconds");
         return new Messages.Settings(position, prefix, fadeIn, stay, fadeOut);
     }
 
@@ -461,9 +467,39 @@ public final class XrConfig {
     public record CooldownModifier(String permission, CooldownMode mode, double value, int priority) {
     }
 
+    /**
+     * 全服首次进服设置。{@code region} 是真正参与选点与预检的区域定义，
+     * 支持 circle / square / rectangle / polygon 四种形状；其余字段是从区域
+     * 与全局设置投影出的兼容访问器，旧调用方无需改动。
+     */
     public record JoinSettings(String world, int centerX, int centerZ, int minDistance,
                                int maxDistance, int minY, int maxY, int prepareTimeoutMs,
-                               boolean setRespawn, boolean sendMessage, int poolSize) {
+                               boolean setRespawn, boolean sendMessage, int poolSize,
+                               RegionSpec region) {
+
+        public JoinSettings {
+            if (region == null) throw new IllegalArgumentException("join region 不能为空");
+        }
+
+        /** 旧签名兼容：未提供区域时按旧版圆形语义生成区域。 */
+        public JoinSettings(String world, int centerX, int centerZ, int minDistance,
+                            int maxDistance, int minY, int maxY, int prepareTimeoutMs,
+                            boolean setRespawn, boolean sendMessage, int poolSize) {
+            this(world, centerX, centerZ, minDistance, maxDistance, minY, maxY,
+                    prepareTimeoutMs, setRespawn, sendMessage, poolSize,
+                    RegionSpec.builder("join", world)
+                            .shape(RegionSpec.Shape.CIRCLE)
+                            .spread(RegionSpec.Spread.UNIFORM)
+                            .center(centerX, centerZ)
+                            .radius(minDistance, maxDistance)
+                            .pool(poolSize, 1, 1)
+                            .height(minY, maxY)
+                            .build());
+        }
+
+        public RegionSpec.Shape shape() {
+            return region.shape();
+        }
     }
 
     public record RtpWorld(String worldName, int centerX, int centerZ, int minDistance,

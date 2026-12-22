@@ -52,7 +52,9 @@ final class WorldSettingsLoader {
             String regionId = "first-entry:" + world;
             RegionSpec region = buildRegion(regionId, section, pool, defaultMinY, defaultMaxY,
                     0, 7000, Math.max(1, Math.min(8, pool.targetSize())));
-            int timeoutMs = clamp(section.getInt("timeout-ms", 3000), 500, 15_000);
+            int timeoutMs = ConfigDurations.millis(plugin, section,
+                    "timeout-seconds", "timeout-ms", 3.0, 500, 15_000,
+                    "first-entry:" + world + ".first-entry-timeout-seconds");
             out.put(regionId, new XrConfig.WorldFirstEntrySettings(world, regionId, world,
                     region, section.getBoolean("send-message", true), timeoutMs));
             flatWorlds.add(world.toLowerCase(Locale.ROOT));
@@ -77,7 +79,9 @@ final class WorldSettingsLoader {
         String regionId = "first-entry:" + id;
         RegionSpec region = buildRegion(regionId, section, pool, defaultMinY, defaultMaxY,
                 0, 7000, Math.max(1, Math.min(8, pool.targetSize())));
-        int timeoutMs = clamp(section.getInt("timeout-ms", 3000), 500, 15_000);
+        int timeoutMs = ConfigDurations.millis(plugin, section,
+                "timeout-seconds", "timeout-ms", 3.0, 500, 15_000,
+                "first-entry:" + id + ".timeout-seconds");
         out.put(regionId, new XrConfig.WorldFirstEntrySettings(id, regionId, world,
                 region, section.getBoolean("send-message", true), timeoutMs));
     }
@@ -411,21 +415,49 @@ final class WorldSettingsLoader {
         return immutable;
     }
 
-    private RegionSpec buildRegion(String id, ConfigurationSection section,
-                                   XrConfig.PoolSettings pool,
-                                   int defaultMinY, int defaultMaxY) {
+    RegionSpec buildRegion(String id, ConfigurationSection section,
+                           XrConfig.PoolSettings pool,
+                           int defaultMinY, int defaultMaxY) {
         return buildRegion(id, section, pool, defaultMinY, defaultMaxY, 1000, 7000,
-                pool.targetSize());
+                pool.targetSize(), "circle");
     }
 
-    private RegionSpec buildRegion(String id, ConfigurationSection section,
-                                   XrConfig.PoolSettings pool,
-                                   int defaultMinY, int defaultMaxY,
-                                   int defaultMinRadius, int defaultMaxRadius,
-                                   int defaultPoolSize) {
-        String world = trimWorld(section.getString("world", id));
-        if (world.isEmpty()) world = id;
-        RegionSpec.Shape shape = shapeOf(section.getString("shape", "circle"));
+    RegionSpec buildRegion(String id, ConfigurationSection section,
+                           XrConfig.PoolSettings pool,
+                           int defaultMinY, int defaultMaxY,
+                           int defaultMinRadius, int defaultMaxRadius,
+                           int defaultPoolSize) {
+        return buildRegion(id, section, pool, defaultMinY, defaultMaxY,
+                defaultMinRadius, defaultMaxRadius, defaultPoolSize, "circle");
+    }
+
+    /**
+     * 构建区域。{@code defaultShapeWhenMissing} 用于区分“新配置显式写了 shape”与
+     * “旧配置完全没写 shape”：旧 join 缺 shape 时仍按圆形兼容，不能被资源默认值带走。
+     */
+    RegionSpec buildRegion(String id, ConfigurationSection section,
+                           XrConfig.PoolSettings pool,
+                           int defaultMinY, int defaultMaxY,
+                           int defaultMinRadius, int defaultMaxRadius,
+                           int defaultPoolSize, String defaultShapeWhenMissing) {
+        return buildRegion(id, section, pool, defaultMinY, defaultMaxY,
+                defaultMinRadius, defaultMaxRadius, defaultPoolSize,
+                defaultShapeWhenMissing, id);
+    }
+
+    RegionSpec buildRegion(String id, ConfigurationSection section,
+                           XrConfig.PoolSettings pool,
+                           int defaultMinY, int defaultMaxY,
+                           int defaultMinRadius, int defaultMaxRadius,
+                           int defaultPoolSize, String defaultShapeWhenMissing,
+                           String defaultWorldWhenMissing) {
+        String fallbackWorld = defaultWorldWhenMissing == null || defaultWorldWhenMissing.isBlank()
+                ? id : defaultWorldWhenMissing.trim();
+        String world = trimWorld(section.getString("world", fallbackWorld));
+        if (world.isEmpty()) world = fallbackWorld;
+        String shapeRaw = section.contains("shape", true)
+                ? section.getString("shape", defaultShapeWhenMissing) : defaultShapeWhenMissing;
+        RegionSpec.Shape shape = shapeOf(shapeRaw, defaultShapeWhenMissing);
         RegionSpec.Spread spread = spreadOf(section.getString("spread", "uniform"));
         int minY = section.getInt("min-y", defaultMinY);
         int maxY = section.getInt("max-y", defaultMaxY);
@@ -441,10 +473,10 @@ final class WorldSettingsLoader {
         if (shape == RegionSpec.Shape.SQUARE && hasSquareBounds(section)) {
             // 允许方形直接写 min-x/min-z/max-x/max-z（例如 -5000..5000 = 10000×10000）。
             // 内部仍转换为切比雪夫 center/radius，保持既有 square 数学语义与单测不变。
-            int minX = clamp(section.getInt("min-x", -7000), -30_000_000, 30_000_000);
-            int maxX = clamp(section.getInt("max-x", 7000), -30_000_000, 30_000_000);
-            int minZ = clamp(section.getInt("min-z", -7000), -30_000_000, 30_000_000);
-            int maxZ = clamp(section.getInt("max-z", 7000), -30_000_000, 30_000_000);
+            int minX = clamp(section.getInt("min-x", 0), -30_000_000, 30_000_000);
+            int maxX = clamp(section.getInt("max-x", 10_000), -30_000_000, 30_000_000);
+            int minZ = clamp(section.getInt("min-z", 0), -30_000_000, 30_000_000);
+            int maxZ = clamp(section.getInt("max-z", 10_000), -30_000_000, 30_000_000);
             if (maxX < minX) { int swap = minX; minX = maxX; maxX = swap; }
             if (maxZ < minZ) { int swap = minZ; minZ = maxZ; maxZ = swap; }
             int width = maxX - minX;
@@ -565,12 +597,16 @@ final class WorldSettingsLoader {
         return value == null ? "" : value.trim();
     }
 
-    private static RegionSpec.Shape shapeOf(String value) {
+    private static RegionSpec.Shape shapeOf(String value, String fallback) {
         try {
-            return RegionSpec.Shape.valueOf(value == null ? "CIRCLE"
+            return RegionSpec.Shape.valueOf(value == null ? fallback.toUpperCase(Locale.ROOT)
                     : value.trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
-            return RegionSpec.Shape.CIRCLE;
+            try {
+                return RegionSpec.Shape.valueOf(fallback.toUpperCase(Locale.ROOT));
+            } catch (IllegalArgumentException ignored) {
+                return RegionSpec.Shape.CIRCLE;
+            }
         }
     }
 

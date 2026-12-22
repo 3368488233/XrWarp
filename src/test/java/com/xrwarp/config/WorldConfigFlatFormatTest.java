@@ -43,9 +43,15 @@ public final class WorldConfigFlatFormatTest {
         RegionSpec world = config.rtpRegions().get("world");
         assertNotNull(world);
         assertEquals("world", world.world());
-        assertEquals(RegionSpec.Shape.CIRCLE, world.shape());
-        assertEquals(1000, world.minRadius());
-        assertEquals(7000, world.maxRadius());
+        assertEquals(RegionSpec.Shape.SQUARE, world.shape());
+        assertEquals(5000, world.centerX());
+        assertEquals(5000, world.centerZ());
+        assertEquals(0, world.minRadius());
+        assertEquals(5000, world.maxRadius());
+        assertTrue(world.contains(0, 0));
+        assertTrue(world.contains(10000, 10000));
+        assertFalse(world.contains(-1, 0));
+        assertFalse(world.contains(10001, 5000));
         assertEquals(30, world.minY());
         assertEquals(200, world.maxY());
         assertFalse(config.rtpRegions().containsKey("world_nether"), "默认下界 RTP 应关闭");
@@ -93,7 +99,7 @@ public final class WorldConfigFlatFormatTest {
         worlds.set("world.first-entry-min-y", 40);
         worlds.set("world.first-entry-max-y", 180);
         worlds.set("world.first-entry-pool-size", 6);
-        worlds.set("world.first-entry-timeout-ms", 2500);
+        worlds.set("world.first-entry-timeout-seconds", 2.5);
         worlds.set("world.first-entry-send-message", false);
         worlds.set("world.first-entry-biomes", List.of("plains"));
 

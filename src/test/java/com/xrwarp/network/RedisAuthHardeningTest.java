@@ -160,7 +160,7 @@ public final class RedisAuthHardeningTest {
         yaml.set("redis.port", port);
         yaml.set("redis.channel", CHANNEL);
         yaml.set("redis.shared-secret", secret);
-        yaml.set("redis.timeout-ms", 400);
+        yaml.set("redis.timeout-seconds", 0.4);
         Plugin plugin = TestSupport.fakePlugin(yaml);
         XrConfig config = new XrConfig(plugin);
         Logger logger = Logger.getLogger("XrWarpRedisAuthTest");
