@@ -209,7 +209,9 @@ final class AnimationWatchdog {
                 scheduler.runAtEntityLater(animation.player,
                         () -> CmiBackBridge.setBackLocation(animation.player, animation.origin),
                         delay);
-            } catch (RuntimeException | LinkageError suppressedError) { com.xrwarp.util.CatchLog.suppressed("AnimationWatchdog", "可选兼容或清理路径", suppressedError);// 玩家已离线/调度器关闭：直接跳过，不影响成功结算。
+            } catch (RuntimeException | LinkageError suppressedError) {
+                com.xrwarp.util.CatchLog.suppressed("AnimationWatchdog", "可选兼容或清理路径", suppressedError);
+                // 玩家已离线/调度器关闭：直接跳过，不影响成功结算。
             }
         }
     }

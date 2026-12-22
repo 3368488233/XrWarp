@@ -54,10 +54,17 @@ public final class ArchitectureGuardTest {
                 if (text.contains("catch (Throwable ignored")) {
                     violations.add(file + " 仍存在静默 catch (Throwable ignored)");
                 }
-                for (String line : text.split("\n")) {
-                    if (line.contains("catch (Throwable suppressedError)")
-                            && !line.contains("CatchLog.suppressed(")) {
-                        violations.add(file + " 可选 Throwable 捕获缺少限流日志");
+                String[] lines = text.split("\n");
+                for (int i = 0; i < lines.length; i++) {
+                    String line = lines[i];
+                    if (line.contains("catch (Throwable suppressedError)")) {
+                        StringBuilder block = new StringBuilder();
+                        for (int j = i; j < Math.min(lines.length, i + 6); j++) {
+                            block.append(lines[j]).append('\n');
+                        }
+                        if (!block.toString().contains("CatchLog.suppressed(")) {
+                            violations.add(file + " 可选 Throwable 捕获缺少限流日志");
+                        }
                     }
                     if (line.contains("Class.forName(\"net.minecraft")
                             && !file.getFileName().toString().equals("NmsVersionAdapter.java")) {

@@ -36,9 +36,18 @@ public final class AnimationRecoveryStore {
 
     private final Path file;
     private final Map<UUID, Entry> entries = new LinkedHashMap<>();
+    private volatile boolean available = true;
 
     public AnimationRecoveryStore(Path file) {
         this.file = file;
+    }
+
+    public boolean available() {
+        return available;
+    }
+
+    void markUnavailable() {
+        available = false;
     }
 
     /**
@@ -59,6 +68,7 @@ public final class AnimationRecoveryStore {
             return true;
         } catch (IOException e) {
             entries.clear();
+            available = false;
             return false;
         }
     }

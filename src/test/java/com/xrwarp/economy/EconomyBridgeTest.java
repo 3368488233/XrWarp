@@ -173,6 +173,166 @@ public final class EconomyBridgeTest {
                 });
     }
 
+    @Test
+    void receiptCredentialsCoverProviderIdsBalanceFallbackAndUnknownOutcomes() throws Exception {
+        Plugin vault = Fakes.fakePlugin("Vault", true);
+        Runnable restore = Fakes.installServer(new HashMap<>(), new HashMap<>(),
+                Map.of("Vault", vault), servicesManager(vault, null));
+        try {
+            Plugin plugin = Fakes.plugin(Fakes.tempFolder(), TestSupport.defaultYaml());
+            EconomyBridge bridge = new EconomyBridge(plugin);
+            Fakes.FakePlayer player = new Fakes.FakePlayer(UUID.randomUUID(), "Receipt",
+                    Fakes.world("world").proxy(), 0, 64, 0, 0, 0);
+            ReceiptProvider raw = new ReceiptProvider();
+            setField(bridge, "economy", raw);
+            setField(bridge, "getBalanceMethod", ReceiptProvider.class.getMethod("getBalance", OfflinePlayer.class));
+            setField(bridge, "withdrawMethod", ReceiptProvider.class.getMethod("withdrawPlayer", OfflinePlayer.class, double.class));
+            setField(bridge, "depositMethod", ReceiptProvider.class.getMethod("depositPlayer", OfflinePlayer.class, double.class));
+            setField(bridge, "transactionSuccessMethod", Receipt.class.getMethod("transactionSuccess"));
+
+            assertEquals(50.0, bridge.queryBalance(player.proxy()), 1e-9);
+            EconomyBridge.WithdrawReceipt tx = bridge.withdrawReceipt(player.proxy(), 10, "op-1");
+            assertEquals(EconomyBridge.WithdrawOutcome.SUCCESS, tx.outcome());
+            assertTrue(tx.providerCredential());
+            assertEquals("tx-123", tx.credential());
+            assertTrue(tx.receipt().success());
+
+            raw.response = new PlainResponse(true);
+            EconomyBridge.WithdrawReceipt digest = bridge.withdrawReceipt(player.proxy(), 5, "op-2");
+            assertEquals(EconomyBridge.WithdrawOutcome.SUCCESS, digest.outcome());
+            assertFalse(digest.providerCredential());
+            assertTrue(digest.credential().startsWith("withdraw:"));
+
+            raw.response = new TxResponse("dep-tx");
+            EconomyBridge.Receipt dep = bridge.depositReceipt(player.proxy(), 5, "op-3");
+            assertTrue(dep.success());
+            assertTrue(dep.providerCredential());
+            assertEquals("dep-tx", dep.credential());
+            raw.response = new PlainResponse(true);
+            EconomyBridge.Receipt depDigest = bridge.depositReceipt(player.proxy(), 3, "op-4");
+            assertTrue(depDigest.success());
+            assertFalse(depDigest.providerCredential());
+            assertTrue(depDigest.credential().startsWith("deposit:"));
+
+            EconomyBridge.WithdrawReceipt zero = bridge.withdrawReceipt(player.proxy(), 0, "op\t5");
+            assertEquals(EconomyBridge.WithdrawOutcome.SUCCESS, zero.outcome());
+            assertTrue(zero.credential().startsWith("zero:"));
+            assertTrue(bridge.depositReceipt(player.proxy(), 0, "op-6").success());
+
+            raw.response = new BalanceOnlyResponse(9.5);
+            EconomyBridge.WithdrawReceipt balanceCred = bridge.withdrawReceipt(player.proxy(), 1, "op-7");
+            assertTrue(balanceCred.providerCredential());
+            assertEquals("balance:9.5", balanceCred.credential());
+
+            raw.response = new ThrowingResponse();
+            assertEquals(EconomyBridge.WithdrawOutcome.UNKNOWN,
+                    bridge.withdrawReceipt(player.proxy(), 1, "op-8").outcome());
+            assertFalse(bridge.depositReceipt(player.proxy(), 1, "op-9").success());
+
+            raw.response = new TxThrowResponse();
+            EconomyBridge.WithdrawReceipt extractFallback = bridge.withdrawReceipt(player.proxy(), 1, "op-10");
+            assertEquals(EconomyBridge.WithdrawOutcome.SUCCESS, extractFallback.outcome());
+            assertFalse(extractFallback.providerCredential());
+            assertTrue(extractFallback.credential().startsWith("withdraw:"));
+
+            raw.response = new PlainResponse(false);
+            assertEquals(EconomyBridge.WithdrawOutcome.REJECTED,
+                    bridge.withdrawReceipt(player.proxy(), 1, "op-11").outcome());
+
+            raw.throwWithdraw = true;
+            assertEquals(EconomyBridge.WithdrawOutcome.UNKNOWN,
+                    bridge.withdrawReceipt(player.proxy(), 1, "op-12").outcome());
+            raw.throwWithdraw = false;
+
+            raw.response = null;
+            assertEquals(EconomyBridge.WithdrawOutcome.UNKNOWN,
+                    bridge.withdrawReceipt(player.proxy(), 1, "op-13").outcome());
+            assertFalse(bridge.depositReceipt(player.proxy(), 1, "op-14").success());
+
+            raw.balanceMode = "throw";
+            assertEquals(null, bridge.queryBalance(player.proxy()));
+            raw.balanceMode = "nan";
+            assertEquals(null, bridge.queryBalance(player.proxy()));
+            raw.balanceMode = "string";
+            assertEquals(null, bridge.queryBalance(player.proxy()));
+            raw.balanceMode = "ok";
+            assertEquals(null, bridge.queryBalance(null));
+            raw.throwDeposit = true;
+            assertFalse(bridge.depositReceipt(player.proxy(), 1, "op-15").success());
+            raw.throwDeposit = false;
+
+            // 无经济服务时扣费按 UNKNOWN 保留未决，不能当作未扣款。
+            setField(bridge, "economy", null);
+            assertEquals(EconomyBridge.WithdrawOutcome.UNKNOWN,
+                    bridge.withdrawReceipt(player.proxy(), 1, "op-16").outcome());
+            assertFalse(bridge.depositReceipt(player.proxy(), 1, "op-17").success());
+        } finally {
+            restore.run();
+        }
+    }
+
+    private static void setField(Object target, String name, Object value) throws Exception {
+        java.lang.reflect.Field field = target.getClass().getDeclaredField(name);
+        field.setAccessible(true);
+        field.set(target, value);
+    }
+
+    public interface Receipt {
+        boolean transactionSuccess();
+    }
+
+    public static final class PlainResponse implements Receipt {
+        private final boolean success;
+        PlainResponse(boolean success) { this.success = success; }
+        @Override public boolean transactionSuccess() { return success; }
+    }
+
+    public static final class TxResponse implements Receipt {
+        private final String tx;
+        TxResponse(String tx) { this.tx = tx; }
+        @Override public boolean transactionSuccess() { return true; }
+        public String getTransactionId() { return tx; }
+    }
+
+    public static final class BalanceOnlyResponse implements Receipt {
+        private final Number balance;
+        BalanceOnlyResponse(Number balance) { this.balance = balance; }
+        @Override public boolean transactionSuccess() { return true; }
+        public Number balance() { return balance; }
+    }
+
+    public static final class ThrowingResponse implements Receipt {
+        @Override public boolean transactionSuccess() { throw new IllegalStateException("parse"); }
+    }
+
+    public static final class TxThrowResponse implements Receipt {
+        @Override public boolean transactionSuccess() { return true; }
+        public String getTransactionId() { throw new IllegalStateException("tx"); }
+    }
+
+    public static final class ReceiptProvider {
+        String balanceMode = "ok";
+        boolean throwWithdraw;
+        boolean throwDeposit;
+        Receipt response = new TxResponse("tx-123");
+        public Object getBalance(OfflinePlayer player) {
+            return switch (balanceMode) {
+                case "throw" -> throw new IllegalStateException("balance");
+                case "nan" -> Double.NaN;
+                case "string" -> "oops";
+                default -> 50.0;
+            };
+        }
+        public Object withdrawPlayer(OfflinePlayer player, double amount) {
+            if (throwWithdraw) throw new IllegalStateException("withdraw");
+            return response;
+        }
+        public Object depositPlayer(OfflinePlayer player, double amount) {
+            if (throwDeposit) throw new IllegalStateException("deposit");
+            return response;
+        }
+    }
+
     private static final class FakeEconomy {
         double balance = 50.0;
         boolean withdrawSuccess = true;

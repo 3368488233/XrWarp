@@ -30,20 +30,34 @@ final class FirstJoinSpawnApi {
     }
 
     static FirstJoinSpawnApi probe(Logger logger) {
+        Class<?> eventClass;
+        Class<?> connectionClass;
+        Class<?> profileClass;
         try {
-            Class<?> eventClass = Class.forName(
+            eventClass = Class.forName(
                     "io.papermc.paper.event.player.AsyncPlayerSpawnLocationEvent");
-            Class<?> connectionClass = Class.forName(
+            connectionClass = Class.forName(
                     "io.papermc.paper.connection.PlayerConfigurationConnection");
-            Class<?> profileClass = Class.forName("com.destroystokyo.paper.profile.PlayerProfile");
+            profileClass = Class.forName("com.destroystokyo.paper.profile.PlayerProfile");
+        } catch (ClassNotFoundException | NoClassDefFoundError missing) {
+            logger.log(Level.FINE, "服务端不提供 Paper 异步出生事件，降级旧版出生事件。", missing);
+            return null;
+        } catch (Throwable unavailable) {
+            logger.log(Level.WARNING, "Paper 异步出生事件加载失败，显式降级旧版出生事件："
+                    + unavailable.getMessage(), unavailable);
+            return null;
+        }
+        try {
             return new FirstJoinSpawnApi(
                     eventClass.getMethod("isNewPlayer"),
                     eventClass.getMethod("getConnection"),
                     eventClass.getMethod("setSpawnLocation", Location.class),
                     connectionClass.getMethod("getProfile"),
                     profileClass.getMethod("getId"));
-        } catch (Throwable unavailable) {
-            logger.log(Level.FINE, "异步出生事件不可用，尝试旧版出生事件。", unavailable);
+        } catch (Throwable bindingFailure) {
+            logger.log(Level.WARNING, "Paper 异步出生事件类存在但方法签名绑定失败，"
+                    + "显式降级旧版出生事件（首次落点改由旧版 SpawnLocation 事件处理）："
+                    + bindingFailure.getMessage(), bindingFailure);
             return null;
         }
     }

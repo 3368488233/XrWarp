@@ -30,6 +30,12 @@ if [ -z "$JAVA_BIN" ]; then
     JAVA_BIN="$(command -v java)"
   fi
 fi
+build_matrix_plugin() {
+  local out="$1"
+  [ -f "$out" ] && return 0
+  bash "$ROOT/verification/build-matrix-plugin.sh" "$out" >/dev/null
+}
+
 MATRIX="${XRS_MATRIX:-Paper-26.4|/home/user/tools/server264|26.4;Folia-26.3|/home/user/xrs-test-folia|26.3}"
 LOG_DIR="$ROOT/verification/logs"
 mkdir -p "$LOG_DIR"
@@ -196,11 +202,13 @@ run_one() {
   rm -rf "$work/plugins" "$work/logs" "$work/config" "$work/world/playerdata" "$work/world/advancements" "$work/world/stats" 2>/dev/null || true
   mkdir -p "$work/plugins/XrWarp"
   cp "$JAR" "$work/plugins/XrWarp.jar"
-  local extra_plugins="${XRS_EXTRA_PLUGINS:-$ROOT/verification/matrix-test-plugin}"
-  if [ -d "$extra_plugins" ]; then
-    for jar in "$extra_plugins"/*.jar; do
+  if [ -n "${XRS_EXTRA_PLUGINS:-}" ]; then
+    for jar in "$XRS_EXTRA_PLUGINS"/*.jar; do
       [ -f "$jar" ] && cp -a "$jar" "$work/plugins/"
     done
+  else
+    build_matrix_plugin "$TMP_ROOT/MatrixGrant-built.jar"
+    cp -a "$TMP_ROOT/MatrixGrant-built.jar" "$work/plugins/MatrixGrant.jar"
   fi
   local server_jar="$work/paper.jar"
   [ -f "$server_jar" ] || server_jar="$work/folia.jar"
@@ -373,7 +381,15 @@ PY
     kill "$client_pid" 2>/dev/null || true; kill "$server_pid" 2>/dev/null || true
     return 1
   fi
-  echo "[${label}] 首次进服 PASS：$(grep -m1 '你已在新世界安家' "$client_log" | tail -1)"
+  echo "[${label}] 首次进服落点 PASS：$(grep -m1 '你已在新世界安家' "$client_log" | tail -1)"
+  send_chat "/xrwarp"
+  if ! wait_file_grep "$client_log" '随机传送；' 10; then
+    echo "命令可见性断言失败：/xrwarp 用法提示未出现" >&2
+    grep -E '\[CHAT\]' "$client_log" | tail -15 >&2 || true
+    kill "$client_pid" 2>/dev/null || true; kill "$server_pid" 2>/dev/null || true
+    return 1
+  fi
+  echo "[${label}] 命令可见性 PASS（/xrwarp 用法提示可见）"
   local before_pos after_pos
   before_pos="$(entity_pos || true)"
 
@@ -387,7 +403,7 @@ PY
   fi
   after_pos="$(entity_pos || true)"
   echo "[${label}] RTP PASS：$(grep '已随机传送到' "$client_log" | tail -1)"
-  echo "[${label}] RTP 坐标：before=${before_pos} after=${after_pos}"
+  echo "[${label}] RTP 坐标变化 PASS：before=${before_pos} after=${after_pos}"
   if [ "$before_pos" = "$after_pos" ]; then
     echo "RTP 前后实体坐标未变化" >&2
     kill "$client_pid" 2>/dev/null || true; kill "$server_pid" 2>/dev/null || true

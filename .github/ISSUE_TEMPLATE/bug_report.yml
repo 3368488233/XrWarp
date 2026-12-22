@@ -1,0 +1,20 @@
+name: Bug 报告
+description: 报告 XrWarp 的崩溃、异常或行为错误
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes: {label: XrWarp 版本, placeholder: "2.3.5"}
+    validations: {required: true}
+  - type: input
+    id: server
+    attributes: {label: 服务端与 Java 版本, placeholder: "Paper 26.4 / Folia 26.3 / JDK 21"}
+    validations: {required: true}
+  - type: textarea
+    id: steps
+    attributes: {label: 复现步骤, placeholder: "1. ...\n2. ...\n3. ..."}
+    validations: {required: true}
+  - type: textarea
+    id: logs
+    attributes: {label: 日志与配置片段, render: text}
+    validations: {required: true}

@@ -39,11 +39,20 @@ for g, a, v in coords:
     body = json.dumps({"package": {"ecosystem": "Maven", "name": f"{g}:{a}"}, "version": v}).encode()
     req = urllib.request.Request("https://api.osv.dev/v1/query", data=body,
                                  headers={"Content-Type": "application/json"})
-    try:
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            data = json.load(resp)
-    except Exception as e:
-        print(f"OSV 扫描失败（fail-closed）：{g}:{a}:{v} -> {e}", file=sys.stderr)
+    data = None
+    last_error = None
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                data = json.load(resp)
+            break
+        except Exception as e:
+            last_error = e
+            if attempt < 2:
+                import time
+                time.sleep(2 * (attempt + 1))
+    if data is None:
+        print(f"OSV 扫描失败（fail-closed）：{g}:{a}:{v} -> {last_error}", file=sys.stderr)
         sys.exit(1)
     found = data.get("vulns") or []
     if found:

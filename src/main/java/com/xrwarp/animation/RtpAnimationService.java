@@ -221,13 +221,17 @@ public final class RtpAnimationService implements Listener {
         if (player.isSleeping()) {
             try {
                 player.wakeup(false);
-            } catch (RuntimeException | LinkageError suppressedError) { com.xrwarp.util.CatchLog.suppressed("RtpAnimationService", "可选兼容或清理路径", suppressedError);// 唤醒失败不阻断动画；玩家仍在原位置，后续安全检查会兜底。
+            } catch (RuntimeException | LinkageError suppressedError) {
+                com.xrwarp.util.CatchLog.suppressed("RtpAnimationService", "可选兼容或清理路径", suppressedError);
+                // 唤醒失败不阻断动画；玩家仍在原位置，后续安全检查会兜底。
             }
         }
         if (player.isGliding()) {
             try {
                 player.setGliding(false);
-            } catch (RuntimeException | LinkageError suppressedError) { com.xrwarp.util.CatchLog.suppressed("RtpAnimationService", "可选兼容或清理路径", suppressedError);// 部分版本对非滑翔状态调用会抛异常，忽略即可。
+            } catch (RuntimeException | LinkageError suppressedError) {
+                com.xrwarp.util.CatchLog.suppressed("RtpAnimationService", "可选兼容或清理路径", suppressedError);
+                // 部分版本对非滑翔状态调用会抛异常，忽略即可。
             }
         }
 
@@ -294,7 +298,9 @@ public final class RtpAnimationService implements Listener {
             player.setAllowFlight(true);
             try {
                 player.setFlying(true);
-            } catch (RuntimeException | LinkageError suppressedError) { com.xrwarp.util.CatchLog.suppressed("RtpAnimationService", "可选兼容或清理路径", suppressedError);// 部分服务端在非创造模式设置飞行会抛异常；传送仍然可用。
+            } catch (RuntimeException | LinkageError suppressedError) {
+                com.xrwarp.util.CatchLog.suppressed("RtpAnimationService", "可选兼容或清理路径", suppressedError);
+                // 部分服务端在非创造模式设置飞行会抛异常；传送仍然可用。
             }
         }
         player.setWalkSpeed(0.0f);
@@ -308,7 +314,9 @@ public final class RtpAnimationService implements Listener {
             // 动画期间玩家可能在半空、旁观或关闭物理，仍可能被怪物/爆炸伤害；
             // 一旦死亡会中断动画并进入重生流程。统一设为无敌，结束时恢复原状态。
             player.setInvulnerable(true);
-        } catch (RuntimeException | LinkageError suppressedError) { com.xrwarp.util.CatchLog.suppressed("RtpAnimationService", "可选兼容或清理路径", suppressedError);// 低版本没有该 API 时仍能播放动画，只是可能产生移动警告。
+        } catch (RuntimeException | LinkageError suppressedError) {
+            com.xrwarp.util.CatchLog.suppressed("RtpAnimationService", "可选兼容或清理路径", suppressedError);
+            // 低版本没有该 API 时仍能播放动画，只是可能产生移动警告。
         }
 
         // 到达型动画（第三方插件跨世界传送）：不做升空、不做相机，直接从目的地上空下降。
@@ -390,7 +398,9 @@ public final class RtpAnimationService implements Listener {
                         try {
                             scheduler.runAtEntity(animation.player,
                                     () -> pinPreloadChunk(animation, world, chunkX, chunkZ));
-                        } catch (RuntimeException | LinkageError suppressedError) { com.xrwarp.util.CatchLog.suppressed("RtpAnimationService", "可选兼容或清理路径", suppressedError);// 玩家已离线/插件正在关闭：无需补票据，后续流程会正常清理。
+                        } catch (RuntimeException | LinkageError suppressedError) {
+                            com.xrwarp.util.CatchLog.suppressed("RtpAnimationService", "可选兼容或清理路径", suppressedError);
+                            // 玩家已离线/插件正在关闭：无需补票据，后续流程会正常清理。
                         }
                     });
                 }
@@ -453,7 +463,9 @@ public final class RtpAnimationService implements Listener {
         if (timer == null) return;
         try {
             timer.run();
-        } catch (RuntimeException | LinkageError suppressedError) { com.xrwarp.util.CatchLog.suppressed("RtpAnimationService", "可选兼容或清理路径", suppressedError);// 定时器已结束或插件正在卸载：无需额外处理。
+        } catch (RuntimeException | LinkageError suppressedError) {
+            com.xrwarp.util.CatchLog.suppressed("RtpAnimationService", "可选兼容或清理路径", suppressedError);
+            // 定时器已结束或插件正在卸载：无需额外处理。
         }
     }
 
@@ -489,7 +501,9 @@ public final class RtpAnimationService implements Listener {
                 int chunkZ = (int) key;
                 try {
                     world.removePluginChunkTicket(chunkX, chunkZ, plugin);
-                } catch (RuntimeException | LinkageError suppressedError) { com.xrwarp.util.CatchLog.suppressed("RtpAnimationService", "可选兼容或清理路径", suppressedError);// 世界已卸载或插件关闭中：票据随世界/插件清理。
+                } catch (RuntimeException | LinkageError suppressedError) {
+                    com.xrwarp.util.CatchLog.suppressed("RtpAnimationService", "可选兼容或清理路径", suppressedError);
+                    // 世界已卸载或插件关闭中：票据随世界/插件清理。
                 }
             }
         }
@@ -629,7 +643,6 @@ public final class RtpAnimationService implements Listener {
                 return true;
             }
         }
-
         // 目的地区块在服务端仍未加载时再等一小会；预加载成功后这段通常已经满足。
         if (!animation.destinationLoaded && animation.phaseTick < animation.apexDeadlineTicks + 60
                 && !destinationChunkLoaded(animation)) {
@@ -639,7 +652,6 @@ public final class RtpAnimationService implements Listener {
         animation.phaseTick = 0;
         return true;
     }
-
     /** 落点周围 5×5 区块是否已经发送给该玩家；异常时按已就绪处理。 */
     private boolean clientChunksReady(AnimationSession animation) {
         try {
@@ -651,11 +663,12 @@ public final class RtpAnimationService implements Listener {
                 }
             }
             return true;
-        } catch (RuntimeException | LinkageError suppressedError) { com.xrwarp.util.CatchLog.suppressed("RtpAnimationService", "可选兼容或清理路径", suppressedError);// Spigot 或旧 Paper 没有 isChunkSent；退回固定顶点停留，保持兼容。
+        } catch (RuntimeException | LinkageError suppressedError) {
+            com.xrwarp.util.CatchLog.suppressed("RtpAnimationService", "可选兼容或清理路径", suppressedError);
+            // Spigot 或旧 Paper 没有 isChunkSent；退回固定顶点停留，保持兼容。
             return true;
         }
     }
-
     /** 目标区块是否已经加载；Folia 跨区域不读目标区块状态，按固定顶点停留处理。 */
     private boolean destinationChunkLoaded(AnimationSession animation) {
         if (animation.destinationLoaded) return true;
@@ -698,11 +711,9 @@ public final class RtpAnimationService implements Listener {
                     animation.destination.getX(), feetY, animation.destination.getZ());
         }
         if (progress < 1.0) return true;
-
         watchdog.finish(animation, true);
         return false;
     }
-
     /**
      * 直接切到落点正上方并进入顶点等待：锁视角时保持原俯视朝向与俯仰角，
      * 不播放天空转场；不锁视角或到达型动画则保持玩家当前视角垂直落地。
@@ -723,7 +734,6 @@ public final class RtpAnimationService implements Listener {
         animation.chunkWarmup.restore();
         animation.chunkWarmup = null;
     }
-
     // ------------------------------------------------------------------
     // 事件兼容层：CMI 等插件也会监听这些事件，不能和它们抢玩家。
     // ------------------------------------------------------------------
@@ -732,7 +742,6 @@ public final class RtpAnimationService implements Listener {
         if (watchdog.isEmpty()) return;
         AnimationMovementLock.enforce(watchdog.find(event.getPlayer().getUniqueId()), event);
     }
-
     /**
      * 外部传送优先：CMI 的 /spawn、/home、/tpa，或其他插件的传送发生时，
      * 立即中止动画并恢复原状态，让外部传送继续。这里不取消事件，避免和 CMI 打架。
@@ -745,7 +754,6 @@ public final class RtpAnimationService implements Listener {
         // 预加载阶段玩家还没进入旁观者状态，外部传送直接让本次 RTP 失败即可。
         watchdog.abort(animation, AnimationAbortMode.FAIL);
     }
-
     /**
      * 动画期间不允许第三方改游戏模式。只拦这一段时间，不做全局禁指令；
      * 这是保持旁观者/相机状态完整的必要条件。
@@ -760,7 +768,6 @@ public final class RtpAnimationService implements Listener {
         Messages.notifyError(event.getPlayer(), "animation.game-mode-locked",
                 "传送动画期间不能切换游戏模式");
     }
-
     /** 死亡/重生时旁观者状态不可继续；中止动画，避免重生后仍被相机抓住。 */
     @EventHandler(priority = EventPriority.LOWEST)
     public void onRespawn(PlayerRespawnEvent event) {
@@ -769,7 +776,6 @@ public final class RtpAnimationService implements Listener {
         if (animation == null || animation.finished) return;
         watchdog.abort(animation, AnimationAbortMode.FAIL);
     }
-
     /**
      * 退出事件用 LOWEST，抢在 CMI 保存 last location 之前把玩家送到目的地；
      * 正常退出时玩家下次上线就在 RTP 落点，不会留在半空。
@@ -785,13 +791,10 @@ public final class RtpAnimationService implements Listener {
         }
         watchdog.complete(animation, true);
     }
-
     /** 动画结算回调；三个方法互斥，由动画状态机保证只调用一次。 */
     public interface Callback {
         void completed();
-
         void fallback();
-
         void failed();
     }
 }

@@ -43,7 +43,9 @@ make_server() {
   cp -a "$SRC/." "$work/"
   rm -rf "$work/plugins" "$work/logs" "$work/world/playerdata" "$work/world/players" "$work/world/advancements" "$work/world/stats" "$work/usercache.json" 2>/dev/null || true
   mkdir -p "$work/plugins/XrWarp"
-  cp "$ROOT/target/XrWarp-2.3.4.jar" "$work/plugins/XrWarp.jar"
+  local plugin_jar
+  plugin_jar="$(ls -1 "$ROOT"/target/XrWarp-*.jar 2>/dev/null | head -n 1)"
+  cp "$plugin_jar" "$work/plugins/XrWarp.jar"
   python3 - "$work/server.properties" "$port" <<'PY'
 import re, sys
 path, port = sys.argv[1:]
@@ -72,34 +74,31 @@ text = text[:idx] + tail
 open(path, 'w', encoding='utf-8').write(text)
 PY
   python3 - "$ROOT/src/main/resources/config.yml" "$work/plugins/XrWarp/config.yml" "$id" <<'PY'
-import re, sys
+import sys, yaml
 src, dst, sid = sys.argv[1:]
-text = open(src, encoding='utf-8').read()
-text = text.replace("storage:\n  # 存储类型：h2 / mysql / mariadb。默认 h2。\n  type: h2", "storage:\n  # 存储类型：h2 / mysql / mariadb。默认 h2。\n  type: mysql")
-text = text.replace("    port: 3306\n    # 数据库名", "    port: 3308\n    # 数据库名")
-text = text.replace("    database: minecraft", "    database: xrwarp_proxy")
-text = text.replace("    username: root", "    username: xrwarp")
-text = text.replace('    password: ""', '    password: "xrwarp"')
-text = text.replace("    auto-server: true", "    auto-server: false")
-text = text.replace("modules:\n  # 是否启用首次进服自动落点。关闭后玩家按服务端默认出生点进入，本插件不干预。\n  join: true", "modules:\n  # 是否启用首次进服自动落点。关闭后玩家按服务端默认出生点进入，本插件不干预。\n  join: false")
-text = text.replace("cross-server:\n  # 是否启用跨服传送；关闭后 /xrwarp send 会提示未启用。\n  enabled: false", "cross-server:\n  # 是否启用跨服传送；关闭后 /xrwarp send 会提示未启用。\n  enabled: true")
-text = text.replace("  server-id: server-1", f"  server-id: {sid}")
-text = text.replace("  allowed-servers: []", "  allowed-servers:\n    - a\n    - b\n    - c")
-text = text.replace("  request-cooldown-seconds: 5", "  request-cooldown-seconds: 0")
-text = text.replace("  request-timeout-seconds: 5.0", "  request-timeout-seconds: 4.0")
-_ridx = text.index("\nredis:\n")
-_head, _redis = text[:_ridx], text[_ridx:]
-_redis = _redis.replace("  enabled: false", "  enabled: true", 1)
-text = _head + _redis
-text = text.replace("  port: 6379", "  port: 6380")
-text = text.replace('  shared-secret: ""', '  shared-secret: "0123456789abcdef0123456789abcdef"')
-text, n_pool = re.subn(r'(?m)^(  pool:\n(?:    #.*\n)*    enabled: )true$', r'\g<1>false', text, count=1)
-if n_pool != 1:
-    raise SystemExit('无法关闭 RTP 点池用于代理跨服验证')
-assert f"server-id: {sid}" in text and "type: mysql" in text and "port: 6380" in text and "join: false" in text
-_ridx2 = text.index("\nredis:\n")
-assert "  enabled: true" in text[_ridx2:_ridx2+500]
-open(dst, 'w', encoding='utf-8').write(text)
+cfg = yaml.safe_load(open(src, encoding='utf-8'))
+cfg['modules']['join'] = False
+cfg['rtp']['pool']['enabled'] = False
+cfg['storage']['type'] = 'mysql'
+sq = cfg['storage']['sql']
+sq['port'] = 3308
+sq['database'] = 'xrwarp_proxy'
+sq['username'] = 'xrwarp'
+sq['password'] = 'xrwarp'
+cs = cfg['cross-server']
+cs['enabled'] = True
+cs['server-id'] = sid
+cs['allowed-servers'] = ['a', 'b', 'c']
+cs['request-cooldown-seconds'] = 0
+cs['request-timeout-seconds'] = 4.0
+rd = cfg['redis']
+rd['enabled'] = True
+rd['port'] = 6380
+rd['shared-secret'] = '0123456789abcdef0123456789abcdef'
+assert cs['server-id'] == sid and cfg['storage']['type'] == 'mysql' and rd['port'] == 6380 and cfg['modules']['join'] is False
+assert cfg['rtp']['pool']['enabled'] is False and rd['enabled'] is True
+with open(dst, 'w', encoding='utf-8') as f:
+    yaml.safe_dump(cfg, f, allow_unicode=True, sort_keys=False)
 PY
   printf 'eula=true\n' > "$work/eula.txt"
   mkfifo "$work/console.in"

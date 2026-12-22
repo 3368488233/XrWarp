@@ -122,7 +122,9 @@ public final class SafetyGate {
             for (ChunkTicketLease lease : leases) {
                 try {
                     lease.close();
-                } catch (RuntimeException | LinkageError suppressedError) { com.xrwarp.util.CatchLog.suppressed("SafetyGate", "可选兼容或清理路径", suppressedError);// 已释放/重复释放均无副作用
+                } catch (RuntimeException | LinkageError suppressedError) {
+                    com.xrwarp.util.CatchLog.suppressed("SafetyGate", "可选兼容或清理路径", suppressedError);
+                    // 已释放/重复释放均无副作用
                 }
             }
             leases.clear();
@@ -273,7 +275,9 @@ public final class SafetyGate {
         try {
             World.Environment env = world.getEnvironment();
             return env == null ? World.Environment.NORMAL : env;
-        } catch (RuntimeException | LinkageError suppressedError) { com.xrwarp.util.CatchLog.suppressed("SafetyGate", "可选兼容或清理路径", suppressedError);return World.Environment.NORMAL;
+        } catch (RuntimeException | LinkageError suppressedError) {
+            com.xrwarp.util.CatchLog.suppressed("SafetyGate", "可选兼容或清理路径", suppressedError);
+            return World.Environment.NORMAL;
         }
     }
 

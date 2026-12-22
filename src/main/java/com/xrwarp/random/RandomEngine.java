@@ -276,6 +276,8 @@ public final class RandomEngine {
     private void startAsync(float yaw, float pitch, World world, int centerX, int centerZ,
                             int minDistance, int maxDistance, int minY, int maxY, RegionSpec region,
                             CompletableFuture<SearchTicket.LocationHolder> future, long budgetMillis) {
+        // 在调用线程（主线程 / 实体区域线程）采集不可变快照，搜索线程不再触碰 World / WorldBorder。
+        SearchWorldSnapshot snapshot = SearchWorldSnapshot.capture(world);
         ExecutorService executor = searchExecutor;
         // 重载会替换 concurrency/searchExecutor；旧任务必须继续使用提交时的那一组，
         // 否则旧线程池里的任务会去抢新信号量，重载后并发上限会被瞬间突破。
@@ -295,7 +297,7 @@ public final class RandomEngine {
                     return;
                 }
                 try {
-                    runner.runSearch(yaw, pitch, world, centerX, centerZ, minDistance, maxDistance,
+                    runner.runSearch(yaw, pitch, world, snapshot, centerX, centerZ, minDistance, maxDistance,
                             minY, maxY, region, future, budgetMillis);
                 } catch (Throwable t) {
                     future.complete(null);

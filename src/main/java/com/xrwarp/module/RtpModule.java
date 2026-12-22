@@ -643,7 +643,8 @@ public final class RtpModule implements Listener {
             scheduler.runAtEntity(player, () -> Messages.notify(player, rendered));
         } catch (org.bukkit.plugin.IllegalPluginAccessException expectedOnDisable) {
             // 服务端关闭中调度器会拒绝任务，提示丢失不影响资源释放，也不应刷异常栈。
-        } catch (RuntimeException | LinkageError suppressedError) { com.xrwarp.util.CatchLog.suppressed("RtpModule", "可选兼容或清理路径", suppressedError);
+        } catch (RuntimeException | LinkageError suppressedError) {
+            com.xrwarp.util.CatchLog.suppressed("RtpModule", "可选兼容或清理路径", suppressedError);
         }
     }
 

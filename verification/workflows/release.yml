@@ -27,7 +27,7 @@ jobs:
           cache: maven
 
       - name: Maven verify with SpotBugs, OSV vulnerability scan and license check
-        run: mvn -B -Psecurity verify
+        run: ./mvnw -B -Psecurity verify
 
   publish:
     name: Build and publish release
@@ -67,7 +67,7 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           set -euo pipefail
-          mvn -B -DskipTests package
+          ./mvnw -B -DskipTests package
           bash verification/verify-license.sh "target/XrWarp-${VERSION}.jar"
 
       - name: Package source archive and checksums

@@ -110,6 +110,10 @@ public final class SpotPoolManager implements PoolHost {
         return registry;
     }
 
+    SchedulerAdapter scheduler() {
+        return scheduler;
+    }
+
     BadSpotLedger ledger() {
         return ledger;
     }
@@ -291,6 +295,23 @@ public final class SpotPoolManager implements PoolHost {
         asyncTasks.incrementAndGet();
         try {
             scheduler.runAsync(() -> {
+                try {
+                    task.run();
+                } finally {
+                    asyncTasks.decrementAndGet();
+                }
+            });
+        } catch (Throwable t) {
+            asyncTasks.decrementAndGet();
+            throw t;
+        }
+    }
+
+    /** 在目标区块所属线程执行并计入关服排空计数，供领地二次确认使用。 */
+    void runAtChunkTracked(World world, int chunkX, int chunkZ, Runnable task) {
+        asyncTasks.incrementAndGet();
+        try {
+            scheduler.runAtChunk(world, chunkX, chunkZ, () -> {
                 try {
                     task.run();
                 } finally {
@@ -497,47 +518,7 @@ public final class SpotPoolManager implements PoolHost {
      * 池里的点只保证“生成时安全”，领地随时会变，所以取用时再查一次。
      */
     public CompletableFuture<Boolean> confirm(PoolSpot spot) {
-        CompletableFuture<Boolean> future = new CompletableFuture<>();
-        if (spot == null || spot.world() == null || spot.world().isBlank()) {
-            future.complete(false);
-            return future;
-        }
-        World world = Bukkit.getWorld(spot.world());
-        if (world == null) {
-            future.complete(false);
-            return future;
-        }
-        // 调度器/领地插件卡死时也必须给调用方一个结果，避免登录阶段无限等待。
-        future.orTimeout(5, TimeUnit.SECONDS);
-        CompletableFuture<Boolean> result = future.exceptionally(error -> false);
-        try {
-            if (closed) {
-                future.complete(false);
-                return result;
-            }
-            runAsyncTracked(() -> {
-                try {
-                    // 确认任务可能在 reload/shutdown 之后才被调度执行；关闭后旧点不能再确认成功。
-                    if (closed) {
-                        future.complete(false);
-                        return;
-                    }
-                    Location loc = new Location(world, spot.x(), spot.y(), spot.z());
-                    if (!safety.wgAllows(registry, loc)) {
-                        future.complete(false);
-                        return;
-                    }
-                    Optional<ClaimRef> claim = registry.claimAtNonRegion(loc);
-                    // provider 查询异常也是 claim；只有“明确没有 claim”才放行。
-                    future.complete(claim.isEmpty());
-                } catch (Throwable t) {
-                    future.complete(false);
-                }
-            });
-        } catch (Throwable t) {
-            future.complete(false);
-        }
-        return result;
+        return SpotPoolConfirmation.confirm(this, spot);
     }
 
     /** 记录一次实际发放的落点，用于玩家间距控制。 */

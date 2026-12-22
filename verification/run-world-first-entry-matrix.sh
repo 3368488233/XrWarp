@@ -18,6 +18,12 @@ JAVA_BIN="${XRS_MATRIX_JAVA:-}"
 if [ -z "$JAVA_BIN" ]; then
   if [ -x /home/user/tools/jdk-25.0.5+8/bin/java ]; then JAVA_BIN=/home/user/tools/jdk-25.0.5+8/bin/java; else JAVA_BIN="$(command -v java)"; fi
 fi
+build_matrix_plugin() {
+  local out="$1"
+  [ -f "$out" ] && return 0
+  bash "$ROOT/verification/build-matrix-plugin.sh" "$out" >/dev/null
+}
+
 MATRIX="${XRS_MATRIX:-Paper-26.4|/home/user/xrwarp-matrix-src/Paper-26.4|26.4;Folia-26.3|/home/user/xrwarp-matrix-src/Folia-26.3|26.3}"
 LOG_DIR="$ROOT/verification/logs"
 mkdir -p "$LOG_DIR"
@@ -163,8 +169,12 @@ run_platform() {
   rm -rf "$work/plugins" "$work/logs" "$work/config" "$work/world" "$work/world_nether" "$work/world_the_end" "$work/usercache.json" 2>/dev/null || true
   mkdir -p "$work/plugins/XrWarp"
   cp "$JAR" "$work/plugins/XrWarp.jar"
-  local extra_plugins="${XRS_EXTRA_PLUGINS:-$ROOT/verification/matrix-test-plugin}"
-  if [ -d "$extra_plugins" ]; then for jar in "$extra_plugins"/*.jar; do [ -f "$jar" ] && cp -a "$jar" "$work/plugins/"; done; fi
+  if [ -n "${XRS_EXTRA_PLUGINS:-}" ]; then
+    for jar in "$XRS_EXTRA_PLUGINS"/*.jar; do [ -f "$jar" ] && cp -a "$jar" "$work/plugins/"; done
+  else
+    build_matrix_plugin "$TMP_ROOT/MatrixGrant-built.jar"
+    cp -a "$TMP_ROOT/MatrixGrant-built.jar" "$work/plugins/MatrixGrant.jar"
+  fi
   python3 - "$work/server.properties" "$port" <<'PY'
 import re, sys
 path, port = sys.argv[1:]

@@ -82,7 +82,10 @@ public abstract class AbstractProvider implements ClaimProvider {
         } catch (ClassNotFoundException | NoClassDefFoundError ignored) {
             // API 探测会依次尝试新旧版本类名，目标类不存在属于正常分支，不记告警。
             return null;
-        } catch (Throwable suppressedError) { com.xrwarp.util.CatchLog.suppressed("AbstractProvider", "可选兼容或清理路径", suppressedError); return null; }
+        } catch (Throwable suppressedError) {
+            com.xrwarp.util.CatchLog.suppressed("AbstractProvider", "可选兼容或清理路径", suppressedError);
+            return null;
+        }
     }
 
     /** API 类是否真的可见；避免“插件在但 API 对不上”时把 provider 误报为可用。 */

@@ -16,8 +16,8 @@ import java.util.concurrent.ThreadLocalRandom;
  * 点池候选点生成流水线：采样、区块异步加载、区块线程物理/群系检查、异步领地检查、入池。
  *
  * <p>从 {@link SpotPoolManager} 拆出，避免管理器同时承担队列/定时器与区块流水线两套职责。
- * 线程约束保持不变：采样与入队只在全局线程，方块读取只在区块线程，领地查询只在异步线程；
- * 这里不直接调度线程，全部经由管理器暴露的调度与跟踪入口。</p>
+ * 线程约束保持不变：采样与入队只在全局线程，方块读取与领地查询只在目标区块所属区域线程
+ * （Paper 为主线程），异步线程只做许可等待与纯 CPU 调度；这里不直接访问 Bukkit 异步接口。</p>
  */
 final class SpotPoolCandidatePipeline {
 
@@ -134,23 +134,25 @@ final class SpotPoolCandidatePipeline {
                     attempt.finish(SpotPool.Reason.TERRAIN);
                     return;
                 }
-                // getChunkAtAsync 的 future 在个别 Paper 版本上会早于
-                // Chunk#isLoaded() 翻转完成；此时立刻读方块会被 SafetyGate
-                // 的“区块必须已加载”保护判成 TERRAIN，表现为点池一直
-                // 填不满、terrain fail 暴涨。这里必须和实时搜索一样先确认。
-                if (!chunk.isLoaded()) {
-                    attempt.finish(SpotPool.Reason.TERRAIN);
-                    return;
-                }
-                // Folia 的区域任务通常排到下一个 tick，若没有票据，
-                // 刚异步加载完的区块会在检查前被卸载。future 已完成时区块
-                // 已在内存中，此时补票据不会触发同步读盘，但能挡住卸载。
-                attempt.holdChunk(world, chunkX, chunkZ);
-                try {
-                    scheduleLocalCheck(pool, world, x, z, attempt);
-                } catch (Throwable t) {
-                    attempt.finish(SpotPool.Reason.OTHER);
-                }
+                // 区块对象与 isLoaded() 只能在目标区块所属线程读取；异步回调只负责转到区域线程。
+                manager.scheduler.runAtChunk(world, chunkX, chunkZ, () -> {
+                    try {
+                        if (manager.isClosed() || attempt.settled.get()) {
+                            attempt.finish(SpotPool.Reason.TERRAIN);
+                            return;
+                        }
+                        if (!chunk.isLoaded()) {
+                            attempt.finish(SpotPool.Reason.TERRAIN);
+                            return;
+                        }
+                        attempt.holdChunk(world, chunkX, chunkZ);
+                        checkLocal(pool, world, x, z, attempt);
+                    } catch (Throwable t) {
+                        attempt.finish(SpotPool.Reason.OTHER);
+                    }
+                });
+            } catch (Throwable t) {
+                attempt.finish(SpotPool.Reason.OTHER);
             } finally {
                 loads.release();
                 manager.limiter().release();
@@ -182,16 +184,8 @@ final class SpotPoolCandidatePipeline {
         }
     }
 
-    /**
-     * 区块 Future 的回调线程因服务端实现而异：Paper 常在主线程完成，Folia 常在区域线程完成。
-     * Paper 主线程已完成区块加载时直接检查，少一次 runAtChunk 排队；Folia 始终交给区域线程，
-     * 绝不在错误的区域线程上读取方块。Spigot 的同步回退本来就在主线程，也会命中直接路径。
-     */
+    /** 区块回调不假设线程归属：方块读取与后续流程始终提交到目标区块所属线程。 */
     private void scheduleLocalCheck(SpotPool pool, World world, int x, int z, PoolAttempt attempt) {
-        if (!manager.scheduler.isFolia() && Bukkit.isPrimaryThread()) {
-            checkLocal(pool, world, x, z, attempt);
-            return;
-        }
         manager.scheduler.runAtChunk(world, x >> 4, z >> 4,
                 () -> checkLocal(pool, world, x, z, attempt));
     }
@@ -297,13 +291,9 @@ final class SpotPoolCandidatePipeline {
                     return;
                 }
                 final int groundY = check.groundY();
-                Runnable evaluate = () -> evaluateColumn(cx, cz, groundY);
                 try {
-                    if (!manager.scheduler.isFolia() && Bukkit.isPrimaryThread()) {
-                        evaluate.run();
-                    } else {
-                        manager.scheduler.runAtChunk(world, cx >> 4, cz >> 4, evaluate);
-                    }
+                    manager.scheduler.runAtChunk(world, cx >> 4, cz >> 4,
+                            () -> evaluateColumn(cx, cz, groundY));
                 } catch (Throwable t) {
                     attempt.finish(SpotPool.Reason.OTHER);
                 }
@@ -334,9 +324,9 @@ final class SpotPoolCandidatePipeline {
                     columnDone();
                     return;
                 }
+                // evaluateColumn 已在目标区块所属区域线程，直接查询领地，禁止切回异步线程触碰 Bukkit/第三方 API。
                 try {
-                    manager.runAsyncTracked(
-                            () -> checkClaim(pool, world, cx, groundY, cz, attempt));
+                    checkClaim(pool, world, cx, groundY, cz, attempt);
                 } catch (Throwable t) {
                     attempt.finish(SpotPool.Reason.OTHER);
                 }
@@ -372,7 +362,7 @@ final class SpotPoolCandidatePipeline {
         }
     }
 
-    /** 异步线程：WorldGuard + 领地检查，只有明确没有 claim 才入池。 */
+    /** 目标区块所属区域线程：WorldGuard + 领地检查，只有明确没有 claim 才入池。 */
     private void checkClaim(SpotPool pool, World world, int x, int groundY, int z,
                             PoolAttempt attempt) {
         RegionSpec spec = pool.spec();

@@ -49,7 +49,8 @@ final class RandomSearchRunner {
         this.diagnostics = diagnostics;
     }
 
-    void runSearch(float yaw, float pitch, World world, int centerX, int centerZ,
+    void runSearch(float yaw, float pitch, World world, SearchWorldSnapshot snapshot,
+                           int centerX, int centerZ,
                            int minDistance, int maxDistance, int minYInput, int maxYInput,
                            RegionSpec region, CompletableFuture<SearchTicket.LocationHolder> future,
                            long budgetMillis) {
@@ -112,9 +113,9 @@ final class RandomSearchRunner {
                 }
 
                 // 边界必须在加载区块前检查：非法/零边界不允许被当成无限制，也不能先白加载区块。
-                if (!SafetyGate.insideBorder(world, x, z, settings.borderMargin())) continue;
+                if (!snapshot.insideBorder(x, z, settings.borderMargin())) continue;
                 // 坏点记忆同样放在加载前：已知的海洋/空洞区块不再支付一次异步加载成本。
-                if (ledger != null && ledger.isBad(world.getName(), x, z)) continue;
+                if (ledger != null && ledger.isBad(snapshot.worldName(), x, z)) continue;
                 batch.add(new Candidate(x, z));
             }
             if (batch.isEmpty()) {
@@ -186,9 +187,9 @@ final class RandomSearchRunner {
                         }
                         // 区块加载已结束，无论成功失败都立刻归还全局许可，不等到下一批。
                         pending.release();
-                        if (chunk == null || !chunk.isLoaded()) continue;
+                        if (chunk == null) continue;
                         Candidate candidate = pending.candidate;
-                        activeProbes.add(startProbe(world, candidate.x(), candidate.z(),
+                        activeProbes.add(startProbe(world, snapshot, candidate.x(), candidate.z(),
                                 minY, maxYLimit, region, centerXClamped, centerZClamped,
                                 minRadius, maxRadius, future, deadline));
                     }
@@ -209,7 +210,7 @@ final class RandomSearchRunner {
                         diagnostics.candidate(outcome.reason());
                         if (outcome.found()) {
                             future.complete(new SearchTicket.LocationHolder(
-                                    world.getName(), outcome.x() + 0.5, outcome.groundY() + 1.0,
+                                    snapshot.worldName(), outcome.x() + 0.5, outcome.groundY() + 1.0,
                                     outcome.z() + 0.5, yaw, pitch));
                             return;
                         }
@@ -247,7 +248,7 @@ final class RandomSearchRunner {
      * 异步发起单候选区块检查：物理检查固定在区块所属线程，同区块多列并发推进，
      * 领地查询在异步线程完成。返回的 future 不阻塞搜索线程，可并行观察多个候选。
      */
-    private PendingProbe startProbe(World world, int x, int z, int minY, int maxYLimit,
+    private PendingProbe startProbe(World world, SearchWorldSnapshot snapshot, int x, int z, int minY, int maxYLimit,
                                     RegionSpec region, int centerX, int centerZ,
                                     int minRadius, int maxRadius,
                                     CompletableFuture<?> owner, long deadline) {
@@ -272,7 +273,7 @@ final class RandomSearchRunner {
                     check.whenComplete((outcome, error) -> {
                         if (leaseClosed.compareAndSet(false, true)) lease.close();
                     });
-                    runProbeChunk(world, x, z, minY, maxYLimit, region, centerX, centerZ,
+                    runProbeChunk(world, snapshot, x, z, minY, maxYLimit, region, centerX, centerZ,
                             minRadius, maxRadius, owner, check);
                 } catch (Throwable t) {
                     check.complete(ProbeOutcome.none(SearchDiagnostics.Reason.OTHER));
@@ -285,7 +286,7 @@ final class RandomSearchRunner {
     }
 
     /** 区块线程内执行的多列物理检查与异步领地查询；异常由调用方兜底结算。 */
-    private void runProbeChunk(World world, int x, int z, int minY, int maxYLimit,
+    private void runProbeChunk(World world, SearchWorldSnapshot snapshot, int x, int z, int minY, int maxYLimit,
                                RegionSpec region, int centerX, int centerZ,
                                int minRadius, int maxRadius,
                                CompletableFuture<?> owner, CompletableFuture<ProbeOutcome> check) {
@@ -312,13 +313,13 @@ final class RandomSearchRunner {
                 } else if (!ColumnSampler.inRing(cx, cz, centerX, centerZ, minRadius, maxRadius)) {
                     continue;
                 }
-                if (!SafetyGate.insideBorder(world, cx, cz, config.search().borderMargin())) continue;
-                if (ledger != null && ledger.isBad(world.getName(), cx, cz)) continue;
+                if (!snapshot.insideBorder(cx, cz, config.search().borderMargin())) continue;
+                if (ledger != null && ledger.isBad(snapshot.worldName(), cx, cz)) continue;
             }
             candidates[tried++] = new int[]{cx, cz};
         }
         new ProbeChunk(config, safety, registry, ledger, scheduler, diagnostics,
-                world, x, z, minY, maxYLimit, biomeRules, candidates, tried,
+                world, snapshot, x, z, minY, maxYLimit, biomeRules, candidates, tried,
                 owner, check).advance();
     }
 
@@ -380,22 +381,32 @@ final class RandomSearchRunner {
     }
 
     private CompletableFuture<Chunk> loadChunk(World world, int chunkX, int chunkZ) {
+        // 区块 API 只能在目标区块所属线程调用；搜索线程只等待返回的 Future。
+        CompletableFuture<Chunk> future = new CompletableFuture<>();
         try {
-            return world.getChunkAtAsync(chunkX, chunkZ, true);
-        } catch (Throwable t) {
-            CompletableFuture<Chunk> future = new CompletableFuture<>();
-            try {
-                scheduler.runAtChunk(world, chunkX, chunkZ, () -> {
+            scheduler.runAtChunk(world, chunkX, chunkZ, () -> {
+                try {
+                    CompletableFuture<Chunk> async = world.getChunkAtAsync(chunkX, chunkZ, true);
+                    if (async == null) {
+                        future.completeExceptionally(new IllegalStateException("getChunkAtAsync returned null"));
+                        return;
+                    }
+                    async.whenComplete((chunk, error) -> {
+                        if (error != null) future.completeExceptionally(error);
+                        else future.complete(chunk);
+                    });
+                } catch (Throwable unsupported) {
+                    // 旧服务端没有异步区块 API 时，在执行本任务的区块线程同步加载。
                     try {
                         future.complete(world.getChunkAt(chunkX, chunkZ));
                     } catch (Throwable error) {
                         future.completeExceptionally(error);
                     }
-                });
-            } catch (Throwable error) {
-                future.completeExceptionally(error);
-            }
-            return future;
+                }
+            });
+        } catch (Throwable error) {
+            future.completeExceptionally(error);
         }
+        return future;
     }
 }

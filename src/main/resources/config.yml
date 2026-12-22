@@ -398,8 +398,12 @@ redis:
   host: 127.0.0.1
   # Redis 端口。
   port: 6379
-  # Redis 密码；空字符串表示无密码。
+  # Redis 密码；空字符串表示无密码；启用 ACL 用户名时为该用户密码。
   password: ""
+  # Redis 6 ACL 用户名；空字符串表示传统单参数 AUTH password。
+  username: ""
+  # 是否使用 TLS 连接 Redis（校验服务端证书链与主机名）；生产多节点建议开启。
+  use-ssl: false
   # Redis 数据库编号 0-15。
   database: 0
   # Redis 连接与读写超时秒数（支持小数）。

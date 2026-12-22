@@ -160,16 +160,22 @@ public final class PaidRtpCrashRecoveryTest {
             assertEquals(PaidRtpJournal.State.REFUNDED, before.state());
             before.crash();
 
-            // 退款后、终态 REFUNDED 落盘前 kill：模拟经济服务已入账但日志仍停在 PAID。
-            Path afterRefundFile = dir.resolve("after-refund.tsv");
-            Files.write(afterRefundFile, paidSnapshot);
-            f.state.balance = 100.0; // 经济侧退款已成功，日志未写终态
+            // 退款前已持久化 REFUNDING，但退款回执未落盘就 kill：无法核验是否到账，不得重复退款。
+            Path refundingFile = dir.resolve("refunding.tsv");
+            Files.write(refundingFile, paidSnapshot);
+            PaidRtpJournal refundingJournal = new PaidRtpJournal(refundingFile, LOG);
+            String refundingOp = refundingJournal.operations().get(0).operationId();
+            refundingJournal.markRefunding(refundingOp, "refund:" + refundingOp)
+                    .thenCompose(v -> refundingJournal.flush()).get(5, TimeUnit.SECONDS);
+            refundingJournal.close();
+            f.state.balance = 100.0; // 第三方余额已变化，不得再用余额推断
             int depositsBefore = f.state.deposits.get();
-            Process after = f.process(afterRefundFile, true);
+            Process after = f.process(refundingFile, true);
             after.journal.flush().get(5, TimeUnit.SECONDS);
-            assertEquals(100.0, f.state.balance, 1e-9, "已到账的退款不得重复发放");
+            assertEquals(100.0, f.state.balance, 1e-9, "REFUNDING 无法核验时不得重复退款");
             assertEquals(depositsBefore, f.state.deposits.get(), "不得重复调用 deposit");
-            assertEquals(PaidRtpJournal.State.REFUNDED, after.state());
+            assertEquals(PaidRtpJournal.State.REFUNDING, after.state(),
+                    "缺少退款回执的 REFUNDING 必须保留并告警");
             after.crash();
 
             // Vault 未启用：必须保留未决记录，不得当作已退款；经济恢复后再重试退款。
@@ -202,39 +208,22 @@ public final class PaidRtpCrashRecoveryTest {
             Path dir = Files.createTempDirectory("xrwarp-paid-begin");
             UUID playerId = f.player.uuid;
 
-            // BEGIN 且余额仍为扣费前 → 视为未扣费，写 FAILED 不退款。
-            Path unpaid = dir.resolve("unpaid.tsv");
-            paidJournalWrite(unpaid, playerId, 10, 100);
-            Process p1 = f.process(unpaid, true);
-            p1.journal.flush().get(5, TimeUnit.SECONDS);
-            assertEquals(PaidRtpJournal.State.FAILED, p1.state());
-            assertEquals(0, f.state.deposits.get());
-            assertEquals(100.0, f.state.balance, 1e-9);
-            p1.crash();
-
-            // BEGIN 但余额已扣除（扣费后、PAID 落盘前 kill）→ 补写 PAID 并退款一次。
-            Path paidBeforeJournal = dir.resolve("paid-before-journal.tsv");
-            paidJournalWrite(paidBeforeJournal, playerId, 10, 100);
-            f.state.balance = 90.0;
-            f.state.deposits.set(0);
-            Process p2 = f.process(paidBeforeJournal, true);
-            p2.journal.flush().get(5, TimeUnit.SECONDS);
-            assertEquals(PaidRtpJournal.State.REFUNDED, p2.state());
-            assertEquals(100.0, f.state.balance, 1e-9);
-            assertEquals(1, f.state.deposits.get());
-            p2.crash();
-
-            // 余额既不是扣费前也不是扣费后 → 保留 BEGIN 重试，不猜测扣费/退款。
-            Path ambiguous = dir.resolve("ambiguous.tsv");
-            paidJournalWrite(ambiguous, playerId, 10, 100);
-            f.state.balance = 50.0;
-            f.state.deposits.set(0);
-            Process p3 = f.process(ambiguous, true);
-            p3.journal.flush().get(5, TimeUnit.SECONDS);
-            assertEquals(PaidRtpJournal.State.BEGIN, p3.state());
-            assertEquals(0, f.state.deposits.get());
-            assertEquals(50.0, f.state.balance, 1e-9);
-            p3.crash();
+            // BEGIN 没有可核验扣费凭据：无论第三方如何改动余额，都保留 BEGIN 告警，
+            // 不自动退款、不标记失败、不误扣费。
+            double[] balances = {100.0, 90.0, 50.0};
+            for (int i = 0; i < balances.length; i++) {
+                Path file = dir.resolve("begin-" + i + ".tsv");
+                paidJournalWrite(file, playerId, 10, 100);
+                f.state.balance = balances[i];
+                f.state.deposits.set(0);
+                Process process = f.process(file, true);
+                process.journal.flush().get(5, TimeUnit.SECONDS);
+                assertEquals(PaidRtpJournal.State.BEGIN, process.state(),
+                        "BEGIN 缺少扣费凭据时必须保留未决");
+                assertEquals(0, f.state.deposits.get(), "不得凭空退款");
+                assertEquals(balances[i], f.state.balance, 1e-9, "不得重复扣费或退款");
+                process.crash();
+            }
         } finally {
             f.close();
         }

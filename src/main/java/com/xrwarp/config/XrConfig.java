@@ -715,6 +715,12 @@ public final class XrConfig {
 
     public record RedisSettings(boolean enabled, String host, int port, String password,
                                 int database, int timeoutMs, String channel,
-                                String sharedSecret) {
+                                String sharedSecret, boolean useSsl, String username) {
+        /** 兼容旧调用方（不启用 TLS、无 ACL 用户名）。 */
+        public RedisSettings(boolean enabled, String host, int port, String password,
+                             int database, int timeoutMs, String channel, String sharedSecret) {
+            this(enabled, host, port, password, database, timeoutMs, channel, sharedSecret,
+                    false, "");
+        }
     }
 }

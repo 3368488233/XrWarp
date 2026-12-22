@@ -46,14 +46,18 @@ public final class WorldGuardProvider extends AbstractProvider {
             Object instance = clazz.getMethod("getInstance").invoke(null);
             Object platform = Reflect.invoke(instance, "getPlatform");
             container = Reflect.invoke(platform, "getRegionContainer");
-        } catch (Throwable suppressedError) { com.xrwarp.util.CatchLog.suppressed("WorldGuardProvider", "可选兼容或清理路径", suppressedError);// 继续尝试 WG6 路径
+        } catch (Throwable suppressedError) {
+            com.xrwarp.util.CatchLog.suppressed("WorldGuardProvider", "可选兼容或清理路径", suppressedError);
+            // 继续尝试 WG6 路径
         }
         if (container == null) {
             try {
                 Class<?> clazz = apiClass("com.sk89q.worldguard.bukkit.WorldGuardPlugin");
                 Object instance = clazz.getMethod("inst").invoke(null);
                 container = Reflect.invoke(instance, "getRegionContainer");
-            } catch (Throwable suppressedError) { com.xrwarp.util.CatchLog.suppressed("WorldGuardProvider", "可选兼容或清理路径", suppressedError);// 保持 null，由 claimAt fail-closed
+            } catch (Throwable suppressedError) {
+                com.xrwarp.util.CatchLog.suppressed("WorldGuardProvider", "可选兼容或清理路径", suppressedError);
+                // 保持 null，由 claimAt fail-closed
             }
         }
         return container;
@@ -146,13 +150,17 @@ public final class WorldGuardProvider extends AbstractProvider {
                 worldEditLocationCtor = resolvedConstructor;
                 adapt = resolvedAdapt;
                 constructor = resolvedConstructor;
-            } catch (Throwable suppressedError) { com.xrwarp.util.CatchLog.suppressed("WorldGuardProvider", "可选兼容或清理路径", suppressedError);return null;
+            } catch (Throwable suppressedError) {
+                com.xrwarp.util.CatchLog.suppressed("WorldGuardProvider", "可选兼容或清理路径", suppressedError);
+                return null;
             }
         }
         try {
             Object weWorld = adapt.invoke(null, location.getWorld());
             return constructor.newInstance(weWorld, location.getX(), location.getY(), location.getZ());
-        } catch (Throwable suppressedError) { com.xrwarp.util.CatchLog.suppressed("WorldGuardProvider", "可选兼容或清理路径", suppressedError);// WorldGuard/WorldEdit 可能被热重载，旧 Class/Method 引用会永久失效；
+        } catch (Throwable suppressedError) {
+            com.xrwarp.util.CatchLog.suppressed("WorldGuardProvider", "可选兼容或清理路径", suppressedError);
+            // WorldGuard/WorldEdit 可能被热重载，旧 Class/Method 引用会永久失效；
             // 清空缓存让下一次调用重新解析，而不是一直返回 null。
             worldEditAdapt = null;
             worldEditLocationCtor = null;

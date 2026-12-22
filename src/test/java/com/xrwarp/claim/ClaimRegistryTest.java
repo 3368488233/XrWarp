@@ -85,6 +85,8 @@ public final class ClaimRegistryTest {
         registry.register(provider("towny", () -> true, true, loc -> {
             throw new IllegalStateException("towny exploded");
         }));
+        Runnable restore = Fakes.installServer(new HashMap<>(), new HashMap<>());
+        try {
         Location loc = new Location(Fakes.world("world").proxy(), 5, 64, 5);
         ClaimRef ref = registry.claimAt(loc).orElseThrow();
         assertEquals("towny", ref.providerId());
@@ -99,6 +101,9 @@ public final class ClaimRegistryTest {
         assertTrue(registry.claimAt(null).isEmpty());
         assertTrue(registry.claimAt(new Location(null, 0, 64, 0)).isEmpty());
         assertTrue(registry.claimAtNonRegion(null).isEmpty());
+        } finally {
+            restore.run();
+        }
     }
 
     @Test
@@ -113,11 +118,16 @@ public final class ClaimRegistryTest {
                 throw new IllegalStateException("API broken");
             }
         });
+        Runnable restore = Fakes.installServer(new HashMap<>(), new HashMap<>());
+        try {
         assertFalse(registry.hasAvailableProvider(), "API 坏的 provider 不能算可查询");
         assertEquals(0, registry.availableProviderCount());
         Location loc = new Location(Fakes.world("world").proxy(), 0, 64, 0);
         assertEquals("__provider_error__", registry.claimAt(loc).orElseThrow().claimId());
         assertEquals("__provider_error__", registry.claimAtNonRegion(loc).orElseThrow().claimId());
+        } finally {
+            restore.run();
+        }
     }
 
     private static ClaimProvider provider(String id, java.util.function.BooleanSupplier available,

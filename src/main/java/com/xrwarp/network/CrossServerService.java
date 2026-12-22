@@ -188,7 +188,9 @@ public final class CrossServerService {
             try {
                 Bukkit.getMessenger().unregisterOutgoingPluginChannel(plugin,
                         settings == null ? "BungeeCord" : settings.proxyChannel());
-            } catch (RuntimeException | LinkageError suppressedError) { com.xrwarp.util.CatchLog.suppressed("CrossServerService", "可选兼容或清理路径", suppressedError);// 关服阶段通道可能已由服务端清理
+            } catch (RuntimeException | LinkageError suppressedError) {
+                com.xrwarp.util.CatchLog.suppressed("CrossServerService", "可选兼容或清理路径", suppressedError);
+                // 关服阶段通道可能已由服务端清理
             }
         }
         outgoingRegistered = false;
@@ -642,14 +644,6 @@ public final class CrossServerService {
     private String sign(String payload) {
         XrConfig.RedisSettings current = redisSettings;
         return CrossServerCrypto.sign(payload, current == null ? null : current.sharedSecret());
-    }
-
-    private boolean secretOk(String received) {
-        XrConfig.RedisSettings current = redisSettings;
-        String expected = current == null ? "" : current.sharedSecret();
-        if (expected == null) expected = "";
-        return CrossServerCrypto.constantTimeEquals(expected.trim(), received)
-                && validateSecret(expected) != null;
     }
 
     public List<String> networkLines() {

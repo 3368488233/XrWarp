@@ -102,11 +102,26 @@ public final class Messages {
         if (placeholders != null) {
             for (int i = 0; i + 1 < placeholders.length; i += 2) {
                 String name = String.valueOf(placeholders[i]);
-                String value = String.valueOf(placeholders[i + 1]);
+                String value = sanitizePlaceholder(placeholders[i + 1]);
                 rendered = rendered.replace("{" + name + "}", value);
             }
         }
         return color(rendered);
+    }
+
+    /**
+     * 转义玩家/命令输入占位符：去除 & 颜色码、§ 颜色码、十六进制颜色码与控制字符，
+     * 防止玩家名/世界名/命令参数伪造带样式的系统提示。模板本身仍保留颜色码能力。
+     */
+    public static String sanitizePlaceholder(Object raw) {
+        if (raw == null) return "";
+        String cleaned = String.valueOf(raw)
+                .replace('\r', ' ').replace('\n', ' ').replace('\t', ' ');
+        cleaned = cleaned.replaceAll("(?i)&#[0-9a-f]{6}", "");
+        cleaned = cleaned.replaceAll("(?i)[&§][0-9a-fk-orx]", "");
+        cleaned = cleaned.replace("§", "");
+        cleaned = cleaned.replaceAll("\\p{Cntrl}", "");
+        return cleaned;
     }
 
     /** 旧版直接传入完整正文的方法，保留原语义。 */

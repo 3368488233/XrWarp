@@ -48,19 +48,55 @@ public final class AnimationRecovery implements Listener {
     private volatile boolean available = true;
 
     public AnimationRecovery(Plugin plugin, SchedulerAdapter scheduler) {
+        this(plugin, scheduler, loadOnCallingThread(plugin));
+    }
+
+    private AnimationRecovery(Plugin plugin, SchedulerAdapter scheduler,
+                              AnimationRecoveryStore loadedStore) {
         this.scheduler = scheduler;
         this.logger = plugin.getLogger();
-        this.store = new AnimationRecoveryStore(plugin.getDataFolder().toPath().resolve(FILE_NAME));
-        // 启动时一次性读取恢复表（允许启动线程读盘）；之后所有写入/删除都在专用 IO 线程落盘。
-        if (!store.load()) {
-            available = false;
-            logger.warning("动画中断恢复表读取失败，本次动画改走直传（避免无法落盘时卡在旁观者）");
+        this.store = loadedStore;
+        if (!loadedStore.available()) {
+            this.available = false;
+            this.logger.warning("动画中断恢复表读取失败，本次动画改走直传（避免无法落盘时卡在旁观者）");
         }
         this.io = Executors.newSingleThreadExecutor(runnable -> {
             Thread thread = new Thread(runnable, "XrWarp-AnimationRecovery-IO");
             thread.setDaemon(true);
             return thread;
         });
+    }
+
+    /** 只允许在启动 IO 线程调用：载入恢复表并完成内存装配，主线程只接收结果。 */
+    public static AnimationRecovery createOnIo(Plugin plugin, SchedulerAdapter scheduler) {
+        return new AnimationRecovery(plugin, scheduler, loadOnCallingThread(plugin));
+    }
+
+    /**
+     * 启动 IO 线程异步装配入口；返回的 Future 完成时恢复表已加载完毕，
+     * 主线程可安全执行 {@code new AnimationRecovery} 的内存接线而不读盘。
+     */
+    public static CompletableFuture<AnimationRecovery> createAsync(
+            Plugin plugin, SchedulerAdapter scheduler, ExecutorService ioExecutor) {
+        if (ioExecutor == null) {
+            return CompletableFuture.failedFuture(new IllegalArgumentException("ioExecutor 不能为空"));
+        }
+        return CompletableFuture.supplyAsync(() -> createOnIo(plugin, scheduler), ioExecutor);
+    }
+
+    /** 无执行器参数的异步入口：使用专用短生命周期 IO 线程，不在调用线程读盘。 */
+    public static CompletableFuture<AnimationRecovery> createAsync(
+            Plugin plugin, SchedulerAdapter scheduler) {
+        return CompletableFuture.supplyAsync(() -> createOnIo(plugin, scheduler));
+    }
+
+    private static AnimationRecoveryStore loadOnCallingThread(Plugin plugin) {
+        AnimationRecoveryStore store = new AnimationRecoveryStore(
+                plugin.getDataFolder().toPath().resolve(FILE_NAME));
+        if (!store.load()) {
+            store.markUnavailable();
+        }
+        return store;
     }
 
     /**
@@ -255,10 +291,14 @@ public final class AnimationRecovery implements Listener {
             if (player.getGameMode() == GameMode.SPECTATOR) return true;
             if (player.hasNoPhysics() || !player.hasGravity()) return true;
             return player.getWalkSpeed() <= 0.001f;
-        } catch (Throwable suppressedError) { com.xrwarp.util.CatchLog.suppressed("AnimationRecovery", "可选兼容或清理路径", suppressedError);// 旧版服务端没有 hasNoPhysics/hasGravity：只有旁观者或零速度才算卡住。
+        } catch (Throwable suppressedError) {
+            com.xrwarp.util.CatchLog.suppressed("AnimationRecovery", "可选兼容或清理路径", suppressedError);
+            // 旧版服务端没有 hasNoPhysics/hasGravity：只有旁观者或零速度才算卡住。
             try {
                 return player.getGameMode() == GameMode.SPECTATOR || player.getWalkSpeed() <= 0.001f;
-            } catch (Throwable suppressedFailure) { com.xrwarp.util.CatchLog.suppressed("AnimationRecovery", "可选兼容或清理路径", suppressedFailure);// 连基础状态都读不到时不能把玩家判定为“卡住”后强行回溯；保留记录等下次登录。
+            } catch (Throwable suppressedFailure) {
+                com.xrwarp.util.CatchLog.suppressed("AnimationRecovery", "可选兼容或清理路径", suppressedFailure);
+                // 连基础状态都读不到时不能把玩家判定为“卡住”后强行回溯；保留记录等下次登录。
                 return false;
             }
         }

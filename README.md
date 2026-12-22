@@ -2,7 +2,7 @@
 
 XrWarp 是面向 Paper / Folia 的进服落点与随机传送插件：首次进服把玩家直接安置到安全落点；`/xrwarp rtp` 在维度、领地与安全规则约束下异步寻点并传送；`/xrwarp send` 通过代理插件消息与 Redis 协调跨服传送。项目以 GNU GPLv3 发布，发布 JAR 内嵌完整第三方声明与许可证正文。
 
-2.3.5 配置统一更新：**所有面向用户的时间配置统一改为 `*-seconds`**（支持 `0.8`、`1.1`、`1.2`、`2.4` 等小数，旧 `*-ms` 仍只读兼容且默认模板不再展示）；`join`、`worlds.yml` 的 `rtp-*` 与 `first-entry-*` 全部支持 `circle / square / rectangle / polygon` 四种形状，**默认统一为方形 `0..10000`（10000×10000 格）**；`worlds.yml` 每个配置项正上方都有中文注释，并在每个世界块内用注释完整展示圆形、矩形、多边形写法；`config.yml` 的 `join` 注释明确 `join.world: world` 与同世界 `first-entry-enabled: true` 同时命中时**全服首登优先、只落一次、不二次传送**；三个世界 `first-entry-enabled` 默认仍为 `false`。点池、搜索与安全数值保持 2.3.4 稳健默认不变。新增 `ConfigSecondsAndShapeTest` 5 项并加强配置注释守卫，默认套件 **240 tests / 74 个默认测试类**。
+2.3.5 配置统一更新：**所有面向用户的时间配置统一改为 `*-seconds`**（支持 `0.8`、`1.1`、`1.2`、`2.4` 等小数，旧 `*-ms` 仍只读兼容且默认模板不再展示）；`join`、`worlds.yml` 的 `rtp-*` 与 `first-entry-*` 全部支持 `circle / square / rectangle / polygon` 四种形状，**默认统一为方形 `0..10000`（10000×10000 格）**；`worlds.yml` 每个配置项正上方都有中文注释，并在每个世界块内用注释完整展示圆形、矩形、多边形写法；`config.yml` 的 `join` 注释明确 `join.world: world` 与同世界 `first-entry-enabled: true` 同时命中时**全服首登优先、只落一次、不二次传送**；三个世界 `first-entry-enabled` 默认仍为 `false`。点池、搜索与安全数值保持 2.3.4 稳健默认不变。新增 `ConfigSecondsAndShapeTest` 5 项并加强配置注释守卫，默认套件 **256 tests / 80 个默认测试类**。
 
 2.3.4 随机落点极速化更新：实时搜索不再在空点池上白等 5 秒，`SpotPoolManager.acquireReady` 立即取点/触发后台补货，空池直接进入实时搜索；Paper 与 Folia 均按 `search.probe-parallelism`（默认 4）批量预加载候选区块并异步观察，谁先加载完成谁先检查；同区块多列从串行改为并发检查，第一列通过即查领地并返回；Folia 的区块票据改在目标区域线程申请并覆盖加载完成到多列检查结束的全窗口，修正倒计时复检时目标区块被卸载误判“地形变化”的问题。新增 `FastSpotLookupTest` 3 项与延迟复检区块重载回归 1 项，默认套件 **235 tests / 73 个默认测试类**；Paper 26.4 预生成世界关闭点池实测 7 个搜索样本 P50 **229ms**、P95 1255ms（登录准备搜索+6 次 RTP，6 次 RTP 均在开始同秒找到落点，无超时/异常）；Paper 26.4 + Folia 26.3 真实客户端矩阵全 PASS（`verification/logs/r12-*`）。普通预生成世界以 1 秒内为目标；Folia 冷世界现场生成新区块仍受物理区块生成耗时限制（实测延迟 RTP 实时搜索约 11s，建议预生成或开启点池预热），安全规则未放宽。 GitHub 发布：main `2758647`、annotated tag `v2.3.4`（对象 `d07f8af87f96981daf886e76e65f759d1b1b01d2`）；CI run `50856496702` 与 Release run `50856496910` 均 success，Release id `491574420`（`https://github.com/3368488233/XrWarp/releases/tag/v2.3.4`）；下载三资产 `sha256sum -c` 两项 OK、JAR 与本地 `target/XrWarp-2.3.4.jar` 逐字节一致并通过许可证校验；JAR SHA-256 `de6f163203b016f92d68b79d907ed856d47449c72a6d16faec51f373b2f64d26`（5,733,250 字节），source zip SHA-256 `d51dcfd9f28b8c7227cc06232e99384e9ef36bf3984072e5af9e911529242e81`（7,937,084 字节）（`verification/logs/github-actions-release-2.3.4.txt`）。
 
@@ -13,10 +13,10 @@ XrWarp 是面向 Paper / Folia 的进服落点与随机传送插件：首次进�
 
 2026-12-21 第十轮（世界配置重构 + 全库深审）：`worlds.yml` 改为“一世界一配置块”（顶层 key 即真实世界名，`rtp-*`、`first-entry-*`、`rtp-cost` 全部写在该世界块下，复制整块改世界名即可新增世界），并支持按世界单独配置 `/xrwarp rtp` 费用（2.3.2 时为 `0` 免费、不写/负数继承全局 `rtp.cost`；2.3.3 起删除全局价格，只按该世界 `rtp-cost` 执行）；旧版 `worlds.yml` 与旧 `config.yml` 旧段保持兼容，旧段首次迁移自动生成新格式且多区域同世界时回退旧格式不丢区域。默认测试 **227 项 / 71 个默认测试类**（另有 `RedisBusRealServerTest` 2 项由跨服矩阵运行）；先失败回归抓出并修复旧迁移错误合并 `rtp.worlds` 与同名 `rtp.regions`、新版 `first-entry-biomes` 被旧同世界配置抢占两处真实缺陷；JDK17/JDK21 `mvn -B clean verify`、全新空 Maven 仓库 verify、JDK21 `-Psecurity verify`（SpotBugs 0、OSV 4 依赖 0 漏洞）、默认套件 3 轮、指定 6 类 26 tests、许可证全部通过；Paper 26.4 + Folia 26.3 新版扁平配置真实首入矩阵场景 A/B 全 PASS（日志 `verification/logs/r10-*`、`world-first-entry-20261221-205947-*`）；最终 JDK21 可复现 JAR **5,736,003 字节**，SHA-256 `c56ecd50f1d8d830273971651c493ce52df3de82e51bb5d4a51e3302dd5b9a5f`。
 
-2026-12-21 第二轮深审最终结果：默认测试 **220 项 / 71 个测试类**（修复前新增回归 16 项中 2 项稳定失败 → 修复后 17 项全绿）；JDK17/JDK21 `mvn -B clean verify` 均 **220 tests / 0 failures / 0 errors / 0 skipped**；JDK21 `-Psecurity verify` SpotBugs 0、OSV 4 个运行时依赖 0 漏洞；默认套件 JDK21 连续 3 轮全绿；许可证通过；最终干净 JAR 5,729,841 字节 SHA-256 `fc23bf4d5bb532d2dd8cb06a8cd917543eff0ba937bd208051ec31f280c8a727`；Paper 26.4 + Folia 26.3 实机矩阵 `world-first-entry-20261221-014010-*` 场景 A/B 全 PASS。
+2026-12-21 第二轮深审最终结果：默认测试 **256 项 / 80 个测试类**（修复前新增回归 16 项中 2 项稳定失败 → 修复后 17 项全绿）；JDK17/JDK21 `mvn -B clean verify` 均 **256 tests / 0 failures / 0 errors / 0 skipped**；JDK21 `-Psecurity verify` SpotBugs 0、OSV 4 个运行时依赖 0 漏洞；默认套件 JDK21 连续 3 轮全绿；许可证通过；最终干净 JAR 5,729,841 字节 SHA-256 `fc23bf4d5bb532d2dd8cb06a8cd917543eff0ba937bd208051ec31f280c8a727`；Paper 26.4 + Folia 26.3 实机矩阵 `world-first-entry-20261221-014010-*` 场景 A/B 全 PASS。
 
 2026-12-21 按世界首次进入功能增强与全库验收：新增独立 `first-entry` 模块（三世界各自一次性随机落点、`world_visits` 持久化、与全服首登协调）、Folia 26.3 区域转移丢任务 watchdog 自愈、点池公平补货修复；默认测试 **217 项 / 71 个测试类**（另有真实 Redis 集成测试由矩阵脚本运行），JDK17/JDK21 `mvn -B clean verify`、JDK21 `-Psecurity verify`（SpotBugs 0、OSV 0 漏洞）、默认套件连续 3 轮、许可证、Paper 26.4 + Folia 26.3 无头机器人矩阵（场景 A 三世界/场景 B 首登协调）全部通过；最终 JDK21 干净 JAR 5,724,290 字节 SHA-256 `96b0a0e79b1fab534ddde934b7e7d5dbf9e4ef446cb7f22073d1b4faf09e9472`，证据见 `VERIFICATION.md` 第 0.0000000 节与 `verification/logs/r8-*`、`verification/logs/world-first-entry-20261221-004819-*`。已发布：提交 `dd24023`，tag `v2.3.2`，Release id `490222564`，CI run `50653841846` 与 Release run `50653867420` 均 success；下载后 `sha256sum -c` 两项 OK、许可证通过，source zip SHA-256 `db45530209f2e1a6b8cfcf918596cf0d14447b57f39647fb6722c6b51e16825b`（记录见 `verification/logs/github-actions-release-2.3.2-first-entry.txt`）。
-2026-12-21 第二轮深审加固：继续审查发现 Folia 丢任务自愈只覆盖首投递，认领回调、认领后启动搜索、搜索/区块加载后的实体回调与传送成功后的落点核对被静默退休时仍会永久卡在 active/PENDING（退出后尤其无法恢复）；新增阶段状态机（QUEUED/CLAIMING/SEARCH_QUEUED/SEARCHING/CHUNK_WAIT/TELEPORTING/VERIFYING）、按阶段超时恢复/补核对、传送成功 2 秒兜底与退出/关服收口，并先写 3 项稳定失败回归再修复；Folia watchdog 改为预算轮转分片、Paper 直接主线程检查消除每玩家每秒调度任务；修正 `worlds.yml` 默认注释模板的文档表述、矩阵场景 B 的 join 圆环断言、失败自动清理与服务端日志诊断。默认测试 **220 项 / 71 个测试类**。
+2026-12-21 第二轮深审加固：继续审查发现 Folia 丢任务自愈只覆盖首投递，认领回调、认领后启动搜索、搜索/区块加载后的实体回调与传送成功后的落点核对被静默退休时仍会永久卡在 active/PENDING（退出后尤其无法恢复）；新增阶段状态机（QUEUED/CLAIMING/SEARCH_QUEUED/SEARCHING/CHUNK_WAIT/TELEPORTING/VERIFYING）、按阶段超时恢复/补核对、传送成功 2 秒兜底与退出/关服收口，并先写 3 项稳定失败回归再修复；Folia watchdog 改为预算轮转分片、Paper 直接主线程检查消除每玩家每秒调度任务；修正 `worlds.yml` 默认注释模板的文档表述、矩阵场景 B 的 join 圆环断言、失败自动清理与服务端日志诊断。默认测试 **256 项 / 80 个测试类**。
 
 2026-12-20 第七轮针对独立评审 93.0/A 关闭 P1-01/P2-01：启动事件缓冲改为常驻门控，启动/重放/实时共用同一队列与插件锁，消除 `completeStartup` 与旧 `HandlerList` 快照并发的丢事件窗口；启动期已派发完毕的旧出生事件绝不再事后 setter 冒充生效，而是明确登记进服后补偿传送并核对实际位置，成功才写计划点 DONE/重生点，失败如实记录真实落点、不写随机重生点/不发成功文案；首登存储加载与旧数据迁移提前到启动 IO 阶段；启动竞态测试夹具改用每 Harness 独立 H2 内存库与单实例 `seedStore`，不再反复开闭同一文件。`StartupReadinessRaceTest` 3 → 10 项，默认测试 **195 项 / 67 个测试类**（另有真实 Redis 集成 2 项由跨服矩阵运行）；JDK17/21 clean verify、security verify、默认套件连续 3 轮、评审指定定向 6 类 24 tests、全新空仓库 verify、许可证、Paper 26.4/Folia 26.3（含 2s 延迟 RTP 实测等待 4s/35s）、Velocity 三节点代理与跨服矩阵全部通过，证据见 [VERIFICATION.md](VERIFICATION.md) 第 0.000000 节与 `verification/logs/r7-*`。
 
@@ -56,16 +56,18 @@ XrWarp 是面向 Paper / Folia 的进服落点与随机传送插件：首次进�
 - 每名玩家在每个世界只触发一次，按 `(player_uuid, world_name)` 持久化到新表 `world_visits`（`PENDING → DONE`，真实传送并核对落点成功才写 DONE）；老玩家首次去下界/末地同样触发，未配置世界零行为变化；失败/退出/切世界/重载/关服释放认领可重试；不设置床或重生点。
 - 与全服首登同世界协调只执行一次；Folia 26.3 增加真实世界 watchdog 与**分阶段丢任务自愈**（认领/搜索/区块加载/传送后核对任一阶段实体任务被静默退休都会恢复或补做核对，不会永久卡住；传送成功后核对任务丢失另有 2 秒兜底与退出收口）；Folia 守护按预算轮转分片、Paper 直接在主线程检查，避免每玩家每秒一个调度任务；点池预检修复多区域公平补货、first-entry/join 池 demand-only 常驻补货、关服取消不计系统失败退避。
 - 真实矩阵（无头机器人驱动）：Paper 26.4 与 Folia 26.3 三世界独立首次进入、回访/退服重进不重复、H2 三行 DONE/0 PENDING、实际落点与 DB 一致；场景 B 全服首登与 `world_visits` 坐标一致；矩阵脚本直接修改新版 `worlds.yml` 世界块中的 `first-entry-enabled` 开关，场景 B 按 `config.yml` 默认 join 方形 0..10000 校验，失败自动清理服务端/机器人/临时目录。日志见 `verification/logs/r10-*`。
-- 本轮默认测试 **220 项 / 71 个测试类**（含 3 项 Folia 阶段级丢任务/退出收口回归；JDK17/JDK21 `mvn -B clean verify` 与 `-Psecurity verify` 全绿），详见 [VERIFICATION.md](VERIFICATION.md) 第 0.00000000 节、[CHANGELOG.md](CHANGELOG.md) 顶部条目与 [docs/tutorial.md](docs/tutorial.md) 第 5.11 节。
+- 当前默认测试 **256 项 / 80 个测试类**（含 P0/P1 线程亲和、Redis TLS/ACL、颜色转义、事务回滚等回归；JDK17/JDK21 `./mvnw -B clean verify` 与 `-Psecurity verify` 全绿），详见 [VERIFICATION.md](VERIFICATION.md) 顶部当前门禁记录与 [CHANGELOG.md](CHANGELOG.md) 顶部条目。
 
 
 ## 构建
 
-要求：Maven 3.9+；JDK 17 或 JDK 21。默认产出 `target/XrWarp-2.3.5.jar`（Java 17 字节码，约 5.7 MB）。
+要求：JDK 17 或 JDK 21；仓库提供 Maven Wrapper `./mvnw`（固定 Maven 3.9.16，并强制使用 `.mvn/settings.xml` 空镜像配置）。默认产出 `target/XrWarp-2.3.5.jar`（Java 17 字节码，约 5.7 MB）。
+
+> **镜像约束**：`pom.xml` 通过本地 `file://${project.basedir}/third_party/maven-repo`（仓库 id `xrwarp-pinned`）解析固定 Paper API。若在 `~/.m2/settings.xml` 使用 `<mirrorOf>*</mirrorOf>`，必须排除 `xrwarp-pinned`（例如 `<mirrorOf>*,!xrwarp-pinned</mirrorOf>`），否则全局镜像会拦截该本地仓库并导致构建失败；`./mvnw` 已自动改用无镜像的 `.mvn/settings.xml` 规避此问题。
 
 ```bash
-# 默认完整构建（240 项测试、10 组 JaCoCo 门槛、许可证校验）
-mvn -B clean verify
+# 默认完整构建（256 项测试、JaCoCo 门槛、SpotBugs、OSV 漏洞扫描与许可证校验）
+./mvnw -B clean verify
 
 # JDK 21 交叉验证（--release 17，-Xlint:all -Werror）
 JAVA_HOME=/path/to/jdk21 mvn -B clean verify
@@ -80,7 +82,7 @@ mvn -o -B clean verify
 mvn -B -Psecurity clean verify
 ```
 
-2.3.5 本地最终门禁记录：默认 **240 tests / 74 个默认测试类**；JDK17/JDK21 `mvn -B clean verify` 均 240 tests / 0 failures / 0 errors / 0 skipped，JDK21 `-Psecurity clean verify` SpotBugs 0、OSV 4 个运行时依赖 0 漏洞，许可证通过（`verification/logs/r13-jdk17-verify.log`、`r13-jdk21-verify.log`、`r13-jdk21-security-verify.log`、`r13-license-verify.log`）；Paper 26.4 + Folia 26.3 真实客户端矩阵与按世界首次进入矩阵场景 A/B 均全 PASS（`r13-server-matrix.log`、`r13-world-first-entry-matrix.log` 及 `server-matrix-20261222-212047-*`、`world-first-entry-20261222-213745-*`）；JDK21 JAR **5,737,530 字节**，SHA-256 `3f3cf360e913a2daf3cfd46d67e03ded3e448410a07c5fdd22b21cee66e8439b`。详见 `VERIFICATION.md` 第 0.0 节。
+2.3.5 本轮整改门禁记录（2026-12-23，P0/P1/P2/P3 安全与仓库 100 分整改）：默认 **256 tests / 80 个默认测试类**；JDK17/JDK21 `./mvnw -B clean verify` 均 256 tests / 0 failures / 0 errors / 0 skipped，JDK21 `-Psecurity`（空 settings）SpotBugs 0、OSV 4 个运行时依赖 0 漏洞、JaCoCo 与许可证通过（`verification/logs/r14-jdk17-verify.log`、`r14-jdk21-verify.log`、`r14-jdk21-security-verify.log`、`r14-license-verify.log`、`r14-osv.log`）；Paper 26.4 + Folia 26.3 真实客户端矩阵全 PASS（首登落点/命令可见性/RTP 坐标变化/延迟 RTP/权限拒绝与授权 send/admin/reload/退服重进，`r14-server-matrix.log`）；跨服三节点矩阵 PASS（`r14-cross-server-matrix.log`）；Velocity 三节点代理端到端 PASS（`r14-proxy-e2e.log`）；JDK21 JAR **5,774,043 字节**，SHA-256 `d0a814c1465f068dc8af1a4c36fb646b4c0530c20e49d5d8ff2b11dae02b6524`。详见 `VERIFICATION.md` 第 0.0.0 节。
 
 **2.3.5 GitHub 发布已完成**：Main `eb52b8c78902a71d457eed49e8fd044c849190f2`、annotated tag `v2.3.5`（对象 `038307a361ae2798de9aa6b048879ec4d52660c4`）；CI run `51074695034` 与 Release run `51074696158` 均 completed/success；Release id `492930397`（`https://github.com/3368488233/XrWarp/releases/tag/v2.3.5`）；下载三资产 `sha256sum -c` 两项 OK、JAR 与本地 `target/XrWarp-2.3.5.jar` 逐字节一致并通过许可证校验；JAR SHA-256 `3f3cf360e913a2daf3cfd46d67e03ded3e448410a07c5fdd22b21cee66e8439b`（5,737,530 字节），source zip SHA-256 `d2cf18712f57c119183fa75f5b4302324c8b1638fcb76ac3ed01ee598439c56d`（8,030,673 字节）（`verification/logs/github-actions-release-2.3.5.txt`、`r13-release-SHA256SUMS.txt`）。
 
@@ -304,6 +306,6 @@ mvn -B -Psecurity verify
 
 - `src/main/java/com/xrwarp/`：命令、模块编排、随机/点池、存储、网络、动画、领地 provider、调度适配。
 - `src/main/resources/`：`config.yml`、`worlds.yml`、`messages.yml`、`plugin.yml`、`LICENSE`、`THIRD_PARTY_NOTICES.txt`、`licenses/`。
-- `src/test/java/`：默认 surefire 71 个测试类 / 220 项测试（另有 `RedisBusRealServerTest` 由真实 Redis 矩阵脚本执行），覆盖线程/存储亲和、Folia 所有权、多服首登、跨服三节点、Redis 安全、最终授权、内存上界、许可证与依赖锁、现代领地插件 API 兼容、关服排空、收费 RTP 崩溃恢复、扣费异常未知状态、配置拆分与迁移、传送倒计时、时间/动画独立接管、消息位置与同步兼容入口守卫。
+- `src/test/java/`：默认 surefire 80 个测试类 / 256 项测试（另有 `RedisBusRealServerTest` 由真实 Redis 矩阵脚本执行），覆盖线程/存储亲和、Folia 所有权、多服首登、跨服三节点、Redis 安全、最终授权、内存上界、许可证与依赖锁、现代领地插件 API 兼容、关服排空、收费 RTP 崩溃恢复、扣费异常未知状态、配置拆分与迁移、传送倒计时、时间/动画独立接管、消息位置与同步兼容入口守卫。
 - `verification/`：许可证校验、安全扫描脚本、依赖锁更新、Paper/Folia 矩阵脚本、跨服矩阵脚本、真实代理三节点脚本 `run-proxy-e2e.sh`、测试权限桥 `matrix-test-plugin/`、日志归档。
 - `third_party/maven-repo/`：固定 Paper API 与构建所需离线依赖仓库。

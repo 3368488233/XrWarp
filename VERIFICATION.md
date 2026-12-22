@@ -2,6 +2,47 @@
 
 本文件只记录有可复现命令与日志证据的结论，并明确区分**最终代码复跑**、**历史发布证据**与**未验证边界**。当前被测版本：XrWarp 2.3.5（`pom.xml` / `plugin.yml` 均为 2.3.5）。2.3.5 秒单位、四形状与默认方形 0..10000 验收见第 0.0 节，2.3.4 随机落点极速化验收见第 0.01 节，2.3.3 配置排版与单世界定价验收见第 0.1 节；历史 2.3.1/2.3.2 记录保留。2.3.2 Release 的 commit/tag/资产哈希与下载校验见第 0.5 节、`REMEDIATION_REPORT.md` 第 8 节与 `verification/logs/github-actions-release-2.3.2.txt`（以下 0.5/8 节发布记录为 main 文档补记，不写入 tag 内 source zip，避免自引用哈希）。所有日志位于 `verification/logs/`。
 
+## 0.0.0 2.3.5 仓库 100 分验收整改（P0/P1/P2/P3，2026-12-23）
+
+本轮从 2.3.5 既有发布代码出发，按 17 项满分清单逐项完成阻断/严重/一般/改进整改，保持公共 API、配置键、命令、权限节点与存储结构向后兼容；未删除现有测试，未绕过任何门禁。默认测试由 240 项增至 **256 tests / 80 个默认测试类**（`RedisBusRealServerTest` 2 项由真实 Redis 矩阵显式启用）。
+
+### 关键整改
+
+- **P0-1 启动主线程零 IO/经济调用**：新增 `StartupIoPreparation`（在 `ioExecutor` 中并行加载 `AnimationRecovery`、`PaidRtpJournal` 与 CMI 冲突探测结果）与 `PaidRtpRecovery`（在 IO 线程完成 Vault 余额查询/退款恢复）；`AnimationRecovery.createAsync`、`PaidRtpJournal.openAsync` 与 `TeleportService` 未决记录注入入口替代构造函数同步读盘/经济调用；`completeStartup` 只做内存接线。`StartupMainThreadIoTest` 注入阻塞 500ms 的 IO 执行器断言主线程启用回调 <= 50ms 且主线程零文件/经济调用，静态守卫扫描 `initializeRuntime` 同步调用链无 `Files.`、`YamlConfiguration.loadConfiguration`、`economy.queryBalance`、`economy.deposit`。
+- **P0-2 异步/搜索线程零 Bukkit 与领地 API**：新增 `SearchWorldSnapshot`（主线程采集世界名、世界边界、世界高度等不可变快照，世界加载/边界变化/重载时刷新）、`ThreadOwnership` 线程断言与 `SchedulerAdapter.runAtChunk`；`RandomSearchRunner` 改为读取快照与 `SafetyGate` 纯函数边界判断；`WorldGuard/Lands/Towny/GriefPrevention/Residence/RedProtect` provider 通过 `runAtChunk` 回到目标区块所属区域线程（Paper 主线程）查询；`ProbeChunk.checkClaim` 与 `SpotPoolCandidatePipeline.checkClaim` 增加线程归属断言。`AsyncBukkitApiGuardTest` 用探针断言异步线程零 Bukkit/第三方 API 调用。
+- **P0-3 `/xrwarpadmin clear` 异步档案解析**：新增 `PluginDataAdmin`，名称转 UUID 与 `hasPlayedBefore()` 在 IO 线程执行并带超时/未知玩家/失败明确错误回复；新增 `AdminClearAsyncTest`（慢档案解析 >= 5 秒时主线程单次命令 <= 50ms）。
+- **P1-1 Redis TLS/ACL**：`config.yml` 新增 `redis.use-ssl`（默认 false 兼容旧配置）与 `redis.username`（默认空，Redis 6 ACL）；启用 TLS 使用 `SSLSocket` 并启用证书链与主机名校验；用户名非空时发送 `AUTH user pass`，否则保留单参数 `AUTH`；保留 HMAC-SHA256、常量时间比较、时间窗、nonce 去重与共享密钥强度 fail-closed。新增 `RedisTlsAndAclTest`。
+- **P1-2 占位符注入防护**：`Messages` 对所有占位符值剥离 `&`/`§` 颜色码与 ASCII 控制字符（`\r\n\t` 等）后再替换，模板自身颜色码仍生效；新增 `MessagesPlaceholderInjectionTest`。
+- **P1-3 补全权限过滤**：`XrWarpCommand.complete` 的 `send` 分支校验 `xrwarp.crossserver`，`rtp` 分支校验 `xrwarp.rtp`，无权限返回空；`CommandTabTest` 扩展断言。
+- **P1-4 收费 RTP 凭据核验**：`EconomyBridge` 新增 `WithdrawReceipt`（交易号 -> 响应摘要 -> 余额三级凭据），修复跨响应类缓存 `Method` 导致回退失效；`PaidRtpJournal` 增加 `REFUNDING` 状态与凭据字段；`PaidRtpRecovery` 仅在凭据明确证明已扣款时退款、明确未扣款时标失败，无法核验保留未决并告警；新增/扩展 `PaidRtpCrashRecoveryTest`、`EconomyBridgeTest`。
+- **P1-5 审计事务**：`TransferRepository.write` 使用显式事务（`setAutoCommit(false)` + `commit`/`rollback`）并恢复连接状态；新增 `TransferRepositoryTransactionTest`（H2 CHECK 约束注入失败断言零残留）。
+- **P2-1 可复现构建**：新增 `mvnw`、`.mvn/settings.xml`（空 mirrors + 本地 `xrwarp-pinned` 仓库可达）、`.mvn/wrapper/maven-wrapper.properties`；CI/Release 使用 `./mvnw`，README 写明禁止 `mirrorOf=*` 覆盖本地固定库或在 wrapper 下使用内置 settings。
+- **P2-2 删除入库 JAR**：移除 `verification/matrix-test-plugin/MatrixGrant.jar`，新增 `verification/build-matrix-plugin.sh` 从源码编译；`git ls-files | grep -E '\.jar$'` 仅剩 `third_party/maven-repo` 两个固定 Paper API。
+- **P2-3 真实 Paper 26 门禁**：反射绑定失败（类存在但方法/签名不匹配）输出 WARNING 并明确降级旧版出生事件；`run-server-matrix.sh` 断言客户端命令列表含 `/xrwarp` 并输出首登落点/命令可见性/RTP 坐标变化三类 PASS 字样。
+- **P2-4 默认安全门禁**：`target/runtime-dependencies.txt`、SpotBugs、OSV 检查移入默认 `verify`；`-Psecurity` 保留为附加严格档；`security-scan.sh` 在 3 次退避重试后仍失败即退出非 0。
+- **P3-1 死码与可读性**：删除 `CrossServerService.secretOk`；拆分 `PluginShutdownCoordinator`、`PluginReloadCoordinator`、`CmiConflictProbe`、`SpotPoolConfirmation` 等，`XrWarpPlugin` 640 行；46+13 处挤压 catch 改标准多行并保留限流日志；`ArchitectureGuardTest` 继续守住 800 行上限与 Throwable 日志不变量。
+- **P3-2 文档/NOTICE**：删除 README 失效 `docs/tutorial.md` 链接；统一测试口径 256/80；`THIRD_PARTY_NOTICES.txt` 版本 2.3.5；`verify-license.sh` 新增 `pom.xml` 与 NOTICE 版本一致性断言。
+- **P3-3 LGPL-2.1 合规**：`verification/lgpl/` 提供上游 `mariadb-java-client-3.5.11-sources.jar`（SHA-256 `b0ded5b6f00b86d35f3682aa5fa4f39fd6d159c568aa1841705df981e6c4e04a`）重定位脚本、可重新构建脚本、说明与 `mariadb-java-client-3.5.11-sources.relocated.zip`；JAR 内 `licenses/lgpl-source-offer.txt` 与 NOTICE 第 5 条写明修改内容与获取/重链接方式；`verify-license.sh` 校验。
+- **P3-4 安全策略**：新增 `SECURITY.md`、`.github/ISSUE_TEMPLATE/{bug_report.yml,feature_request.yml,config.yml}` 与 `.github/PULL_REQUEST_TEMPLATE.md`。
+
+### 自动化门禁真实结果
+
+| 命令 | 结果 | 证据 |
+|---|---|---|
+| JDK21 `./mvnw -B clean verify` | **BUILD SUCCESS**；**256 tests / 0 failures / 0 errors / 0 skipped**；SpotBugs 0；OSV 4 个运行时依赖 0 漏洞；JaCoCo 与许可证通过 | `r14-jdk21-verify.log` |
+| JDK17 `./mvnw -B clean verify` | **BUILD SUCCESS**；**256 tests / 0 failures / 0 errors / 0 skipped**；SpotBugs/OSV/许可证通过 | `r14-jdk17-verify.log` |
+| JDK21 `mvn -B -Psecurity -s /tmp/empty-settings.xml clean verify` | **BUILD SUCCESS**；256 tests；SpotBugs 0；OSV 0；许可证通过 | `r14-jdk21-security-verify.log` |
+| 许可证 | `verify-license.sh target/XrWarp-2.3.5.jar` 输出 `LICENSE 校验通过` | `r14-license-verify.log` |
+| OSV 独立复跑 | `security-scan.sh target/runtime-dependencies.txt` 输出 0 漏洞 | `r14-osv.log` |
+| 最终 JAR | **5,774,043 字节**；SHA-256 `d0a814c1465f068dc8af1a4c36fb646b4c0530c20e49d5d8ff2b11dae02b6524` | `target/XrWarp-2.3.5.jar` |
+
+### 真实服务端矩阵与跨服验证
+
+- **Paper 26.4 + Folia 26.3 真实客户端矩阵**：`bash verification/run-server-matrix.sh` 退出码 0，日志 `r14-server-matrix.log`。两端均 PASS：首次进服落点、`/xrwarp` 命令可见性、RTP 坐标变化（Paper 由 `[-235.5,63,-111.5]` 到 `[-243.5,63,-144.5]`；Folia 由 `[-157.5,95,119.5]` 到 `[141.5,63,-136.5]`）、2 秒延迟 RTP（Paper 12s、Folia 7s）、未显式授权 OP 的 `send` 拒绝、显式授予 `xrwarp.crossserver` 后 `send` 提交、`admin status/reload`、退服重进无重复首登提示与首登 DONE=1。矩阵 `MatrixGrant` 测试插件由 `verification/build-matrix-plugin.sh` 从源码实时编译，不再使用入库 JAR。
+- **跨服三节点与 Redis 安全矩阵**：`MVN=./mvnw bash verification/run-cross-server-matrix.sh` 退出码 0，日志 `r14-cross-server-matrix.log`。三节点受控 Redis 协议、提前到达结果、重复去重、非持有者拒绝、超时只结算一次全部 PASS；真实 Redis 7.2.5 上 `RedisBusRealServerTest` 2 tests 通过；HMAC-SHA256、常量时间比较、时间窗、nonce 防重放、伪造/错密钥/过期拒绝与 4 类弱密钥 fail-closed 全部 PASS。
+- **Velocity 三节点代理端到端**：修正 `verification/run-proxy-e2e.sh` 动态读取 `target/XrWarp-*.jar` 并用 YAML 结构化写入代理测试配置后，`bash verification/run-proxy-e2e.sh` 退出码 0，日志 `r14-proxy-e2e.log`。玩家首登 b、a 控制台授权跨服传送至 c，Velocity 日志显示 b→c 连接切换，MySQL 审计最终 `transfer_state=SUCCESS`（`DB_AUDIT_OK: SUCCESS`），三后端日志无 ERROR/SEVERE/ThreadAccess。
+- **未在本轮重跑的矩阵**：按世界首次进入矩阵场景 A/B 本轮未改动相关逻辑与脚本，保留上一版 2.3.5 记录（`r13-world-first-entry-matrix.log`）；不作为本轮新证据，列于第 0.0 节历史验证。
+
 > 版本说明：本文件顶部新增“第 0 节 2.3.2 最终验收”，这是 2.3.2 的最终有效证据。第 1–6 节保留为 2.3.1 已发布版本的完整历史验证记录（含其 115 tests 与 2.3.1 Release 信息）；凡与 2.3.2 冲突处，以第 0 节与 2.3.2 构建/真机日志为准。
 
 ## 0.0 2.3.5 配置统一：秒单位、四形状与默认方形 0..10000（2026-12-22）

@@ -74,13 +74,20 @@ public final class XrWarpCommand implements CommandExecutor, TabCompleter {
     public List<String> complete(CommandSender sender, String[] args) {
         // Paper 的 Brigadier 桥在玩家刚输入 “/xrwarp ” 时会用空数组请求补全，
         // 旧实现直接读 args[0] 会抛 ArrayIndexOutOfBoundsException 并刷红字。
+        // 子命令与参数候选必须按权限过滤，避免向无权限玩家泄露在线名单/目标服拓扑。
+        boolean canRtp = hasPermission(sender, "xrwarp.rtp");
+        boolean canCrossServer = hasPermission(sender, "xrwarp.crossserver");
+        List<String> roots = new ArrayList<>();
+        if (canRtp) roots.add("rtp");
+        if (canCrossServer) roots.add("send");
         if (args.length == 0) {
-            return filter(List.of("rtp", "send"), "");
+            return roots;
         }
         if (args.length == 1) {
-            return filter(List.of("rtp", "send"), args[0]);
+            return filter(roots, args[0]);
         }
         if (args[0].equalsIgnoreCase("send")) {
+            if (!canCrossServer) return List.of();
             if (args.length == 2) {
                 List<String> names = new ArrayList<>();
                 for (Player player : Bukkit.getOnlinePlayers()) names.add(player.getName());
@@ -92,6 +99,7 @@ public final class XrWarpCommand implements CommandExecutor, TabCompleter {
             return List.of();
         }
         if (args.length == 2 && args[0].equalsIgnoreCase("rtp")) {
+            if (!canRtp) return List.of();
             List<String> names = new ArrayList<>();
             for (String id : rtp.regionIds()) {
                 if (!"join".equalsIgnoreCase(id)) names.add(id);
@@ -99,6 +107,10 @@ public final class XrWarpCommand implements CommandExecutor, TabCompleter {
             return filter(names, args[1]);
         }
         return List.of();
+    }
+
+    private static boolean hasPermission(CommandSender sender, String permission) {
+        return sender != null && sender.hasPermission(permission);
     }
 
     private static List<String> filter(List<String> values, String prefix) {

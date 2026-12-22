@@ -10,6 +10,9 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.Socket;
+import javax.net.ssl.SSLParameters;
+import javax.net.ssl.SSLSocket;
+import javax.net.ssl.SSLSocketFactory;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -68,6 +71,10 @@ public final class RedisBus {
     }
 
     public boolean start(BiConsumer<String, String> listener) {
+        if (settings.enabled() && usernamePresent() && !passwordPresent()) {
+            logger.warning("Redis ACL 用户名已配置但密码为空，拒绝连接（fail-closed）");
+            return false;
+        }
         if (!settings.enabled() || publisher.isShutdown()
                 || !running.compareAndSet(false, true)) return false;
         try {
@@ -94,9 +101,7 @@ public final class RedisBus {
                 subscriberSocket = socket;
                 InputStream in = new BufferedInputStream(socket.getInputStream());
                 OutputStream out = new BufferedOutputStream(socket.getOutputStream());
-                if (passwordPresent()) {
-                    Resp.writeCommand(out, "AUTH", settings.password());
-                }
+                authenticate(out);
                 if (settings.database() > 0) {
                     Resp.writeCommand(out, "SELECT", Integer.toString(settings.database()));
                 }
@@ -146,7 +151,7 @@ public final class RedisBus {
                     socket = openConnection();
                     InputStream in = new BufferedInputStream(socket.getInputStream());
                     OutputStream out = new BufferedOutputStream(socket.getOutputStream());
-                    if (passwordPresent()) Resp.writeCommand(out, "AUTH", settings.password());
+                    authenticate(out);
                     if (settings.database() > 0) {
                         Resp.writeCommand(out, "SELECT", Integer.toString(settings.database()));
                     }
@@ -173,12 +178,48 @@ public final class RedisBus {
     }
 
     private Socket openConnection() throws IOException {
-        Socket socket = new Socket();
-        socket.connect(new InetSocketAddress(settings.host(), settings.port()),
-                Math.max(200, settings.timeoutMs()));
-        socket.setSoTimeout(Math.max(500, settings.timeoutMs()));
-        socket.setTcpNoDelay(true);
+        int timeout = Math.max(200, settings.timeoutMs());
+        InetSocketAddress address = new InetSocketAddress(settings.host(), settings.port());
+        Socket socket;
+        if (settings.useSsl()) {
+            SSLSocket ssl = (SSLSocket) SSLSocketFactory.getDefault().createSocket();
+            ssl.connect(address, timeout);
+            ssl.setSoTimeout(Math.max(500, settings.timeoutMs()));
+            ssl.setTcpNoDelay(true);
+            SSLParameters parameters = ssl.getSSLParameters();
+            parameters.setEndpointIdentificationAlgorithm("HTTPS");
+            ssl.setSSLParameters(parameters);
+            ssl.startHandshake();
+            socket = ssl;
+        } else {
+            socket = new Socket();
+            socket.connect(address, timeout);
+            socket.setSoTimeout(Math.max(500, settings.timeoutMs()));
+            socket.setTcpNoDelay(true);
+        }
         return socket;
+    }
+
+    /** 兼容 Redis 6 ACL（AUTH username password）与传统 AUTH password。 */
+    private void authenticate(OutputStream out) throws IOException {
+        if (usernamePresent() && !passwordPresent()) throw new IOException("Redis ACL 用户名缺少密码");
+        String[] command = authCommand(settings);
+        if (command != null) Resp.writeCommand(out, command);
+    }
+
+    /** 测试与诊断用：返回本条连接应发送的 AUTH 参数（无认证时为 null）。 */
+    static String[] authCommand(XrConfig.RedisSettings settings) {
+        if (settings == null) return null;
+        String user = settings.username();
+        String pass = settings.password();
+        boolean hasUser = user != null && !user.isEmpty();
+        boolean hasPass = pass != null && !pass.isEmpty();
+        if (hasUser) return new String[]{"AUTH", user, hasPass ? pass : ""};
+        return hasPass ? new String[]{"AUTH", pass} : null;
+    }
+
+    private boolean usernamePresent() {
+        return settings.username() != null && !settings.username().isEmpty();
     }
 
     private boolean passwordPresent() {

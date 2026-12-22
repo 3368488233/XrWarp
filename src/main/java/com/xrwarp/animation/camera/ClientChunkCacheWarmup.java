@@ -174,7 +174,9 @@ public final class ClientChunkCacheWarmup {
                 sent.set(index);
                 sentCount++;
                 sentNow++;
-            } catch (Throwable suppressedError) { com.xrwarp.util.CatchLog.suppressed("ClientChunkCacheWarmup", "可选兼容或清理路径", suppressedError);// 单个区块发包失败不阻断后续区块；连接断开时由 restore 统一收尾。
+            } catch (Throwable suppressedError) {
+                com.xrwarp.util.CatchLog.suppressed("ClientChunkCacheWarmup", "可选兼容或清理路径", suppressedError);
+                // 单个区块发包失败不阻断后续区块；连接断开时由 restore 统一收尾。
             }
         }
         return sentNow;
@@ -223,7 +225,9 @@ public final class ClientChunkCacheWarmup {
         try {
             if (connection == null) return;
             sendMethod.invoke(connection, radiusPacketConstructor.newInstance(originalRadius));
-        } catch (Throwable suppressedError) { com.xrwarp.util.CatchLog.suppressed("ClientChunkCacheWarmup", "可选兼容或清理路径", suppressedError);// 连接断开时客户端状态自然销毁，无需兜底。
+        } catch (Throwable suppressedError) {
+            com.xrwarp.util.CatchLog.suppressed("ClientChunkCacheWarmup", "可选兼容或清理路径", suppressedError);
+            // 连接断开时客户端状态自然销毁，无需兜底。
         }
     }
 
@@ -248,7 +252,9 @@ public final class ClientChunkCacheWarmup {
             Constructor<?> constructor = radiusPacketClass.getConstructor(int.class);
             connection.getClass().getMethod("send", packetBase)
                     .invoke(connection, constructor.newInstance(radius));
-        } catch (Throwable suppressedError) { com.xrwarp.util.CatchLog.suppressed("ClientChunkCacheWarmup", "可选兼容或清理路径", suppressedError);// 客户端未进入游戏或版本不支持时直接跳过。
+        } catch (Throwable suppressedError) {
+            com.xrwarp.util.CatchLog.suppressed("ClientChunkCacheWarmup", "可选兼容或清理路径", suppressedError);
+            // 客户端未进入游戏或版本不支持时直接跳过。
         }
     }
 
@@ -256,16 +262,22 @@ public final class ClientChunkCacheWarmup {
     private static int clientRenderDistance(Player player) {
         try {
             return player.getClientViewDistance();
-        } catch (Throwable suppressedError) { com.xrwarp.util.CatchLog.suppressed("ClientChunkCacheWarmup", "可选兼容或清理路径", suppressedError);return -1;
+        } catch (Throwable suppressedError) {
+            com.xrwarp.util.CatchLog.suppressed("ClientChunkCacheWarmup", "可选兼容或清理路径", suppressedError);
+            return -1;
         }
     }
 
     private static int currentSendRadius(Player player) {
         try {
             return Math.max(2, player.getSendViewDistance());
-        } catch (Throwable suppressedError) { com.xrwarp.util.CatchLog.suppressed("ClientChunkCacheWarmup", "可选兼容或清理路径", suppressedError);try {
+        } catch (Throwable suppressedError) {
+            com.xrwarp.util.CatchLog.suppressed("ClientChunkCacheWarmup", "可选兼容或清理路径", suppressedError);
+            try {
                 return Math.max(2, player.getViewDistance());
-            } catch (Throwable suppressedFailure) { com.xrwarp.util.CatchLog.suppressed("ClientChunkCacheWarmup", "可选兼容或清理路径", suppressedFailure);return 10;
+            } catch (Throwable suppressedFailure) {
+                com.xrwarp.util.CatchLog.suppressed("ClientChunkCacheWarmup", "可选兼容或清理路径", suppressedFailure);
+                return 10;
             }
         }
     }

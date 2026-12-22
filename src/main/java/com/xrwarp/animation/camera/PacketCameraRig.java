@@ -169,7 +169,9 @@ public final class PacketCameraRig implements CameraRig {
             if (hadOldEntity) {
                 try {
                     send(api.destroyConstructor.newInstance((Object) new int[]{oldEntityId}));
-                } catch (Throwable suppressedError) { com.xrwarp.util.CatchLog.suppressed("PacketCameraRig", "可选兼容或清理路径", suppressedError);// 旧实体只是一次性客户端假实体，断开连接会一起清掉；这里不影响新镜头。
+                } catch (Throwable suppressedError) {
+                    com.xrwarp.util.CatchLog.suppressed("PacketCameraRig", "可选兼容或清理路径", suppressedError);
+                    // 旧实体只是一次性客户端假实体，断开连接会一起清掉；这里不影响新镜头。
                 }
             }
             return true;
@@ -255,7 +257,9 @@ public final class PacketCameraRig implements CameraRig {
         if (wasActive || assigned) {
             try {
                 send(api.cameraConstructor.newInstance(player.getEntityId()));
-            } catch (Throwable suppressedError) { com.xrwarp.util.CatchLog.suppressed("PacketCameraRig", "可选兼容或清理路径", suppressedError);// 玩家已离线/客户端已断开：没有可恢复的镜头，继续清理实体包。
+            } catch (Throwable suppressedError) {
+                com.xrwarp.util.CatchLog.suppressed("PacketCameraRig", "可选兼容或清理路径", suppressedError);
+                // 玩家已离线/客户端已断开：没有可恢复的镜头，继续清理实体包。
             }
         }
         if (entitySpawned) {
@@ -271,7 +275,9 @@ public final class PacketCameraRig implements CameraRig {
         try {
             send(api.changeGameStateConstructor.newInstance(
                     api.changeGameModeReason, (float) originalGameModeId));
-        } catch (Throwable suppressedError) { com.xrwarp.util.CatchLog.suppressed("PacketCameraRig", "可选兼容或清理路径", suppressedError);// 客户端重连/退出时游戏模式本来就会按服务端状态重建，不需要额外补偿。
+        } catch (Throwable suppressedError) {
+            com.xrwarp.util.CatchLog.suppressed("PacketCameraRig", "可选兼容或清理路径", suppressedError);
+            // 客户端重连/退出时游戏模式本来就会按服务端状态重建，不需要额外补偿。
         }
     }
 
@@ -279,7 +285,9 @@ public final class PacketCameraRig implements CameraRig {
         entitySpawned = false;
         try {
             send(api.destroyConstructor.newInstance((Object) new int[]{entityId}));
-        } catch (Throwable suppressedError) { com.xrwarp.util.CatchLog.suppressed("PacketCameraRig", "可选兼容或清理路径", suppressedError);// 客户端实体本来就只活到本次连接，清理失败不需要影响服务端状态。
+        } catch (Throwable suppressedError) {
+            com.xrwarp.util.CatchLog.suppressed("PacketCameraRig", "可选兼容或清理路径", suppressedError);
+            // 客户端实体本来就只活到本次连接，清理失败不需要影响服务端状态。
         }
     }
 
@@ -416,7 +424,9 @@ public final class PacketCameraRig implements CameraRig {
                 relativeConstructor = relative.getConstructor(
                         int.class, double.class, double.class, double.class,
                         float.class, float.class, boolean.class);
-            } catch (Throwable suppressedError) { com.xrwarp.util.CatchLog.suppressed("PacketCameraRig", "可选兼容或清理路径", suppressedError);// 旧版 PacketEvents 没有相对移动包装类时退回绝对传送，功能不受影响。
+            } catch (Throwable suppressedError) {
+                com.xrwarp.util.CatchLog.suppressed("PacketCameraRig", "可选兼容或清理路径", suppressedError);
+                // 旧版 PacketEvents 没有相对移动包装类时退回绝对传送，功能不受影响。
             }
             Constructor<?> destroyConstructor = destroy.getConstructor(int[].class);
             Constructor<?> changeGameStateConstructor = changeGameState.getConstructor(changeReason, float.class);
@@ -433,7 +443,9 @@ public final class PacketCameraRig implements CameraRig {
             try {
                 cameraType = entityTypes.getField("BLOCK_DISPLAY").get(null);
                 displayCamera = true;
-            } catch (Throwable suppressedError) { com.xrwarp.util.CatchLog.suppressed("PacketCameraRig", "可选兼容或清理路径", suppressedError);cameraType = entityTypes.getField("MARKER").get(null);
+            } catch (Throwable suppressedError) {
+                com.xrwarp.util.CatchLog.suppressed("PacketCameraRig", "可选兼容或清理路径", suppressedError);
+                cameraType = entityTypes.getField("MARKER").get(null);
                 displayCamera = false;
             }
             Object byteType = entityDataTypes.getField("BYTE").get(null);
@@ -441,7 +453,9 @@ public final class PacketCameraRig implements CameraRig {
             if (displayCamera) {
                 try {
                     intType = entityDataTypes.getField("INT").get(null);
-                } catch (Throwable suppressedError) { com.xrwarp.util.CatchLog.suppressed("PacketCameraRig", "可选兼容或清理路径", suppressedError);displayCamera = false;
+                } catch (Throwable suppressedError) {
+                    com.xrwarp.util.CatchLog.suppressed("PacketCameraRig", "可选兼容或清理路径", suppressedError);
+                    displayCamera = false;
                 }
             }
             Field changeGameMode = changeReason.getField("CHANGE_GAME_MODE");

@@ -93,7 +93,9 @@ final class AnimationCameraController {
         player.setAllowFlight(true);
         try {
             player.setFlying(true);
-        } catch (Throwable suppressedError) { com.xrwarp.util.CatchLog.suppressed("AnimationCameraController", "可选兼容或清理路径", suppressedError);// 保持原有兜底。
+        } catch (Throwable suppressedError) {
+            com.xrwarp.util.CatchLog.suppressed("AnimationCameraController", "可选兼容或清理路径", suppressedError);
+            // 保持原有兜底。
         }
     }
 
@@ -269,7 +271,9 @@ final class AnimationCameraController {
         if (hudMask != null) {
             try {
                 hudMask.stop();
-            } catch (Throwable suppressedError) { com.xrwarp.util.CatchLog.suppressed("AnimationCameraController", "可选兼容或清理路径", suppressedError);// 客户端游戏模式随连接重建，清理失败不影响服务端状态。
+            } catch (Throwable suppressedError) {
+                com.xrwarp.util.CatchLog.suppressed("AnimationCameraController", "可选兼容或清理路径", suppressedError);
+                // 客户端游戏模式随连接重建，清理失败不影响服务端状态。
             }
         }
         CameraRig packet = animation.packetCamera;
@@ -278,7 +282,9 @@ final class AnimationCameraController {
         if (packet != null) {
             try {
                 packet.stop();
-            } catch (Throwable suppressedError) { com.xrwarp.util.CatchLog.suppressed("AnimationCameraController", "可选兼容或清理路径", suppressedError);// 客户端实体只活到本次连接，清理失败不影响服务端玩家状态。
+            } catch (Throwable suppressedError) {
+                com.xrwarp.util.CatchLog.suppressed("AnimationCameraController", "可选兼容或清理路径", suppressedError);
+                // 客户端实体只活到本次连接，清理失败不影响服务端玩家状态。
             }
         }
         if (animation.player.isOnline()) {
@@ -287,7 +293,9 @@ final class AnimationCameraController {
                 if (target != null && animation.camera != null && target.equals(animation.camera)) {
                     animation.player.setSpectatorTarget(null);
                 }
-            } catch (Throwable suppressedError) { com.xrwarp.util.CatchLog.suppressed("AnimationCameraController", "可选兼容或清理路径", suppressedError);// 玩家已离线或客户端状态失效，继续移除实体即可。
+            } catch (Throwable suppressedError) {
+                com.xrwarp.util.CatchLog.suppressed("AnimationCameraController", "可选兼容或清理路径", suppressedError);
+                // 玩家已离线或客户端状态失效，继续移除实体即可。
             }
         }
         removeCamera(animation);
@@ -299,7 +307,9 @@ final class AnimationCameraController {
         if (camera == null) return;
         try {
             if (!camera.isDead()) camera.remove();
-        } catch (Throwable suppressedError) { com.xrwarp.util.CatchLog.suppressed("AnimationCameraController", "可选兼容或清理路径", suppressedError);// 世界已卸载/实体已被其他插件清理，不再重复报错。
+        } catch (Throwable suppressedError) {
+            com.xrwarp.util.CatchLog.suppressed("AnimationCameraController", "可选兼容或清理路径", suppressedError);
+            // 世界已卸载/实体已被其他插件清理，不再重复报错。
         }
     }
 
@@ -308,7 +318,9 @@ final class AnimationCameraController {
             Location location = animation.player.getLocation();
             animation.player.playSound(location, Sound.ENTITY_ENDERMAN_TELEPORT,
                     start ? 0.45f : 0.6f, start ? 0.8f : 1.2f);
-        } catch (Throwable suppressedError) { com.xrwarp.util.CatchLog.suppressed("AnimationCameraController", "可选兼容或清理路径", suppressedError);// 音效失败不影响动画。
+        } catch (Throwable suppressedError) {
+            com.xrwarp.util.CatchLog.suppressed("AnimationCameraController", "可选兼容或清理路径", suppressedError);
+            // 音效失败不影响动画。
         }
     }
 
@@ -319,7 +331,9 @@ final class AnimationCameraController {
                 world.spawnParticle(Particle.PORTAL, location, PARTICLE_COUNT,
                         0.15, 0.15, 0.15, 0.01);
             }
-        } catch (Throwable suppressedError) { com.xrwarp.util.CatchLog.suppressed("AnimationCameraController", "可选兼容或清理路径", suppressedError);// 粒子在低版本/客户端关闭粒子时可能失败，不影响传送。
+        } catch (Throwable suppressedError) {
+            com.xrwarp.util.CatchLog.suppressed("AnimationCameraController", "可选兼容或清理路径", suppressedError);
+            // 粒子在低版本/客户端关闭粒子时可能失败，不影响传送。
         }
     }
 

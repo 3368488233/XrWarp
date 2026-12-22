@@ -198,19 +198,9 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
             Messages.sendError(sender, "admin.clear-usage", "用法：/xrwarpadmin clear <玩家>");
             return;
         }
-        OfflinePlayer target = Bukkit.getOfflinePlayer(args[1]);
-        if (target.getUniqueId() == null) {
-            Messages.sendError(sender, "admin.player-not-found", "找不到该玩家");
-            return;
-        }
-        // 从未进服的名字也会被 Bukkit 造出一个离线档案；这种“清除成功”是假象，直接说明。
-        if (!target.hasPlayedBefore() && !target.isOnline()) {
-            Messages.sendError(sender, "admin.player-no-record", "找不到该玩家（服务器里没有进服记录）");
-            return;
-        }
-        // 共享库删除与动画恢复清理全部在后台 IO 线程完成，回调主线程回复；
-        // 中断恢复记录一起清：管理员既然要求重置这个人，就不该下次上线又被送回旧出发点。
-        plugin.clearPlayerDataAsync(target.getUniqueId(), args[1],
+        // P0-3：名称→UUID 解析与 hasPlayedBefore 读取可能触发磁盘/外部档案查询，
+        // 全部交给插件 IO 线程；命令主线程只做参数检查并异步回复。
+        plugin.clearPlayerDataByNameAsync(args[1],
                 () -> Messages.sendOk(sender, "admin.clear-success",
                         "已清除 {player} 的首次进服、按世界首次进入记录与动画中断记录",
                         "player", args[1]),
@@ -410,7 +400,9 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
             try {
                 plugin.scheduler().runAtEntity(player, () -> player.sendMessage(text));
                 return;
-            } catch (RuntimeException | LinkageError suppressedError) { com.xrwarp.util.CatchLog.suppressed("AdminCommand", "可选兼容或清理路径", suppressedError);// 调度器关闭时退回直接发送
+            } catch (RuntimeException | LinkageError suppressedError) {
+                com.xrwarp.util.CatchLog.suppressed("AdminCommand", "可选兼容或清理路径", suppressedError);
+                // 调度器关闭时退回直接发送
             }
         }
         sender.sendMessage(text);

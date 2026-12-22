@@ -163,7 +163,9 @@ final class NetworkSettingsLoader {
                         "redis.timeout-seconds", "redis.timeout-ms",
                         3.0, 500, 30_000, "redis.timeout-seconds"),
                 trim(cfg.getString("redis.channel", "xrwarp:network")),
-                trim(cfg.getString("redis.shared-secret", ""))
+                trim(cfg.getString("redis.shared-secret", "")),
+                cfg.getBoolean("redis.use-ssl", false),
+                trim(cfg.getString("redis.username", ""))
         );
         redisCache = built;
         return built;

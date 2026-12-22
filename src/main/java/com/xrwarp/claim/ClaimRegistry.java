@@ -1,6 +1,8 @@
 package com.xrwarp.claim;
 
 import com.xrwarp.model.ClaimRef;
+import com.xrwarp.scheduler.SchedulerAdapter;
+import com.xrwarp.scheduler.ThreadOwnership;
 import org.bukkit.Location;
 import org.bukkit.plugin.Plugin;
 
@@ -75,7 +77,9 @@ public final class ClaimRegistry {
         for (ClaimProvider provider : availableProviders()) {
             try {
                 if (provider.available()) return true;
-            } catch (Throwable suppressedError) { com.xrwarp.util.CatchLog.suppressed("ClaimRegistry", "可选兼容或清理路径", suppressedError);// 单个 provider 的可用性异常不应让其他 provider 失效
+            } catch (Throwable suppressedError) {
+                com.xrwarp.util.CatchLog.suppressed("ClaimRegistry", "可选兼容或清理路径", suppressedError);
+                // 单个 provider 的可用性异常不应让其他 provider 失效
             }
         }
         return false;
@@ -87,7 +91,9 @@ public final class ClaimRegistry {
         for (ClaimProvider provider : availableProviders()) {
             try {
                 if (provider.available()) count++;
-            } catch (Throwable suppressedError) { com.xrwarp.util.CatchLog.suppressed("ClaimRegistry", "可选兼容或清理路径", suppressedError);// 同上：忽略单个 provider 的异常
+            } catch (Throwable suppressedError) {
+                com.xrwarp.util.CatchLog.suppressed("ClaimRegistry", "可选兼容或清理路径", suppressedError);
+                // 同上：忽略单个 provider 的异常
             }
         }
         return count;
@@ -97,9 +103,17 @@ public final class ClaimRegistry {
         return id == null ? Optional.empty() : Optional.ofNullable(providerById.get(id));
     }
 
+    private static final boolean FOLIA = SchedulerAdapter.detectFolia();
+
+    /** 查询 provider 前强制断言当前线程拥有该位置所属区块；错误线程直接抛异常。 */
+    private static void requireOwnerThread(Location location) {
+        ThreadOwnership.assertChunkOwner(location, FOLIA);
+    }
+
     /** 排除 WorldGuard 区域 provider 后的领地 claim 查询；WG 由 SafetyGate 单独处理。 */
     public Optional<ClaimRef> claimAtNonRegion(Location location) {
         if (location == null || location.getWorld() == null) return Optional.empty();
+        requireOwnerThread(location);
         for (ClaimProvider provider : availableProviders()) {
             if (provider.id().equals("worldguard")) continue;
             try {
@@ -118,6 +132,7 @@ public final class ClaimRegistry {
     /** 全量查询：包含 WorldGuard 区域，任一 claim 即拒绝。 */
     public Optional<ClaimRef> claimAt(Location location) {
         if (location == null || location.getWorld() == null) return Optional.empty();
+        requireOwnerThread(location);
         for (ClaimProvider provider : availableProviders()) {
             try {
                 Optional<ClaimRef> ref = provider.claimAt(location);

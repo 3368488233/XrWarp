@@ -1,0 +1,17 @@
+LGPL-2.1 对应源码与重新链接说明（org.mariadb.jdbc:mariadb-java-client:3.5.11）
+====================================================================
+本 JAR 中的 MariaDB Connector/J 经 Maven Shade 重定位：org.mariadb -> com.xrwarp.libs.mariadb。
+该重定位属于对 LGPL-2.1 组件的修改，未修改任何功能逻辑。
+
+上游源码：https://github.com/mariadb-corporation/mariadb-connector-j/tree/3.5.11
+上游源码包：https://repo1.maven.org/maven2/org/mariadb/jdbc/mariadb-java-client/3.5.11/mariadb-java-client-3.5.11-sources.jar
+（SHA-256 b0ded5b6f00b86d35f3682aa5fa4f39fd6d159c568aa1841705df981e6c4e04a）
+
+重定位后的完整对应源码包随项目仓库提供：
+  verification/lgpl/mariadb-java-client-3.5.11-sources.relocated.zip
+重放脚本：
+  verification/lgpl/relocate-mariadb-sources.sh
+可替换构建脚本（独立生成等价的 com.xrwarp.libs.mariadb 驱动 JAR）：
+  verification/lgpl/build-relocatable-mariadb.sh
+重新链接方式：解压生成的 mariadb-java-client-3.5.11-relocated.jar，替换 XrWarp JAR 中
+com/xrwarp/libs/mariadb/** 下的类文件后重新打包；或使用源码包与项目 pom.xml 的 shade 配置重新构建。

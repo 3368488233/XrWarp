@@ -83,7 +83,9 @@ final class AnimationStateRecovery {
                     // 还要显式落地，避免部分服务端/第三方插件保留 flying 标志导致悬空。
                     player.setFlying(false);
                 }
-            } catch (RuntimeException | LinkageError suppressedError) { com.xrwarp.util.CatchLog.suppressed("AnimationStateRecovery", "可选兼容或清理路径", suppressedError);// 部分状态下 setFlying 会抛异常；仍继续恢复速度和无敌。
+            } catch (RuntimeException | LinkageError suppressedError) {
+                com.xrwarp.util.CatchLog.suppressed("AnimationStateRecovery", "可选兼容或清理路径", suppressedError);
+                // 部分状态下 setFlying 会抛异常；仍继续恢复速度和无敌。
             }
             player.setWalkSpeed(animation.originalWalkSpeed);
             player.setFlySpeed(animation.originalFlySpeed);
@@ -139,7 +141,9 @@ final class AnimationStateRecovery {
             player.setAllowFlight(true);
             try {
                 player.setFlying(true);
-            } catch (RuntimeException | LinkageError suppressedError) { com.xrwarp.util.CatchLog.suppressed("AnimationStateRecovery", "可选兼容或清理路径", suppressedError);// 个别服务端状态不允许 setFlying；后面仍会关闭物理并保持悬停。
+            } catch (RuntimeException | LinkageError suppressedError) {
+                com.xrwarp.util.CatchLog.suppressed("AnimationStateRecovery", "可选兼容或清理路径", suppressedError);
+                // 个别服务端状态不允许 setFlying；后面仍会关闭物理并保持悬停。
             }
             player.setNoPhysics(true);
             player.setGravity(false);

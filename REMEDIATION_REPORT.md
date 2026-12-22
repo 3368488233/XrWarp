@@ -4,6 +4,36 @@
 
 整改提交：首轮 `6e72d6cea7c5664f8c52237de40955dce22cf190`；真机复验追加修复 `30e3357`（Redis 订阅空闲读超时、跨服审计终态回写、MySQL/领地/真实代理证据）；发布门禁修复 `7b016d02e5793a612c86e47121ad467045d0f2b0`（`verify-license.sh` 在 `pipefail` 下 `grep -q` 管道 SIGPIPE 偶发失败）；tag `v2.3.1` 指向 `7b016d0`；最终 Release id `486741870`、run `50110763627` 与下载校验记录见第 8 节，原始日志见 `verification/logs/github-actions-release-20261218.txt`。 2.3.2 发布后的 CI 加固通过用户已登录的 GitHub 网页会话落地到 main：`05e289e`（`release.yml`）与 `d665f37`（`ci.yml`），加固 CI run `50203440732` 在 JDK17/21 实际执行 `mvn -B -Psecurity verify` 成功；首轮 `v2.3.2` tag 与 Release id `487265375` 为历史记录；2026-12-18 第二轮 P2/P3 整改后已按发布流程重建 tag 并重发 Release。
 
+## 0.0.0 2.3.5 仓库 100 分验收整改（P0/P1/P2/P3，2026-12-23）
+
+对象：`https://github.com/3368488233/XrWarp/`，分支 `main`，版本保持 2.3.5。本轮针对验收清单指出的 3 个 P0 阻断、5 个 P1 严重、4 个 P2 一般与 4 个 P3 改进逐项整改，保持公共 API、配置键、命令、权限与存储结构兼容，不删除既有测试，不跳过任何门禁。
+
+### 逐项完成
+
+- **P0-1 启动主线程 IO/经济**：`StartupIoPreparation` 在启动 IO 线程完成 `AnimationRecovery`、`PaidRtpJournal` 与 CMI 探测加载；`PaidRtpRecovery` 在 IO 线程完成 Vault 余额/退款恢复；`TeleportService` 接收已加载未决记录；主线程 `completeStartup` 仅内存接线。`StartupMainThreadIoTest` 断言慢 IO 执行器下主线程 <= 50ms、主线程零文件/经济调用，静态守卫覆盖 `initializeRuntime` 同步调用链。
+- **P0-2 异步/搜索线程 Bukkit 与领地 API**：`SearchWorldSnapshot` 提供主线程采集的不可变世界快照；`RandomSearchRunner` 不再触碰 `World#getWorldBorder/getName` 与 `Chunk#isLoaded`；领地 provider 查询经 `SchedulerAdapter.runAtChunk` 回到区域线程；`ThreadOwnership` 在 `ProbeChunk.checkClaim` 与 `SpotPoolCandidatePipeline.checkClaim` 入口断言；`AsyncBukkitApiGuardTest` 断言异步线程零 Bukkit/第三方 API。
+- **P0-3 管理命令阻塞查询**：`PluginDataAdmin` 将 `/xrwarpadmin clear` 的名称解析与 `hasPlayedBefore()` 迁至 IO 线程并处理未知/超时/失败；`AdminClearAsyncTest` 注入 5 秒慢解析断言主线程 <= 50ms。
+- **P1-1 Redis TLS/ACL**：新增 `redis.use-ssl`、`redis.username`；TLS 使用 `SSLSocket` 校验证书链与主机名；ACL 使用 `AUTH user pass`，旧配置兼容；HMAC/时间窗/nonce/密钥强度校验保持；`RedisTlsAndAclTest` 覆盖 TLS/ACL/错误口令/弱密钥 fail-closed。
+- **P1-2 颜色码注入**：`Messages` 对占位符值剥离 `&`/`§` 颜色码与控制字符后再渲染；`MessagesPlaceholderInjectionTest` 覆盖 `&c`、`§c` 与换行。
+- **P1-3 补全权限**：`XrWarpCommand.complete` 对 `send`/`rtp` 校验 `xrwarp.crossserver`/`xrwarp.rtp`，无权限返回空；`CommandTabTest` 覆盖。
+- **P1-4 收费 RTP 凭据恢复**：`EconomyBridge` 返回交易号/摘要/余额凭据并修复响应类切换缓存；`PaidRtpJournal` 增加 `REFUNDING`；恢复不再凭余额猜测，无法核验保留未决并告警；`EconomyBridgeTest`、`PaidRtpCrashRecoveryTest` 覆盖第三方余额变动场景。
+- **P1-5 审计事务**：`TransferRepository.write` 显式事务提交/回滚；`TransferRepositoryTransactionTest` 断言写入失败零残留。
+- **P2-1 构建可复现**：新增 `mvnw`、`.mvn/settings.xml`、`.mvn/wrapper/maven-wrapper.properties`；CI/Release 改用 `./mvnw`；README 写明镜像约束。
+- **P2-2 入库二进制**：删除 `MatrixGrant.jar`，新增 `verification/build-matrix-plugin.sh` 运行时源码编译；入库 JAR 仅剩固定 Paper API。
+- **P2-3 Paper 26 实机**：反射绑定失败显式 WARNING + 降级；矩阵脚本增加 `/xrwarp` 命令可见性断言与三类 PASS 输出。
+- **P2-4 默认安全门禁**：依赖列表、SpotBugs、OSV 移入默认 `verify`；`-Psecurity` 保留；OSV 失败关闭。
+- **P3-1 死码与格式**：删除 `CrossServerService.secretOk`；拆分主类协调器，`XrWarpPlugin` 640 行；挤压 catch 全量多行化并保留限流日志。
+- **P3-2 文档一致性**：删除失效链接；测试口径统一 256/80；NOTICE 2.3.5；`verify-license.sh` 断言 pom/NOTICE 版本一致。
+- **P3-3 LGPL-2.1**：新增 `verification/lgpl/` 重定位源码包与可重链接脚本、JAR 内 `licenses/lgpl-source-offer.txt`、NOTICE 修改说明；许可证脚本校验。
+- **P3-4 安全策略**：新增 `SECURITY.md`、Issue 模板与 PR 模板。
+
+### 真实验收
+
+- JDK21/JDK17 `./mvnw -B clean verify` 与 JDK21 `-Psecurity`（空 settings）均 **BUILD SUCCESS**，**256 tests / 0 failures / 0 errors / 0 skipped**，SpotBugs 0、OSV 4 个运行时依赖 0 漏洞、JaCoCo 与许可证通过（`verification/logs/r14-jdk21-verify.log`、`r14-jdk17-verify.log`、`r14-jdk21-security-verify.log`、`r14-license-verify.log`、`r14-osv.log`）。
+- Paper 26.4 + Folia 26.3 真实客户端矩阵全 PASS（首登/命令可见性/RTP 坐标变化/延迟 RTP/权限拒绝与授权 send/admin/reload/退服重进）；跨服三节点 Redis 安全矩阵 PASS；Velocity 三节点代理端到端 PASS（`verification/logs/r14-server-matrix.log`、`r14-cross-server-matrix.log`、`r14-proxy-e2e.log`）。
+- 最终 JAR **5,774,043 字节**，SHA-256 `d0a814c1465f068dc8af1a4c36fb646b4c0530c20e49d5d8ff2b11dae02b6524`。
+- 完整实机矩阵与发布记录见 [VERIFICATION.md](VERIFICATION.md) 第 0.0.0 节与后续追加节。
+
 ## 0.0 2.3.5 配置统一、秒单位、四形状与默认方形 0..10000 交付（2026-12-22）
 
 对象：`https://github.com/3368488233/XrWarp/`，版本升至 2.3.5，保持 2.3.4 既有已关闭缺陷、存储结构、公共命令/API 与点池/搜索/安全稳健默认不回退。

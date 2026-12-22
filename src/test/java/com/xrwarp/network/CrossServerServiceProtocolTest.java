@@ -191,8 +191,8 @@ public final class CrossServerServiceProtocolTest {
     void messageEnvelopeAndSecretValidation() throws Exception {
         Fixture f = fixture();
         long now = System.currentTimeMillis();
-        assertFalse((Boolean) invoke(f.service, "secretOk", new Class<?>[]{String.class}, "wrong"));
-        assertTrue((Boolean) invoke(f.service, "secretOk", new Class<?>[]{String.class}, SECRET));
+        assertNull(invoke(f.service, "validateSecret", new Class<?>[]{String.class}, "wrong"));
+        assertEquals(SECRET, invoke(f.service, "validateSecret", new Class<?>[]{String.class}, SECRET));
         assertEquals(-1L, invokeStatic("parseLong", new Class<?>[]{String.class}, "not-a-number"));
         assertEquals(42L, invokeStatic("parseLong", new Class<?>[]{String.class}, "42"));
         assertFalse((Boolean) invokeStatic("freshTimestamp", new Class<?>[]{long.class, long.class}, 0L, now));

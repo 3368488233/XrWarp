@@ -74,24 +74,25 @@ public final class PaidRtpWithdrawUnknownTest {
                     "扣费异常必须保留 BEGIN 未决记录，不能写 FAILED 丢掉已扣款");
             p1.crash();
 
-            // 重启：余额已扣除 → 补写 PAID 后自动退款，只退一次。
+            // 重启：BEGIN 无提供者回执，第三方余额变化也不能推断扣款结果，必须保留未决并告警。
             f.state.mode = WithdrawMode.NORMAL;
             Process p2 = f.process(file, true);
             p2.journal.flush().get(5, TimeUnit.SECONDS);
-            assertEquals(PaidRtpJournal.State.REFUNDED, p2.state());
-            assertEquals(100.0, f.state.balance, 1e-9, "已扣款必须自动退回");
-            assertEquals(1, f.state.deposits.get());
+            assertEquals(PaidRtpJournal.State.BEGIN, p2.state(),
+                    "缺少扣费凭据的 BEGIN 必须保留，不得按余额推断");
+            assertEquals(90.0, f.state.balance, 1e-9, "不得自动退款或二次扣费");
+            assertEquals(0, f.state.deposits.get());
 
             p2.service.recoverPendingPaidOperations();
             p2.journal.flush().get(5, TimeUnit.SECONDS);
-            assertEquals(1, f.state.deposits.get(), "重复恢复不得重复退款");
+            assertEquals(0, f.state.deposits.get(), "重复恢复仍不得凭空退款");
             p2.crash();
 
             Process p3 = f.process(file, true);
             p3.journal.flush().get(5, TimeUnit.SECONDS);
-            assertEquals(PaidRtpJournal.State.REFUNDED, p3.state());
-            assertEquals(100.0, f.state.balance, 1e-9);
-            assertEquals(1, f.state.deposits.get(), "再次重启不得重复退款");
+            assertEquals(PaidRtpJournal.State.BEGIN, p3.state());
+            assertEquals(90.0, f.state.balance, 1e-9);
+            assertEquals(0, f.state.deposits.get());
             p3.crash();
         } finally {
             f.close();
@@ -118,9 +119,9 @@ public final class PaidRtpWithdrawUnknownTest {
 
             Process p2 = f.process(file, true);
             p2.journal.flush().get(5, TimeUnit.SECONDS);
-            assertEquals(PaidRtpJournal.State.FAILED, p2.state(),
-                    "余额仍等于扣费前，恢复应判定未扣款并写 FAILED");
-            assertEquals(0, f.state.deposits.get(), "未扣款不得退款");
+            assertEquals(PaidRtpJournal.State.BEGIN, p2.state(),
+                    "余额推断不可靠，BEGIN 必须保留未决并告警");
+            assertEquals(0, f.state.deposits.get(), "未核验不得退款");
             assertEquals(100.0, f.state.balance, 1e-9);
             p2.crash();
         } finally {
@@ -182,15 +183,15 @@ public final class PaidRtpWithdrawUnknownTest {
             assertEquals(90.0, f.state.balance, 1e-9);
             noVault.crash();
 
-            // 经济恢复：只处理一次，余额回到扣费前。
+            // 经济恢复：缺乏扣费凭据的 BEGIN 仍保留，不按余额推断、不退款。
             Process restored = f.process(file, true);
             restored.journal.flush().get(5, TimeUnit.SECONDS);
-            assertEquals(PaidRtpJournal.State.REFUNDED, restored.state());
-            assertEquals(100.0, f.state.balance, 1e-9);
-            assertEquals(1, f.state.deposits.get());
+            assertEquals(PaidRtpJournal.State.BEGIN, restored.state());
+            assertEquals(90.0, f.state.balance, 1e-9);
+            assertEquals(0, f.state.deposits.get());
             restored.service.recoverPendingPaidOperations();
             restored.journal.flush().get(5, TimeUnit.SECONDS);
-            assertEquals(1, f.state.deposits.get(), "恢复后不得再次退款");
+            assertEquals(0, f.state.deposits.get(), "恢复后仍不得凭空退款");
             restored.crash();
         } finally {
             f.close();

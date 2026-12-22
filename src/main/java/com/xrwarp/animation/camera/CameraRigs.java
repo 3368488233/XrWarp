@@ -84,7 +84,9 @@ public final class CameraRigs {
         try {
             Class.forName(API_CLASS, false, packetEvents.getClass().getClassLoader());
             return packetEvents;
-        } catch (Throwable suppressedError) { com.xrwarp.util.CatchLog.suppressed("CameraRigs", "可选兼容或清理路径", suppressedError);return null;
+        } catch (Throwable suppressedError) {
+            com.xrwarp.util.CatchLog.suppressed("CameraRigs", "可选兼容或清理路径", suppressedError);
+            return null;
         }
     }
 }

@@ -1,5 +1,25 @@
 # 版本变更记录
 
+## 2.3.5 — 2026-12-23 仓库 100 分验收整改（P0/P1/P2/P3，默认门禁含安全扫描）
+
+- **P0-1 启动主线程零阻塞**：`AnimationRecovery`、`PaidRtpJournal`、CMI 配置探测与收费 RTP 未决记录恢复全部迁到启动 IO 线程；新增 `StartupIoPreparation` 与 `PaidRtpRecovery`，`TeleportService` 改为注入已加载未决记录，主线程只做内存接线；新增 `StartupMainThreadIoTest`（含慢 IO 执行器下主线程 <= 50ms 与静态调用链守卫）。
+- **P0-2 异步线程零 Bukkit/第三方 API**：新增 `SearchWorldSnapshot`（主线程采集世界名/边界不可变快照）、`ThreadOwnership` 线程断言与 `SchedulerAdapter.runAtChunk` 调度封装；领地 provider 查询全部回到目标区块所属区域线程（Paper 主线程），搜索线程只做纯 CPU 计算；新增 `AsyncBukkitApiGuardTest` 覆盖 `ProbeChunk.checkClaim` 与 `SpotPoolCandidatePipeline.checkClaim` 线程归属。
+- **P0-3 管理命令无阻塞档案查询**：`/xrwarpadmin clear` 名称解析与 `hasPlayedBefore()` 全部走 `clearPlayerDataAsync` IO 链路，未知/超时/失败明确报错；新增 `AdminClearAsyncTest`（注入 5 秒慢档案解析断言主线程 <= 50ms）。
+- **P1-1 Redis TLS 与 ACL**：新增 `redis.use-ssl`（SSLSocket 并校验证书链）与 `redis.username`（Redis 6 `AUTH user pass`，旧单参数 AUTH 兼容），HMAC/时间窗/nonce/共享密钥强度校验不降级；新增 `RedisTlsAndAclTest` 与真实服务器 `RedisBusRealServerTest` 扩展。
+- **P1-2 玩家输入颜色码转义**：`Messages` 对玩家/命令输入占位符先剥离颜色码与控制字符再替换，模板自身颜色码保留；新增 `MessagesPlaceholderInjectionTest`。
+- **P1-3 命令补全权限过滤**：`XrWarpCommand.complete` 的 `send`/`rtp` 分支分别校验 `xrwarp.crossserver`/`xrwarp.rtp`，无权限返回空列表；`CommandTabTest` 扩展断言。
+- **P1-4 收费 RTP 经济凭据**：`EconomyBridge` 提取 provider 交易号/摘要/余额三级凭据（修复跨响应类方法缓存失效），`PaidRtpJournal` 增加 `REFUNDING` 状态；恢复仅以可核验凭据为准，余额被第三方改动时不误退款/误扣费，无法核验保留未决并告警；扩展 `PaidRtpCrashRecoveryTest`、`EconomyBridgeTest`。
+- **P1-5 跨服审计显式事务**：`TransferRepository.write` 使用 `setAutoCommit(false)` + `commit/rollback` 包裹多语句，失败零残留；新增 `TransferRepositoryTransactionTest`。
+- **P2-1 Maven Wrapper 与镜像约束**：新增可执行 `mvnw`、`.mvn/settings.xml`（空 mirrors，避免 `mirrorOf=*` 拦截 `xrwarp-pinned` 本地库）与 `.mvn/wrapper/maven-wrapper.properties`；CI/Release 工作流改用 `./mvnw`，README 写明镜像约束。
+- **P2-2 清理入库二进制**：删除 `verification/matrix-test-plugin/MatrixGrant.jar`，新增 `verification/build-matrix-plugin.sh` 在矩阵运行时从源码编译等价测试插件；`git ls-files | grep -E '\.jar$'` 仅剩固定 Paper API。
+- **P2-3 Paper 26 实机门禁**：`FirstJoinSpawnApi`、`StartupEventBuffer` 反射绑定失败改为显式 WARNING + 明确降级；`run-server-matrix.sh` 增加 `/xrwarp` 命令可见性断言与三类验收输出，真实 Paper 26.4/Folia 26.3 矩阵纳入发布门禁。
+- **P2-4 默认 verify 含静态检查与漏洞扫描**：`maven-dependency-plugin`、SpotBugs、OSV 扫描移入默认 `<build><plugins>`，`security` 保留为附加严格档；OSV 失败关闭（3 次退避重试后仍失败即退出非 0）。
+- **P3-1 死码与格式**：删除未使用的 `CrossServerService.secretOk`；主类拆分 `PluginShutdownCoordinator`/`PluginReloadCoordinator`/`CmiConflictProbe`/`SpotPoolConfirmation`，`XrWarpPlugin` 640 行（<= 640）；46+13 处挤压 catch 改为标准多行并保留 `CatchLog` 限流日志；`ArchitectureGuardTest` 更新为多行窗口守卫。
+- **P3-2 文档与 NOTICE 版本联动**：`THIRD_PARTY_NOTICES.txt` 更新 2.3.5；`verify-license.sh` 增加 `pom.xml` 与 NOTICE 第一行版本一致性断言；README 删除失效 `docs/tutorial.md` 链接，统一测试口径 **256 tests / 80 个默认测试类**。
+- **P3-3 LGPL-2.1 重定位合规**：新增 `verification/lgpl/`（重定位脚本、可重链接构建脚本、README 与 `mariadb-java-client-3.5.11-sources.relocated.zip`），JAR 内新增 `licenses/lgpl-source-offer.txt`，NOTICE 写明修改内容、源码获取与重新链接步骤；`verify-license.sh` 校验收录文件与说明。
+- **P3-4 安全策略与模板**：新增 `SECURITY.md`（披露邮箱、响应时限、支持版本）与 `.github/ISSUE_TEMPLATE/`、`.github/PULL_REQUEST_TEMPLATE.md`。
+- **测试与门禁**：默认套件 **256 tests / 80 个默认测试类**（`RedisBusRealServerTest` 仍由真实 Redis 矩阵显式启用）；JDK17/JDK21 `./mvnw -B clean verify` 与 `-Psecurity verify`、空 settings 构建、许可证、OSV 全通过；Paper 26.4 + Folia 26.3 真实客户端矩阵、跨服三节点 Redis 安全矩阵与 Velocity 三节点代理端到端均 PASS（`r14-server-matrix.log`、`r14-cross-server-matrix.log`、`r14-proxy-e2e.log`）；最终 JAR 5,774,043 字节 SHA-256 `d0a814c1465f068dc8af1a4c36fb646b4c0530c20e49d5d8ff2b11dae02b6524`（日志 `verification/logs/r14-*`）。
+
 ## 2.3.5 — 2026-12-22 配置统一：秒单位、四形状与默认方形 0..10000
 
 - **时间配置全部改为秒**：`config.yml` 与 `worlds.yml` 所有面向用户的时间项统一为 `*-seconds`，支持小数（如 `0.8`、`1.1`、`1.2`、`2.4`），内部换算为毫秒/秒整数沿用既有逻辑。涉及 `join.prepare-timeout-seconds`、`rtp.pool.acquire-timeout-seconds`、`rtp.animation.{segment,descent}-duration-seconds`、`rtp.animation.{top-hold,far-apex-hold,takeoff-look}-seconds`、`teleport-delay.command-window-seconds`、`integrations.command-window-seconds`、`messages.title.{fade-in,stay,fade-out}-seconds`、`storage.pool.connection-timeout-seconds`、`cross-server.request-timeout-seconds`、`redis.timeout-seconds`、`first-entry-timeout-seconds`。默认值与旧毫秒等额换算；`search.pressure-high-mspt` 是 MSPT 指标，不是时长配置，保持原名。

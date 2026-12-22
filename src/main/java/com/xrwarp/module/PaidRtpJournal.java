@@ -34,6 +34,7 @@ public final class PaidRtpJournal implements AutoCloseable {
     public enum State {
         BEGIN,
         PAID,
+        REFUNDING,
         SUCCESS,
         REFUNDED,
         FAILED;
@@ -46,18 +47,33 @@ public final class PaidRtpJournal implements AutoCloseable {
     public record Operation(String operationId, UUID playerUuid, String playerName,
                             double amount, double balanceBefore,
                             String world, double x, double y, double z,
-                            State state, long updatedAt) {
+                            State state, long updatedAt, String credential) {
+
+        /** 兼容旧调用方（无外部经济凭据）。 */
+        public Operation(String operationId, UUID playerUuid, String playerName,
+                         double amount, double balanceBefore,
+                         String world, double x, double y, double z,
+                         State state, long updatedAt) {
+            this(operationId, playerUuid, playerName, amount, balanceBefore,
+                    world, x, y, z, state, updatedAt, "");
+        }
 
         Operation withState(State next, long now) {
             return new Operation(operationId, playerUuid, playerName, amount, balanceBefore,
-                    world, x, y, z, next, now);
+                    world, x, y, z, next, now, credential);
+        }
+
+        Operation withStateAndCredential(State next, long now, String nextCredential) {
+            return new Operation(operationId, playerUuid, playerName, amount, balanceBefore,
+                    world, x, y, z, next, now, clean(nextCredential));
         }
     }
 
-    private static final int FIELDS = 11;
+    private static final int FIELDS = 12;
+    private static final int LEGACY_FIELDS = 11;
     private static final String HEADER =
             "# XrWarp 收费 RTP 经济操作日志：operationId\tplayerUuid\tplayerName\tamount"
-                    + "\tbalanceBefore\tworld\tx\ty\tz\tstate\tupdatedAt";
+                    + "\tbalanceBefore\tworld\tx\ty\tz\tstate\tupdatedAt\tcredential";
 
     private final Path file;
     private final Logger logger;
@@ -85,6 +101,25 @@ public final class PaidRtpJournal implements AutoCloseable {
         } else {
             this.writer = null;
         }
+    }
+
+    /** 只允许在启动 IO 线程调用：同步加载 WAL 并启动专用写线程。 */
+    public static PaidRtpJournal openOnIo(Path file, Logger logger) {
+        return new PaidRtpJournal(file, logger);
+    }
+
+    /** 启动 IO 线程异步打开 WAL；主线程只接收已加载完成的日志对象。 */
+    public static CompletableFuture<PaidRtpJournal> openAsync(
+            Path file, Logger logger, ExecutorService ioExecutor) {
+        if (ioExecutor == null) {
+            return CompletableFuture.failedFuture(new IllegalArgumentException("ioExecutor 不能为空"));
+        }
+        return CompletableFuture.supplyAsync(() -> openOnIo(file, logger), ioExecutor);
+    }
+
+    /** 无执行器参数的异步入口：绝不在调用线程同步读盘。 */
+    public static CompletableFuture<PaidRtpJournal> openAsync(Path file, Logger logger) {
+        return CompletableFuture.supplyAsync(() -> openOnIo(file, logger));
     }
 
     public boolean available() {
@@ -121,12 +156,27 @@ public final class PaidRtpJournal implements AutoCloseable {
         return transition(operationId, State.PAID);
     }
 
+    /** 扣费成功后记录经济提供者返回的交易凭据（交易号或回执摘要）。 */
+    public CompletableFuture<Void> markPaid(String operationId, String credential) {
+        return transition(operationId, State.PAID, credential);
+    }
+
     public CompletableFuture<Void> markSuccess(String operationId) {
         return transition(operationId, State.SUCCESS);
     }
 
     public CompletableFuture<Void> markRefunded(String operationId) {
         return transition(operationId, State.REFUNDED);
+    }
+
+    /** 退款完成后记录退款凭据；恢复时凭据优先于余额比对。 */
+    public CompletableFuture<Void> markRefunded(String operationId, String credential) {
+        return transition(operationId, State.REFUNDED, credential);
+    }
+
+    /** 退款前先写入 REFUNDING 意图，避免崩溃后重复退款。 */
+    public CompletableFuture<Void> markRefunding(String operationId, String refundToken) {
+        return transition(operationId, State.REFUNDING, refundToken);
     }
 
     public CompletableFuture<Void> markFailed(String operationId) {
@@ -138,6 +188,10 @@ public final class PaidRtpJournal implements AutoCloseable {
      * 内存状态在返回前即更新，磁盘追加按调用顺序串行执行。
      */
     public CompletableFuture<Void> transition(String operationId, State next) {
+        return transition(operationId, next, null);
+    }
+
+    public CompletableFuture<Void> transition(String operationId, State next, String credential) {
         if (operationId == null || next == null) {
             return failed(new IllegalArgumentException("非法状态变更"));
         }
@@ -146,15 +200,18 @@ public final class PaidRtpJournal implements AutoCloseable {
             if (current == null) {
                 return failed(new IllegalStateException("未知收费 RTP 操作：" + operationId));
             }
-            if (current.state() == next) {
+            if (current.state() == next && (credential == null || credential.isBlank()
+                    || clean(credential).equals(current.credential()))) {
                 return CompletableFuture.completedFuture(null);
             }
-            if (current.state().terminal() || !allowed(current.state(), next)) {
+            if (current.state().terminal() || (current.state() != next && !allowed(current.state(), next))) {
                 logger.warning("忽略非法收费 RTP 状态变更：" + operationId + " "
                         + current.state() + " -> " + next);
                 return CompletableFuture.completedFuture(null);
             }
-            Operation updated = current.withState(next, System.currentTimeMillis());
+            Operation updated = current.state() == next
+                    ? current.withStateAndCredential(next, current.updatedAt(), credential)
+                    : current.withStateAndCredential(next, System.currentTimeMillis(), credential);
             records.put(operationId, updated);
             return enqueueAppend(updated);
         }
@@ -163,7 +220,9 @@ public final class PaidRtpJournal implements AutoCloseable {
     private static boolean allowed(State from, State to) {
         return switch (from) {
             case BEGIN -> to == State.PAID || to == State.FAILED || to == State.REFUNDED;
-            case PAID -> to == State.SUCCESS || to == State.REFUNDED || to == State.FAILED;
+            case PAID -> to == State.SUCCESS || to == State.REFUNDED || to == State.FAILED
+                    || to == State.REFUNDING;
+            case REFUNDING -> to == State.REFUNDED || to == State.PAID;
             case SUCCESS, REFUNDED, FAILED -> false;
         };
     }
@@ -274,12 +333,13 @@ public final class PaidRtpJournal implements AutoCloseable {
                 Double.toString(op.y()),
                 Double.toString(op.z()),
                 op.state().name(),
-                Long.toString(op.updatedAt()));
+                Long.toString(op.updatedAt()),
+                clean(op.credential()));
     }
 
     private static Operation parse(String line) {
         String[] parts = line.split("\t", -1);
-        if (parts.length != FIELDS) return null;
+        if (parts.length != FIELDS && parts.length != LEGACY_FIELDS) return null;
         try {
             String id = parts[0].trim();
             UUID uuid = UUID.fromString(parts[1].trim());
@@ -292,13 +352,14 @@ public final class PaidRtpJournal implements AutoCloseable {
             double z = Double.parseDouble(parts[8]);
             State state = State.valueOf(parts[9].trim());
             long updatedAt = Long.parseLong(parts[10].trim());
+            String credential = parts.length == FIELDS ? clean(parts[11]) : "";
             if (id.isBlank() || !Double.isFinite(amount) || amount <= 0
                     || !Double.isFinite(balanceBefore) || !Double.isFinite(x)
                     || !Double.isFinite(y) || !Double.isFinite(z) || updatedAt < 0) {
                 return null;
             }
             return new Operation(id, uuid, name, amount, balanceBefore, world, x, y, z,
-                    state, updatedAt);
+                    state, updatedAt, credential);
         } catch (IllegalArgumentException e) {
             return null;
         }

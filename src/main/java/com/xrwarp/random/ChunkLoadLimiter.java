@@ -48,7 +48,9 @@ public final class ChunkLoadLimiter {
             if (System.nanoTime() >= deadline) return false;
             try {
                 java.util.concurrent.locks.LockSupport.parkNanos(2_000_000L);
-            } catch (RuntimeException | LinkageError suppressedError) { com.xrwarp.util.CatchLog.suppressed("ChunkLoadLimiter", "可选兼容或清理路径", suppressedError);return false;
+            } catch (RuntimeException | LinkageError suppressedError) {
+                com.xrwarp.util.CatchLog.suppressed("ChunkLoadLimiter", "可选兼容或清理路径", suppressedError);
+                return false;
             }
             if (Thread.currentThread().isInterrupted()) return false;
         }
@@ -115,7 +117,9 @@ public final class ChunkLoadLimiter {
                     } else if (tps1m < lowTps || mspt > highMspt) {
                         level = 1;
                     }
-                } catch (RuntimeException | LinkageError suppressedError) { com.xrwarp.util.CatchLog.suppressed("ChunkLoadLimiter", "可选兼容或清理路径", suppressedError);// 测试环境或非 Paper 服务端没有 TPS/MSPT 接口时按正常档处理。
+                } catch (RuntimeException | LinkageError suppressedError) {
+                    com.xrwarp.util.CatchLog.suppressed("ChunkLoadLimiter", "可选兼容或清理路径", suppressedError);
+                    // 测试环境或非 Paper 服务端没有 TPS/MSPT 接口时按正常档处理。
                     level = 0;
                 }
             }

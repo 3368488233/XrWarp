@@ -111,7 +111,9 @@ final class Reflect {
             if (f != null) {
                 try {
                     return f.get(target);
-                } catch (Throwable suppressedError) { com.xrwarp.util.CatchLog.suppressed("Reflect", "可选兼容或清理路径", suppressedError);}
+                } catch (Throwable suppressedError) {
+                    com.xrwarp.util.CatchLog.suppressed("Reflect", "可选兼容或清理路径", suppressedError);
+                }
             }
         }
         return null;
@@ -122,7 +124,9 @@ final class Reflect {
         if (found == null) return Optional.empty();
         try {
             found.setAccessible(true);
-        } catch (Throwable suppressedError) { com.xrwarp.util.CatchLog.suppressed("Reflect", "可选兼容或清理路径", suppressedError);// 后续 get() 会按访问失败处理，与旧行为一致。
+        } catch (Throwable suppressedError) {
+            com.xrwarp.util.CatchLog.suppressed("Reflect", "可选兼容或清理路径", suppressedError);
+            // 后续 get() 会按访问失败处理，与旧行为一致。
         }
         return Optional.of(found);
     }

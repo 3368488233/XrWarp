@@ -15,7 +15,6 @@ import com.xrwarp.util.Messages;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
-import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
@@ -28,7 +27,6 @@ import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.PluginManager;
 import org.spigotmc.event.player.PlayerSpawnLocationEvent;
 
-import java.io.File;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -89,9 +87,23 @@ public final class FirstJoinService implements Listener {
     private volatile java.util.function.BiConsumer<Player, String> landedHook;
     public void setLandedHook(java.util.function.BiConsumer<Player, String> hook) { this.landedHook = hook; }
 
+    /** CMI 冲突探测结果：文件读取在启动 IO 线程完成，主线程只消费不可变结果。 */
+    public record CmiConflict(boolean installed, boolean firstSpawn, boolean spawnOnJoin) {
+        public static CmiConflict none() {
+            return new CmiConflict(false, false, false);
+        }
+    }
+
     public FirstJoinService(Plugin plugin, XrConfig config, FirstJoinStore store,
                             SpotPoolManager pools, RandomEngine engine, ClaimRegistry claims,
                             SchedulerAdapter scheduler) {
+        this(plugin, config, store, pools, engine, claims, scheduler,
+                probeCmiConflict(plugin, Bukkit.getPluginManager().getPlugin("CMI") != null));
+    }
+
+    public FirstJoinService(Plugin plugin, XrConfig config, FirstJoinStore store,
+                            SpotPoolManager pools, RandomEngine engine, ClaimRegistry claims,
+                            SchedulerAdapter scheduler, CmiConflict cmiConflict) {
         this.plugin = plugin;
         this.config = config;
         this.store = store;
@@ -100,13 +112,21 @@ public final class FirstJoinService implements Listener {
         this.claims = claims;
         this.scheduler = scheduler;
         this.logger = plugin.getLogger();
-        warnCmiConflict();
+        logCmiConflict(cmiConflict == null ? CmiConflict.none() : cmiConflict);
         if (config.joinEnabled() && config.regions().get("join") == null) {
             logger.warning("首次进服自动落点已开启，但没有配置 join 区域；新玩家会落在世界默认出生点。");
         } else if (config.joinEnabled() && !pools.has("join") && !config.pool().enabled()) {
             logger.info("首次进服自动落点走实时搜索（rtp.pool.enabled=false）：新玩家首次进入时现场找点，"
                     + "耗时会比点池略长。");
         }
+    }
+
+    /**
+     * 只允许在启动 IO 线程调用：读取 CMI/config.yml 并返回不可变冲突快照。
+     * 不访问 Bukkit 插件管理器，调用方在服务器线程预先传入 installedFlag。
+     */
+    public static CmiConflict probeCmiConflict(Plugin plugin, boolean cmiInstalled) {
+        return CmiConflictProbe.probe(plugin, cmiInstalled);
     }
 
     /** 独立注册入口：优先异步出生事件，不可用时回退旧版出生事件。 */
@@ -772,27 +792,7 @@ public final class FirstJoinService implements Listener {
         return current;
     }
 
-    private void warnCmiConflict() {
-        if (!config.joinEnabled()) return;
-        if (Bukkit.getPluginManager().getPlugin("CMI") == null) return;
-        boolean firstSpawn = false;
-        boolean spawnOnJoin = false;
-        try {
-            File file = new File(plugin.getDataFolder().getParentFile(), "CMI/config.yml");
-            if (file.isFile()) {
-                YamlConfiguration cmi = YamlConfiguration.loadConfiguration(file);
-                firstSpawn = cmi.getBoolean("Spawn.FirstSpawn.Use", false);
-                spawnOnJoin = cmi.getBoolean("Spawn.SpawnOnJoin", false);
-            }
-        } catch (RuntimeException | LinkageError suppressedError) { com.xrwarp.util.CatchLog.suppressed("FirstJoinService", "可选兼容或清理路径", suppressedError);// CMI 配置读取失败不能影响本插件启用；仍然输出通用提示。
-        }
-        if (firstSpawn || spawnOnJoin) {
-            logger.warning("检测到 CMI 首次出生配置：Spawn.FirstSpawn.Use=" + firstSpawn
-                    + "，Spawn.SpawnOnJoin=" + spawnOnJoin
-                    + "。建议关闭这两项，只保留 XrWarp 负责首次落点；若实测仍出现"
-                    + "“先落地再被 CMI 传送”，请关闭对应项后重启。");
-        } else {
-            logger.info("检测到 CMI：首次出生配置未开启冲突；床/重生锚/CMI 后续设置的重生点优先，退服重进由服务端 last location 处理。");
-        }
+    private void logCmiConflict(CmiConflict conflict) {
+        CmiConflictProbe.log(logger, config.joinEnabled(), conflict);
     }
 }

@@ -51,6 +51,50 @@ public final class CommandTabTest {
         }
     }
 
+    @Test
+    void playerCommandTabCompletionRequiresPermissionAndLeaksNoServersOrPlayers() throws Exception {
+        Map<String, World> worlds = new HashMap<>();
+        worlds.put("world", Fakes.world("world").proxy());
+        Runnable restore = Fakes.installServer(worlds, Map.of());
+        try {
+            XrWarpCommand command = new XrWarpCommand(null, null);
+            CommandSender denied = permissionSender(false);
+            assertTrue(command.complete(denied, new String[0]).isEmpty(),
+                    "无 xrwarp.rtp/crossserver 权限时根补全必须为空");
+            assertTrue(command.complete(denied, new String[]{"send"}).isEmpty());
+            assertTrue(command.complete(denied, new String[]{"send", "A"}).isEmpty());
+            assertTrue(command.complete(denied, new String[]{"rtp", ""}).isEmpty());
+
+            CommandSender rtpOnly = permissionSender(true, false);
+            assertEquals(List.of("rtp"), command.complete(rtpOnly, new String[0]));
+            assertTrue(command.complete(rtpOnly, new String[]{"send", "A"}).isEmpty(),
+                    "无 crossserver 权限不得补全在线玩家或目标服");
+        } finally {
+            restore.run();
+        }
+    }
+
+    private static CommandSender permissionSender(boolean rtp) {
+        return permissionSender(rtp, false);
+    }
+
+    private static CommandSender permissionSender(boolean rtp, boolean crossServer) {
+        return (CommandSender) Proxy.newProxyInstance(CommandSender.class.getClassLoader(),
+                new Class<?>[]{CommandSender.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "hasPermission" -> {
+                        String permission = String.valueOf(args[0]);
+                        yield "xrwarp.rtp".equals(permission) ? rtp
+                                : "xrwarp.crossserver".equals(permission) && crossServer;
+                    }
+                    case "getName" -> "PlayerTab";
+                    case "sendMessage" -> null;
+                    case "toString" -> "PlayerTabSender";
+                    case "hashCode" -> System.identityHashCode(proxy);
+                    case "equals" -> proxy == args[0];
+                    default -> Fakes.defaultValue(method.getReturnType());
+                });
+    }
+
     private static CommandSender sender(boolean permission) {
         return (CommandSender) Proxy.newProxyInstance(CommandSender.class.getClassLoader(),
                 new Class<?>[]{CommandSender.class}, (proxy, method, args) -> switch (method.getName()) {

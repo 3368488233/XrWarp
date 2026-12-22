@@ -16,6 +16,7 @@ import com.xrwarp.config.XrConfig;
 import com.xrwarp.economy.EconomyBridge;
 import com.xrwarp.module.FirstJoinService;
 import com.xrwarp.module.PaidRtpJournal;
+import com.xrwarp.module.PaidRtpRecovery;
 import com.xrwarp.module.RtpModule;
 import com.xrwarp.module.TeleportCountdownService;
 import com.xrwarp.module.TeleportService;
@@ -34,6 +35,8 @@ import com.xrwarp.store.LegacyH2Migrator;
 import com.xrwarp.store.TransferRepository;
 import com.xrwarp.store.WorldVisitStore;
 import com.xrwarp.util.CombatTracker;
+import org.bukkit.Bukkit;
+import org.bukkit.OfflinePlayer;
 import org.bukkit.event.HandlerList;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -48,6 +51,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 import static com.xrwarp.StartupErrors.closeQuietly;
 import static com.xrwarp.StartupErrors.configErrorMessage;
@@ -63,51 +67,72 @@ import static com.xrwarp.StartupErrors.rootMessage;
  */
 public final class XrWarpPlugin extends JavaPlugin {
 
-    private XrConfig config;
-    private SchedulerAdapter scheduler;
-    private Database database;
-    private ClaimRegistry claims;
-    private SafetyGate safety;
-    private BadSpotLedger ledger;
-    private ChunkLoadLimiter chunkLimiter;
-    private SearchDiagnostics diagnostics;
-    private SpotPoolManager pools;
-    private RandomEngine engine;
-    private EconomyBridge economy;
-    private CombatTracker combat;
-    private AnimationRecovery animationRecovery;
-    private RtpAnimationService animation;
-    private TeleportAnimationService integration;
-    private TeleportCountdownService countdown;
-    private TeleportService teleport;
-    private RtpModule rtp;
-    private FirstJoinStore firstJoinStore;
-    private WorldVisitStore worldVisitStore;
-    private FirstJoinService firstJoin;
-    private WorldFirstEntryService worldFirstEntry;
-    private TransferRepository transferRepository;
-    private LegacyH2Migrator.Report legacyH2Report = new LegacyH2Migrator.Report(0, 0, 0, 0, 0, List.of(), List.of());
-    private CrossServerService crossServer;
-    private PaidRtpJournal paidJournal;
-    private ExecutorService ioExecutor;
-    private volatile CompletableFuture<Void> shutdownDrain;
-    private volatile Thread shutdownDrainHook;
-    private final AtomicBoolean enabled = new AtomicBoolean(false);
-    private final AtomicBoolean disabling = new AtomicBoolean(false);
-    private volatile String startupError;
+    XrConfig config;
+    SchedulerAdapter scheduler;
+    Database database;
+    ClaimRegistry claims;
+    SafetyGate safety;
+    BadSpotLedger ledger;
+    ChunkLoadLimiter chunkLimiter;
+    SearchDiagnostics diagnostics;
+    SpotPoolManager pools;
+    RandomEngine engine;
+    EconomyBridge economy;
+    CombatTracker combat;
+    AnimationRecovery animationRecovery;
+    RtpAnimationService animation;
+    TeleportAnimationService integration;
+    TeleportCountdownService countdown;
+    TeleportService teleport;
+    RtpModule rtp;
+    FirstJoinStore firstJoinStore;
+    WorldVisitStore worldVisitStore;
+    FirstJoinService firstJoin;
+    WorldFirstEntryService worldFirstEntry;
+    TransferRepository transferRepository;
+    LegacyH2Migrator.Report legacyH2Report = new LegacyH2Migrator.Report(0, 0, 0, 0, 0, List.of(), List.of());
+    CrossServerService crossServer;
+    PaidRtpJournal paidJournal;
+    ExecutorService ioExecutor;
+    final AtomicBoolean enabled = new AtomicBoolean(false);
+    final AtomicBoolean disabling = new AtomicBoolean(false);
+    volatile String startupError;
 
     /** 统一异步启动就绪状态：STARTING 期间公共 getter fail-closed，READY 才发布服务。 */
     public enum StartupState {
         NEW, STARTING, READY, FAILED, DISABLED
     }
 
-    private volatile StartupState startupState = StartupState.NEW;
-    private volatile CompletableFuture<XrWarpPlugin> readyFuture = new CompletableFuture<>();
-    private volatile StartupEventBuffer startupEventBuffer;
+    volatile StartupState startupState = StartupState.NEW;
+    volatile CompletableFuture<XrWarpPlugin> readyFuture = new CompletableFuture<>();
+    volatile StartupEventBuffer startupEventBuffer;
     private volatile StartupCommandGate commandGate;
 
-    /** 测试注入点：默认 null 使用真实插件资源/文件系统；仅包内生命周期测试可替换。 */
+    private PluginShutdownCoordinator shutdownCoordinator;
+    private synchronized PluginShutdownCoordinator shutdownCoordinator() {
+        if (shutdownCoordinator == null) shutdownCoordinator = new PluginShutdownCoordinator(this);
+        return shutdownCoordinator;
+    }
+
     ConfigFilePreparer startupConfigPreparer;
+    /** 测试注入点：允许生命周期测试替换启动 IO 执行器；生产默认使用 XrWarp-IO。 */
+    Supplier<ExecutorService> startupIoFactory = XrWarpPlugin::createIoExecutor;
+    /** 服务器线程读取的 CMI 安装标记，供启动 IO 线程进行纯文件探测。 */
+    private volatile boolean cmiInstalledAtEnable;
+
+    /** 玩家档案解析结果；名称→UUID 解析与 hasPlayedBefore 读取只允许在 IO 线程执行。 */
+    public record PlayerProfile(UUID uuid, String name) {
+    }
+
+    @FunctionalInterface
+    public interface PlayerProfileLookup {
+        PlayerProfile resolve(String name) throws Exception;
+    }
+
+    /** 测试注入点：默认使用 Bukkit 档案查询（在 IO 线程执行），不可在命令主线程调用。 */
+    PlayerProfileLookup playerProfileLookup;
+    /** 档案解析超时（毫秒）；超时必须明确报错，不得静默成功。 */
+    long profileLookupTimeoutMillis = 5_000L;
 
     @Override
     public void onEnable() {
@@ -122,10 +147,18 @@ public final class XrWarpPlugin extends JavaPlugin {
             startupState = StartupState.STARTING;
             readyFuture = new CompletableFuture<>();
         }
-        ioExecutor = createIoExecutor();
-        registerShutdownDrainHook();
+        ioExecutor = startupIoFactory == null ? createIoExecutor() : startupIoFactory.get();
+        shutdownCoordinator().registerHook();
         scheduler = SchedulerAdapter.create(this);
         config = XrConfig.deferred(this);
+        // 服务器线程只做轻量服务定位；经济余额/退款调用全部留给启动 IO 线程。
+        economy = new EconomyBridge(this);
+        try {
+            cmiInstalledAtEnable = getServer() != null && getServer().getPluginManager() != null
+                    && getServer().getPluginManager().getPlugin("CMI") != null;
+        } catch (Throwable probeError) {
+            cmiInstalledAtEnable = false;
+        }
         // P1-01：配置/数据库异步加载前先挂纯内存缓冲监听；早登录事件在 ready 后按序重放。
         StartupEventBuffer buffer = new StartupEventBuffer(this);
         startupEventBuffer = buffer;
@@ -140,7 +173,6 @@ public final class XrWarpPlugin extends JavaPlugin {
         }
     }
 
-    /** 启动 IO 阶段：默认文件复制/旧段迁移原子写，然后构建完整不可变快照。 */
     private void bootstrapConfigAsync() {
         try {
             ConfigFilePreparer preparer = startupConfigPreparer != null
@@ -161,7 +193,24 @@ public final class XrWarpPlugin extends JavaPlugin {
                 closeQuietly(openedDatabase, getLogger());
                 return;
             }
-            runMain(() -> completeStartup(snapshot, openedDatabase, prepared));
+            // P0-1：所有启动文件/经济调用在进入主线程前完成。
+            AnimationRecovery preparedRecovery = AnimationRecovery.createOnIo(this, scheduler);
+            PaidRtpJournal preparedJournal = PaidRtpJournal.openOnIo(
+                    getDataFolder().toPath().resolve("paid-rtp-journal.tsv"), getLogger());
+            FirstJoinService.CmiConflict cmiConflict = FirstJoinService.probeCmiConflict(
+                    this, cmiInstalledAtEnable);
+            StartupIoPreparation ioPreparation = new StartupIoPreparation(
+                    preparedRecovery, preparedJournal, cmiConflict);
+            if (!disabling.get()) {
+                PaidRtpRecovery.recoverPendingOnIo(economy, preparedJournal, getLogger());
+            }
+            if (disabling.get()) {
+                ioPreparation.closeQuietly(getLogger());
+                StartupStorageLoader.closeQuietly(prepared.store(), prepared.worldVisitStore(), getLogger());
+                closeQuietly(openedDatabase, getLogger());
+                return;
+            }
+            runMain(() -> completeStartup(snapshot, openedDatabase, prepared, ioPreparation));
         } catch (Throwable t) {
             handleStartupFailure(t);
         }
@@ -232,8 +281,10 @@ public final class XrWarpPlugin extends JavaPlugin {
 
     /** 主线程只发布已加载的不可变快照并完成内存服务接线，不再接触配置文件/数据库 IO。 */
     private void completeStartup(XrConfig.Snapshot snapshot, Database openedDatabase,
-                                 StartupStorageLoader.Prepared prepared) {
+                                 StartupStorageLoader.Prepared prepared,
+                                 StartupIoPreparation ioPreparation) {
         if (disabling.get()) {
+            ioPreparation.closeQuietly(getLogger());
             StartupStorageLoader.closeQuietly(prepared.store(), prepared.worldVisitStore(), getLogger());
             closeQuietly(openedDatabase, getLogger());
             return;
@@ -244,13 +295,14 @@ public final class XrWarpPlugin extends JavaPlugin {
             legacyH2Report = prepared.legacyReport();
             synchronized (this) {
                 if (disabling.get() || startupState == StartupState.FAILED) {
+                    ioPreparation.closeQuietly(getLogger());
                     StartupStorageLoader.closeQuietly(prepared.store(), prepared.worldVisitStore(), getLogger());
                     closeQuietly(openedDatabase, getLogger());
                     return;
                 }
                 // 与登录事件门控共用插件锁：运行时服务装配期间事件只能入队，
                 // 装配完成后同一临界区进入重放并取出快照，队列清空前保持入队，不存在监听切换丢事件窗口。
-                initializeRuntime(openedDatabase, prepared.store(), prepared.worldVisitStore());
+                initializeRuntime(openedDatabase, prepared.store(), prepared.worldVisitStore(), ioPreparation);
                 StartupEventBuffer buffer = startupEventBuffer;
                 earlyEvents = buffer == null ? List.of() : buffer.completeStartupAndDrain();
                 startupState = StartupState.READY;
@@ -319,7 +371,7 @@ public final class XrWarpPlugin extends JavaPlugin {
     }
 
     private void initializeRuntime(Database openedDatabase, FirstJoinStore openedStore,
-                                   WorldVisitStore openedVisits) {
+                                   WorldVisitStore openedVisits, StartupIoPreparation ioPreparation) {
         database = openedDatabase;
         firstJoinStore = openedStore != null ? openedStore
                 : new FirstJoinStore(database, getLogger());
@@ -343,20 +395,19 @@ public final class XrWarpPlugin extends JavaPlugin {
         pools.start();
 
         engine = new RandomEngine(config, claims, scheduler, safety, ledger, chunkLimiter, diagnostics);
-        economy = new EconomyBridge(this);
         combat = new CombatTracker(config.rtp().combatTagSeconds());
-        animationRecovery = new AnimationRecovery(this, scheduler);
+        animationRecovery = ioPreparation.animationRecovery();
         animation = new RtpAnimationService(this, config, scheduler, animationRecovery);
         countdown = new TeleportCountdownService(this, config, scheduler);
         integration = new TeleportAnimationService(this, config, animation, combat, scheduler, countdown);
-        paidJournal = new PaidRtpJournal(
-                getDataFolder().toPath().resolve("paid-rtp-journal.tsv"), getLogger());
+        paidJournal = ioPreparation.paidJournal();
         teleport = new TeleportService(config, scheduler, economy, combat, animation,
-                paidJournal, getLogger());
+                paidJournal, getLogger(), ioExecutor);
         rtp = new RtpModule(config, claims, engine, scheduler, pools, teleport, safety, countdown);
         crossServer = new CrossServerService(this, scheduler, config, transferRepository, getLogger());
 
-        firstJoin = new FirstJoinService(this, config, firstJoinStore, pools, engine, claims, scheduler);
+        firstJoin = new FirstJoinService(this, config, firstJoinStore, pools, engine, claims,
+                scheduler, ioPreparation.cmiConflict());
         worldFirstEntry = new WorldFirstEntryService(this, config, worldVisitStore, pools, engine, scheduler);
         firstJoin.setLandedHook(worldFirstEntry::onGlobalFirstJoinLanded);
         getServer().getPluginManager().registerEvents(worldFirstEntry, this);
@@ -455,43 +506,7 @@ public final class XrWarpPlugin extends JavaPlugin {
      * 主线程只做原子快照替换与轻量运行时刷新，避免 Redis 慢关闭或磁盘抖动卡住 tick。
      */
     public void reloadAllAsync(Runnable onSuccess, Consumer<String> onError) {
-        ExecutorService io = ioExecutor;
-        if (io == null || disabling.get()) {
-            onError.accept("插件正在关闭或尚未启用");
-            return;
-        }
-        try {
-            io.execute(() -> {
-                final XrConfig.Snapshot snapshot;
-                try {
-                    snapshot = config.loadSnapshotFromDisk();
-                } catch (Throwable t) {
-                    String message = configErrorMessage(t);
-                    getLogger().warning("重载读取配置失败，保留当前有效快照与旧网络：" + message);
-                    runMain(() -> onError.accept("读取配置失败：" + message));
-                    return;
-                }
-                if (disabling.get()) return;
-                // 旧网络连接在 IO 线程先行非阻塞关闭，避免主线程触发任何 await/join。
-                try {
-                    if (crossServer != null) crossServer.shutdownNetworkAsync();
-                } catch (Throwable t) {
-                    getLogger().warning("重载关闭旧网络失败：" + rootMessage(t));
-                }
-                runMain(() -> {
-                    if (disabling.get()) return;
-                    try {
-                        applyReloadSnapshot(snapshot);
-                        onSuccess.run();
-                    } catch (Throwable t) {
-                        getLogger().warning("重载应用配置失败：" + rootMessage(t));
-                        onError.accept("应用配置失败：" + rootMessage(t));
-                    }
-                });
-            });
-        } catch (RejectedExecutionException e) {
-            onError.accept("插件正在关闭，无法重载");
-        }
+        PluginReloadCoordinator.reloadAllAsync(this, onSuccess, onError);
     }
 
     /**
@@ -508,92 +523,24 @@ public final class XrWarpPlugin extends JavaPlugin {
                 error -> getLogger().warning("兼容异步重载失败：" + error));
     }
 
-    private void applyReloadSnapshot(XrConfig.Snapshot snapshot) {
-        config.applySnapshot(snapshot);
-        applyRuntimeReload();
-        if (crossServer != null) crossServer.reload();
-    }
-
-    private void applyRuntimeReload() {
-        chunkLimiter.invalidatePressure();
-        combat.refresh(config.rtp().combatTagSeconds());
-        if (economy != null) economy.reload();
-        engine.reload();
-        pools.reload();
-        if (config.rtpEnabled() && org.bukkit.Bukkit.getServer() != null && org.bukkit.Bukkit.getOnlinePlayers() != null && !org.bukkit.Bukkit.getOnlinePlayers().isEmpty()) pools.noteDemandAll();
-        if (worldFirstEntry != null) worldFirstEntry.reload();
-        if (config.joinEnabled()) {
-            try {
-                pools.scan("join", Math.min(32, config.join().poolSize()));
-            } catch (Throwable t) {
-                getLogger().warning("重载后首次进服点池预热提交失败：" + t.getMessage());
-            }
-        }
+    /** 按玩家名清理：名称→UUID 解析与 hasPlayedBefore/isOnline 探测全部提交到 IO 线程。 */
+    public void clearPlayerDataByNameAsync(String name, Runnable onSuccess, Consumer<String> onFailure) {
+        PluginDataAdmin.clearPlayerDataByNameAsync(this, name, onSuccess, onFailure);
     }
 
     /** 清除玩家的首次进服记录与动画中断记录；JDBC 与文件 I/O 全部在专用 IO 线程完成。 */
     public void clearPlayerDataAsync(UUID uuid, String displayName, Runnable onSuccess,
                                      Consumer<String> onFailure) {
-        ExecutorService io = ioExecutor;
-        if (io == null || disabling.get()) {
-            onFailure.accept("插件正在关闭或尚未启用");
-            return;
-        }
-        try {
-            io.execute(() -> {
-                boolean cleared;
-                try {
-                    cleared = firstJoinStore != null && firstJoinStore.remove(uuid);
-                } catch (Throwable t) {
-                    getLogger().warning("清除首次进服记录失败：" + rootMessage(t));
-                    cleared = false;
-                }
-                boolean clearedVisits = true;
-                if (worldFirstEntry != null) worldFirstEntry.forget(uuid);
-                try {
-                    if (worldVisitStore != null) {
-                        Integer removed = worldVisitStore.removeAllAsync(uuid).get(5, TimeUnit.SECONDS);
-                        clearedVisits = removed != null && removed >= 0;
-                    }
-                } catch (Throwable t) {
-                    getLogger().warning("清除按世界首次进入记录失败：" + rootMessage(t));
-                    clearedVisits = false;
-                }
-                try {
-                    if (animationRecovery != null) animationRecovery.clearAsync(uuid);
-                } catch (Throwable t) {
-                    getLogger().warning("清除动画中断记录失败：" + rootMessage(t));
-                }
-                final boolean result = cleared && clearedVisits;
-                runMain(() -> {
-                    if (result) onSuccess.run();
-                    else onFailure.accept("清除失败，请查看控制台");
-                });
-            });
-        } catch (RejectedExecutionException e) {
-            onFailure.accept("插件正在关闭，无法清除");
-        }
+        PluginDataAdmin.clearPlayerDataAsync(this, uuid, displayName, onSuccess, onFailure);
     }
 
     public void migrateLegacyH2Async(Consumer<LegacyH2Migrator.Report> onSuccess,
                                      Consumer<String> onFailure) {
-        ExecutorService io = ioExecutor;
-        if (io == null || disabling.get()) {
-            onFailure.accept("插件正在关闭或尚未启用");
-            return;
-        }
-        try {
-            io.execute(() -> {
-                try {
-                    LegacyH2Migrator.Report report = migrateLegacyH2Now();
-                    runMain(() -> onSuccess.accept(report));
-                } catch (Throwable t) {
-                    runMain(() -> onFailure.accept("迁移旧 H2 失败：" + rootMessage(t)));
-                }
-            });
-        } catch (RejectedExecutionException e) {
-            onFailure.accept("插件正在关闭，无法迁移");
-        }
+        PluginDataAdmin.migrateLegacyH2Async(this, onSuccess, onFailure);
+    }
+
+    PlayerProfile resolveBukkitProfileOnIo(String name) {
+        return PluginDataAdmin.resolveBukkitProfileOnIo(name);
     }
 
     private void submitIo(String label, Runnable task) {
@@ -604,7 +551,7 @@ public final class XrWarpPlugin extends JavaPlugin {
         }
     }
 
-    private void runMain(Runnable task) {
+    void runMain(Runnable task) {
         if (task == null) return;
         try {
             if (scheduler != null) {
@@ -622,42 +569,9 @@ public final class XrWarpPlugin extends JavaPlugin {
         return Executors.newSingleThreadExecutor(runnable -> new Thread(runnable, "XrWarp-IO"));
     }
 
-    private void registerShutdownDrainHook() {
-        Thread previous = shutdownDrainHook;
-        if (previous != null) removeShutdownHookQuietly(previous);
-        Thread hook = new Thread(() -> {
-            CompletableFuture<Void> future = shutdownDrain;
-            if (future == null) return;
-            try {
-                future.get(30, TimeUnit.SECONDS);
-            } catch (TimeoutException e) {
-                getLogger().warning("关服排空等待超过 30 秒，JVM 将继续退出");
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            } catch (Throwable t) {
-                getLogger().fine("关服排空钩子结束时插件已停用：" + rootMessage(t));
-            }
-        }, "XrWarp-Shutdown-Drain");
-        shutdownDrainHook = hook;
-        try {
-            Runtime.getRuntime().addShutdownHook(hook);
-        } catch (IllegalStateException alreadyShuttingDown) {
-            shutdownDrainHook = null;
-        }
-    }
-
-    private static void removeShutdownHookQuietly(Thread hook) {
-        try {
-            Runtime.getRuntime().removeShutdownHook(hook);
-        } catch (IllegalStateException ignored) {
-            // JVM 正在关闭，钩子会自行等待 drain future。
-        }
-    }
-
     /** 返回最近一次关服排空的可观测完成 future；尚未停服或重复调用时安全返回已完成 future。 */
     public CompletableFuture<Void> shutdownDrainFuture() {
-        CompletableFuture<Void> future = shutdownDrain;
-        return future == null ? CompletableFuture.completedFuture(null) : future;
+        return shutdownCoordinator().shutdownDrainFuture();
     }
 
     /**
@@ -672,81 +586,7 @@ public final class XrWarpPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
-        if (!disabling.compareAndSet(false, true)) return;
-        StartupEventBuffer buffer = startupEventBuffer;
-        if (buffer != null) buffer.shutdown();
-        try {
-            HandlerList.unregisterAll(this);
-        } catch (Throwable cleanupError) {
-            getLogger().log(java.util.logging.Level.FINE, "停用注销监听器失败", cleanupError);
-        }
-        synchronized (this) {
-            enabled.set(false);
-            if (startupState != StartupState.READY) {
-                startupState = StartupState.DISABLED;
-            } else {
-                startupState = StartupState.DISABLED;
-            }
-        }
-        CompletableFuture<XrWarpPlugin> ready = readyFuture;
-        if (ready != null && !ready.isDone()) ready.completeExceptionally(notReady("startup"));
-        // 先停业务提交口；文件/数据库收尾交给专用 IO 线程顺序执行，停止阶段不阻塞主线程数秒。
-        if (worldFirstEntry != null) worldFirstEntry.shutdown();
-        if (firstJoin != null) firstJoin.shutdown();
-        if (countdown != null) countdown.shutdown();
-        if (teleport != null) teleport.shutdown();
-        if (engine != null) engine.shutdown();
-        if (pools != null) {
-            pools.shutdown();
-            pools.closeLedgerAsync();
-        }
-        if (crossServer != null) crossServer.shutdownNetworkAsync();
-        if (animationRecovery != null) animationRecovery.shutdown();
-        CompletableFuture<Void> drain = new CompletableFuture<>();
-        shutdownDrain = drain;
-        ExecutorService io = ioExecutor;
-        if (io != null) {
-            try {
-                io.execute(() -> {
-                    try {
-                        runDrainStep("动画恢复 flush", () -> {
-                            if (animationRecovery != null) animationRecovery.flushBlocking();
-                        });
-                        runDrainStep("FirstJoin 队列", () -> {
-                            if (firstJoinStore != null) firstJoinStore.close();
-                            if (worldVisitStore != null) worldVisitStore.close();
-                        });
-                        runDrainStep("审计", () -> {
-                            if (transferRepository != null) transferRepository.close();
-                        });
-                        runDrainStep("数据库", () -> {
-                            if (database != null) database.close();
-                        });
-                        runDrainStep("收费 RTP 日志", () -> {
-                            if (teleport != null) teleport.closePaidJournal();
-                        });
-                        getLogger().info("关服存储排空完成：动画恢复 flush、FirstJoin 队列、审计、数据库全部完成");
-                    } finally {
-                        drain.complete(null);
-                    }
-                });
-            } catch (RejectedExecutionException rejected) {
-                drain.complete(null);
-            }
-            io.shutdown();
-        } else {
-            drain.complete(null);
-        }
-        if (scheduler != null) scheduler.shutdown();
-    }
-
-    private void runDrainStep(String label, Runnable task) {
-        try {
-            task.run();
-            getLogger().info("关服排空完成：" + label);
-        } catch (Throwable t) {
-            getLogger().warning("关服排空失败：" + label + "：" + rootMessage(t));
-        }
+        shutdownCoordinator().disable();
     }
 
     /** 以下公共 getter 仅在 {@link #isReady()} 为 true 时返回运行时服务；否则抛 NotReady 异常。 */

@@ -5,8 +5,12 @@ import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.RegisteredServiceProvider;
+import com.xrwarp.util.CatchLog;
 
 import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.HexFormat;
 
 /**
  * 经济桥：通过 Vault 注册的 Economy 服务扣费（CMI 等在装有 Vault 时会向 Vault 注册经济）。
@@ -21,6 +25,9 @@ public final class EconomyBridge {
     private Method withdrawMethod;
     private Method depositMethod;
     private Method transactionSuccessMethod;
+    private Method transactionIdMethod;
+    private Method responseBalanceMethod;
+    private Class<?> transactionResponseClass;
     private boolean warned;
 
     public EconomyBridge(Plugin plugin) {
@@ -94,14 +101,32 @@ public final class EconomyBridge {
 
     /** 离线玩家退款（崩溃恢复时玩家尚未上线也能按 UUID 退回）。 */
     public boolean deposit(OfflinePlayer player, double amount) {
-        if (amount <= 0) return true;
-        if (economy == null || depositMethod == null || player == null) return false;
+        return depositReceipt(player, amount, "").success();
+    }
+
+    /** 外部经济回执：成功标志 + 可核验交易凭据（提供者交易号或操作回执摘要）。 */
+    public record Receipt(boolean success, String credential, boolean providerCredential) {
+        public static Receipt failure() {
+            return new Receipt(false, "", false);
+        }
+    }
+
+    /** 退款并返回可持久化核验的回执。 */
+    public Receipt depositReceipt(OfflinePlayer player, double amount, String operationId) {
+        if (amount <= 0) return new Receipt(true, "zero:" + cleanToken(operationId), false);
+        if (economy == null || depositMethod == null || player == null) return Receipt.failure();
         try {
             Object res = depositMethod.invoke(economy, player, amount);
-            return transactionSucceeded(res);
+            boolean ok = transactionSucceeded(res);
+            if (!ok) return Receipt.failure();
+            String providerId = extractTransactionId(res);
+            String credential = providerId == null || providerId.isBlank()
+                    ? receiptDigest("deposit", operationId, player, amount, res)
+                    : providerId;
+            return new Receipt(true, credential, providerId != null && !providerId.isBlank());
         } catch (Throwable t) {
             plugin.getLogger().warning("退款失败：" + t.getMessage());
-            return false;
+            return Receipt.failure();
         }
     }
 
@@ -126,33 +151,117 @@ public final class EconomyBridge {
      * 交给持久化日志按余额核对，不能直接判定失败。</p>
      */
     public WithdrawOutcome withdrawOutcome(Player player, double amount) {
-        if (amount <= 0) return WithdrawOutcome.SUCCESS;
+        WithdrawOutcome outcome = withdrawReceipt(player, amount, "").outcome();
+        return outcome;
+    }
+
+    /** 扣费回执：成功时携带提供者交易号或基于操作令牌的回执摘要，供 WAL 崩溃恢复核验。 */
+    public record WithdrawReceipt(WithdrawOutcome outcome, String credential,
+                                  boolean providerCredential) {
+        public Receipt receipt() {
+            return outcome == WithdrawOutcome.SUCCESS
+                    ? new Receipt(true, credential, providerCredential)
+                    : Receipt.failure();
+        }
+    }
+
+    public WithdrawReceipt withdrawReceipt(Player player, double amount, String operationId) {
+        if (amount <= 0) {
+            return new WithdrawReceipt(WithdrawOutcome.SUCCESS,
+                    "zero:" + cleanToken(operationId), false);
+        }
         if (economy == null) {
             if (!warned) {
                 warned = true;
                 plugin.getLogger().warning("缺少经济服务，收费入口已拒绝。");
             }
             // 预检之后提供者被卸载：无法证明没有发生扣款，按未知处理。
-            return WithdrawOutcome.UNKNOWN;
+            return new WithdrawReceipt(WithdrawOutcome.UNKNOWN, "", false);
         }
         Object response;
         try {
             response = withdrawMethod.invoke(economy, player, amount);
         } catch (Throwable t) {
             plugin.getLogger().warning("扣费异常，扣费结果未知：" + t);
-            return WithdrawOutcome.UNKNOWN;
+            return new WithdrawReceipt(WithdrawOutcome.UNKNOWN, "", false);
         }
         if (response == null) {
             plugin.getLogger().warning("扣费响应为空，扣费结果未知");
-            return WithdrawOutcome.UNKNOWN;
+            return new WithdrawReceipt(WithdrawOutcome.UNKNOWN, "", false);
         }
         try {
-            return transactionSucceeded(response)
-                    ? WithdrawOutcome.SUCCESS : WithdrawOutcome.REJECTED;
+            boolean ok = transactionSucceeded(response);
+            if (!ok) return new WithdrawReceipt(WithdrawOutcome.REJECTED, "", false);
+            String providerId = extractTransactionId(response);
+            String credential = providerId == null || providerId.isBlank()
+                    ? receiptDigest("withdraw", operationId, player, amount, response)
+                    : providerId;
+            return new WithdrawReceipt(WithdrawOutcome.SUCCESS, credential,
+                    providerId != null && !providerId.isBlank());
         } catch (Throwable t) {
             plugin.getLogger().warning("扣费响应无法解析，扣费结果未知：" + t);
-            return WithdrawOutcome.UNKNOWN;
+            return new WithdrawReceipt(WithdrawOutcome.UNKNOWN, "", false);
         }
+    }
+
+    /** 读取提供者返回的交易号（Vault 标准无此字段，支持扩展实现的可选方法）。 */
+    private String extractTransactionId(Object response) {
+        if (response == null) return null;
+        try {
+            if (response.getClass() != transactionResponseClass) {
+                transactionResponseClass = response.getClass();
+                transactionIdMethod = null;
+                responseBalanceMethod = null;
+            }
+            if (transactionIdMethod == null) {
+                for (String name : new String[]{"getTransactionId", "getTransactionID", "getReceiptId"}) {
+                    try {
+                        transactionIdMethod = response.getClass().getMethod(name);
+                        break;
+                    } catch (NoSuchMethodException ignored) {
+                        // 尝试下一个可选方法名
+                    }
+                }
+            }
+            if (transactionIdMethod != null) {
+                Object value = transactionIdMethod.invoke(response);
+                if (value != null && !value.toString().isBlank()) return value.toString();
+            }
+            if (responseBalanceMethod == null) {
+                try {
+                    responseBalanceMethod = response.getClass().getMethod("balance");
+                } catch (NoSuchMethodException ignored) {
+                    responseBalanceMethod = null;
+                }
+            }
+            if (responseBalanceMethod != null) {
+                Object value = responseBalanceMethod.invoke(response);
+                if (value instanceof Number n) return "balance:" + n.doubleValue();
+            }
+        } catch (Throwable suppressedError) {
+            CatchLog.suppressed("EconomyBridge", "可选回执字段读取", suppressedError);
+            // 可选回执字段不可读时回退到操作令牌摘要
+        }
+        return null;
+    }
+
+    private static String receiptDigest(String kind, String operationId, OfflinePlayer player,
+                                        double amount, Object response) {
+        String base = kind + "|" + cleanToken(operationId) + "|"
+                + (player == null || player.getUniqueId() == null ? "" : player.getUniqueId()) + "|"
+                + Double.toString(amount) + "|" + response.getClass().getName();
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            return kind + ":" + HexFormat.of().formatHex(
+                    digest.digest(base.getBytes(StandardCharsets.UTF_8)));
+        } catch (Exception e) {
+            return kind + ":" + Integer.toHexString(base.hashCode());
+        }
+    }
+
+    private static String cleanToken(String value) {
+        if (value == null) return "";
+        return value.replace('\t', ' ').replace('\n', ' ').replace('\r', ' ');
     }
 
     /** 统一读取 Vault EconomyResponse.transactionSuccess()，缺失时回退到响应对象的动态类。 */

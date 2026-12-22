@@ -1,4 +1,4 @@
-XrWarp 2.3.2 — 第三方软件声明 / Third-Party Notices
+XrWarp 2.3.5 — 第三方软件声明 / Third-Party Notices
 =====================================================
 
 XrWarp 本身按 GNU General Public License v3.0（见根 LICENSE 与 licenses/GPL-3.0.txt）发布。
@@ -38,8 +38,13 @@ XrWarp 本身按 GNU General Public License v3.0（见根 LICENSE 与 licenses/G
    - 许可证：GNU Lesser General Public License v2.1（licenses/LGPL-2.1.txt，
      并附 licenses/GPL-2.0.txt 供 LGPL 2.1 引用）
    - 版权：Copyright (C) MariaDB Foundation and contributors
-   - 源码：https://github.com/mariadb-corporation/mariadb-connector-j
-   - 改动：类包重定位到 com.xrwarp.libs.mariadb；未修改功能代码。
+   - 源码：https://github.com/mariadb-corporation/mariadb-connector-j/tree/3.5.11
+   - 改动：Maven Shade 将类包 org.mariadb 重定位到 com.xrwarp.libs.mariadb（仅包名重定位，
+     未修改功能逻辑）。按 LGPL-2.1 §6，项目仓库随附重定位后的完整对应源码包
+     verification/lgpl/mariadb-java-client-3.5.11-sources.relocated.zip、源码重放脚本
+     verification/lgpl/relocate-mariadb-sources.sh 与独立可替换构建脚本
+     verification/lgpl/build-relocatable-mariadb.sh；JAR 内 licenses/lgpl-source-offer.txt
+     说明获取方式与重新链接步骤。
 
 6. 已移除的原依赖（避免 GPLv3 不兼容与重复打包）
    - redis.clients:jedis:4.4.6（MIT）及其传递依赖 org.apache.commons:commons-pool2:2.11.1

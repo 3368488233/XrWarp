@@ -54,18 +54,41 @@ public final class TransferRepository {
     private void write(TransferRecord record) {
         String table = database.table("transfers");
         try (Connection connection = database.connection()) {
-            if (updateExisting(connection, table, record)) return;
-            if (exists(connection, table, record.requestId())) {
-                backfillPlayerUuid(connection, table, record);
-                return;
-            }
+            boolean previousAutoCommit = connection.getAutoCommit();
+            // 多语句审计写入必须包在显式事务里：任一步失败整体回滚，不留半条残留记录。
+            connection.setAutoCommit(false);
             try {
-                insert(connection, table, record);
-            } catch (SQLException e) {
-                if (!isIntegrityViolation(e)) throw e;
-                // 两个节点并发写入同一请求：只有请求方持有终态，迟到者在终态前不得降级。
-                if (!updateExisting(connection, table, record)) {
+                if (updateExisting(connection, table, record)) {
+                    connection.commit();
+                    return;
+                }
+                if (exists(connection, table, record.requestId())) {
                     backfillPlayerUuid(connection, table, record);
+                    connection.commit();
+                    return;
+                }
+                try {
+                    insert(connection, table, record);
+                } catch (SQLException e) {
+                    if (!isIntegrityViolation(e)) throw e;
+                    // 两个节点并发写入同一请求：只有请求方持有终态，迟到者在终态前不得降级。
+                    if (!updateExisting(connection, table, record)) {
+                        backfillPlayerUuid(connection, table, record);
+                    }
+                }
+                connection.commit();
+            } catch (SQLException failure) {
+                try {
+                    connection.rollback();
+                } catch (SQLException rollbackFailure) {
+                    failure.addSuppressed(rollbackFailure);
+                }
+                throw failure;
+            } finally {
+                try {
+                    connection.setAutoCommit(previousAutoCommit);
+                } catch (SQLException resetFailure) {
+                    logger.log(Level.FINE, "跨服审计连接恢复 autoCommit 失败：" + resetFailure.getMessage());
                 }
             }
         } catch (SQLException e) {

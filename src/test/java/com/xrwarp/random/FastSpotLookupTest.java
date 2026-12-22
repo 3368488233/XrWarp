@@ -139,6 +139,8 @@ public final class FastSpotLookupTest {
             engine.searchRegionFor(UUID.randomUUID(), region, 700L);
             long deadline = System.currentTimeMillis() + 400;
             while (System.currentTimeMillis() < deadline && loads.get() < 2) {
+                // 搜索线程通过 runAtChunk 把区块加载投递到主线程队列；测试需像真实服务器一样推进 tick。
+                scheduler.advanceTicks(1);
                 Thread.sleep(5);
             }
             assertTrue(loads.get() >= 2,

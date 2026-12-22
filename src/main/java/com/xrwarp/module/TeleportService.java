@@ -40,7 +40,6 @@ public final class TeleportService {
     private static final long TELEPORT_WATCHDOG_TICKS = 20L * 20L;
     private static final long TELEPORT_TIMEOUT_SECONDS = 15L;
     private static final long RECOVERY_RETRY_TICKS = 400L;
-    private static final double BALANCE_EPSILON = 1e-4;
     private final XrConfig config;
     private final SchedulerAdapter scheduler;
     private final EconomyBridge economy;
@@ -48,6 +47,7 @@ public final class TeleportService {
     private final RtpAnimationService animation;
     private final PaidRtpJournal paidJournal;
     private final Logger logger;
+    private final java.util.concurrent.Executor recoveryExecutor;
     private final Map<UUID, Long> rtpCooldown = new ConcurrentHashMap<>();
     private final Map<UUID, Object> teleporting = new ConcurrentHashMap<>();
     /** 每次在途传送的结算器；关服时按真实结果结算，避免成功传送被误退款。 */
@@ -71,6 +71,27 @@ public final class TeleportService {
                            EconomyBridge economy, CombatTracker combat,
                            RtpAnimationService animation, PaidRtpJournal paidJournal,
                            Logger logger) {
+        this(config, scheduler, economy, combat, animation, paidJournal, logger,
+                Runnable::run, true);
+    }
+
+    /**
+     * 生产启动入口：未决收费记录必须已在启动 IO 线程恢复完成，主线程构造函数
+     * 不接触日志文件、Vault 余额查询或退款；重试也提交到指定 IO 执行器。
+     */
+    public TeleportService(XrConfig config, SchedulerAdapter scheduler,
+                           EconomyBridge economy, CombatTracker combat,
+                           RtpAnimationService animation, PaidRtpJournal paidJournal,
+                           Logger logger, java.util.concurrent.Executor recoveryExecutor) {
+        this(config, scheduler, economy, combat, animation, paidJournal, logger,
+                recoveryExecutor, false);
+    }
+
+    private TeleportService(XrConfig config, SchedulerAdapter scheduler,
+                            EconomyBridge economy, CombatTracker combat,
+                            RtpAnimationService animation, PaidRtpJournal paidJournal,
+                            Logger logger, java.util.concurrent.Executor recoveryExecutor,
+                            boolean recoverNow) {
         this.config = config;
         this.scheduler = scheduler;
         this.economy = economy;
@@ -78,7 +99,10 @@ public final class TeleportService {
         this.animation = animation;
         this.paidJournal = paidJournal == null ? PaidRtpJournal.inMemory() : paidJournal;
         this.logger = logger == null ? Logger.getLogger("XrWarp") : logger;
-        recoverPendingPaidOperations();
+        this.recoveryExecutor = recoveryExecutor == null ? Runnable::run : recoveryExecutor;
+        if (recoverNow) {
+            recoverPendingPaidOperations();
+        }
     }
 
     public record CheckResult(boolean ok, String reason) {
@@ -318,8 +342,11 @@ public final class TeleportService {
             return;
         }
         EconomyBridge.WithdrawOutcome outcome;
+        String chargeCredential = "";
         try {
-            outcome = economy.withdrawOutcome(player, cost);
+            EconomyBridge.WithdrawReceipt receipt = economy.withdrawReceipt(player, cost, operationId);
+            outcome = receipt.outcome();
+            chargeCredential = receipt.credential() == null ? "" : receipt.credential();
         } catch (Throwable t) {
             logger.warning("收费 RTP 扣费调用异常，结果未知：" + t);
             outcome = EconomyBridge.WithdrawOutcome.UNKNOWN;
@@ -342,7 +369,9 @@ public final class TeleportService {
             return;
         }
         paid.set(true);
-        paidJournal.markPaid(operationId).whenComplete((ignored, error) -> {
+        final String receiptCredential = chargeCredential.isBlank()
+                ? "withdraw:" + operationId : chargeCredential;
+        paidJournal.markPaid(operationId, receiptCredential).whenComplete((ignored, error) -> {
             if (error != null) {
                 logger.warning("收费 RTP PAID 状态写入失败，改为退款：" + operationId
                         + "：" + error.getMessage());
@@ -488,7 +517,9 @@ public final class TeleportService {
                     failed.run();
                 }
             }, ticks);
-        } catch (RuntimeException | LinkageError suppressedError) { com.xrwarp.util.CatchLog.suppressed("TeleportService", "可选兼容或清理路径", suppressedError);// 插件关闭阶段调度器拒绝任务；shutdown() 会统一结算。
+        } catch (RuntimeException | LinkageError suppressedError) {
+            com.xrwarp.util.CatchLog.suppressed("TeleportService", "可选兼容或清理路径", suppressedError);
+            // 插件关闭阶段调度器拒绝任务；shutdown() 会统一结算。
         }
     }
     private boolean validTarget(Player player, Location target) {
@@ -522,7 +553,9 @@ public final class TeleportService {
             try {
                 if (failure.succeeded().get()) failure.success().run();
                 else failure.failure().run();
-            } catch (RuntimeException | LinkageError suppressedError) { com.xrwarp.util.CatchLog.suppressed("TeleportService", "可选兼容或清理路径", suppressedError);// 单个结算失败不能阻止其余传送结算
+            } catch (RuntimeException | LinkageError suppressedError) {
+                com.xrwarp.util.CatchLog.suppressed("TeleportService", "可选兼容或清理路径", suppressedError);
+                // 单个结算失败不能阻止其余传送结算
             }
         }
         failures.clear();
@@ -540,125 +573,21 @@ public final class TeleportService {
     }
 
     /**
-     * 启动与重试入口：恢复未决收费记录。
+     * 启动恢复与重试入口：未决收费记录只认可持久化外部凭据，不再凭当前余额推断。
      *
-     * <p>BEGIN：余额仍等于扣费前则视为未扣费并写 FAILED；余额等于扣费后则补写 PAID 后退款；
-     * 余额不符或经济服务不可用则保留记录重试。扣费调用抛异常或响应不可读时同样保留 BEGIN
-     * （WITHDRAW_UNKNOWN），由本方法按余额核对，绝不直接写 FAILED。PAID：玩家已在线且位于
-     * 目标点视为传送成功，余额已恢复视为退款已完成，否则只退款一次并写 REFUNDED。任何情况下
-     * 都不把“Vault 未启用”当作已退款。</p>
+     * <p>生产启动路径在 {@code XrWarp-IO} 线程提前执行 {@link PaidRtpRecovery#recoverPendingOnIo}，
+     * 主线程只接线；重试通过注入的 IO 执行器运行。BEGIN/REFUNDING 缺少回执时保留并告警，
+     * 不自动退款、不标记失败；PAID 先持久化 REFUNDING 再退款并写入退款回执。</p>
      */
     public void recoverPendingPaidOperations() {
         if (shuttingDown) return;
         synchronized (recoveryLock) {
-            List<PaidRtpJournal.Operation> pending = paidJournal.pending();
-            if (pending.isEmpty()) return;
-            if (!paidJournal.available()) {
-                logger.warning("收费 RTP 有 " + pending.size()
-                        + " 条未决记录，但操作日志不可用；保留记录等待重试");
-                return;
-            }
-            if (!economy.hasEconomy()) {
-                logger.warning("收费 RTP 有 " + pending.size()
-                        + " 条未决记录，但经济服务未启用；保留记录等待重试（不视为已退款）");
-                scheduleRecoveryRetry();
-                return;
-            }
-            boolean retry = false;
-            for (PaidRtpJournal.Operation operation : pending) {
-                try {
-                    if (!recoverOne(operation)) retry = true;
-                } catch (Throwable t) {
-                    retry = true;
-                    logger.warning("收费 RTP 恢复操作失败，保留记录等待重试："
-                            + operation.operationId() + "：" + t.getMessage());
-                }
-            }
+            boolean retry = PaidRtpRecovery.recoverPending(economy, paidJournal, logger,
+                    this::economyTarget,
+                    (target, operation) -> target instanceof Player online
+                            && atTarget(online, operation));
             if (retry && !paidJournal.pending().isEmpty()) scheduleRecoveryRetry();
         }
-    }
-    private boolean recoverOne(PaidRtpJournal.Operation operation) {
-        return switch (operation.state()) {
-            case BEGIN -> recoverBegin(operation);
-            case PAID -> recoverPaid(operation);
-            default -> true;
-        };
-    }
-
-    private boolean recoverBegin(PaidRtpJournal.Operation operation) {
-        OfflinePlayer target = economyTarget(operation);
-        if (target == null) {
-            retain(operation, "找不到玩家经济账户");
-            return false;
-        }
-        Double current = economy.queryBalance(target);
-        if (current == null) {
-            retain(operation, "无法查询经济余额");
-            return false;
-        }
-        if (approx(current, operation.balanceBefore())) {
-            paidJournal.markFailed(operation.operationId());
-            logger.info("收费 RTP 恢复：扣费前中断，标记 FAILED：" + operation.operationId());
-            return true;
-        }
-        if (approx(current, operation.balanceBefore() - operation.amount())) {
-            paidJournal.markPaid(operation.operationId());
-            PaidRtpJournal.Operation paidOperation = paidJournal.operation(operation.operationId());
-            return recoverPaid(paidOperation == null ? operation.withState(PaidRtpJournal.State.PAID,
-                    System.currentTimeMillis()) : paidOperation);
-        }
-        retain(operation, "余额无法确认扣费是否发生（当前=" + current
-                + "，扣费前=" + operation.balanceBefore() + "）");
-        return false;
-    }
-
-    private boolean recoverPaid(PaidRtpJournal.Operation operation) {
-        OfflinePlayer target = economyTarget(operation);
-        if (target == null) {
-            retain(operation, "找不到玩家经济账户");
-            return false;
-        }
-        if (target instanceof Player online && atTarget(online, operation)) {
-            paidJournal.markSuccess(operation.operationId());
-            logger.info("收费 RTP 恢复：玩家已在目标点，补写 SUCCESS："
-                    + operation.operationId());
-            return true;
-        }
-        Double current = economy.queryBalance(target);
-        if (current == null) {
-            retain(operation, "无法查询经济余额");
-            return false;
-        }
-        if (approx(current, operation.balanceBefore())) {
-            paidJournal.markRefunded(operation.operationId());
-            logger.info("收费 RTP 恢复：退款已到账但终态未写入，补写 REFUNDED："
-                    + operation.operationId());
-            return true;
-        }
-        if (approx(current, operation.balanceBefore() - operation.amount())) {
-            boolean deposited;
-            try {
-                deposited = economy.deposit(target, operation.amount());
-            } catch (Throwable t) {
-                deposited = false;
-            }
-            if (!deposited) {
-                retain(operation, "退款失败或经济服务状态未知");
-                return false;
-            }
-            paidJournal.markRefunded(operation.operationId());
-            logger.info("收费 RTP 恢复：已退回未确认传送的费用 "
-                    + operation.amount() + "：" + operation.operationId());
-            return true;
-        }
-        retain(operation, "余额与预期不符（当前=" + current
-                + "，扣费前=" + operation.balanceBefore() + "）");
-        return false;
-    }
-
-    private void retain(PaidRtpJournal.Operation operation, String reason) {
-        logger.warning("收费 RTP 未决记录保留重试：" + operation.operationId()
-                + "（" + operation.state() + "）：" + reason);
     }
 
     private OfflinePlayer economyTarget(PaidRtpJournal.Operation operation) {
@@ -683,17 +612,16 @@ public final class TeleportService {
         return dx * dx + dy * dy + dz * dz <= 4.0;
     }
 
-    private static boolean approx(double left, double right) {
-        return Math.abs(left - right) <= Math.max(BALANCE_EPSILON,
-                Math.abs(right) * 1e-9);
-    }
-
     private void scheduleRecoveryRetry() {
         if (shuttingDown || !recoveryRetryScheduled.compareAndSet(false, true)) return;
         try {
             scheduler.runLater(() -> {
                 recoveryRetryScheduled.set(false);
-                recoverPendingPaidOperations();
+                try {
+                    recoveryExecutor.execute(this::recoverPendingPaidOperations);
+                } catch (RuntimeException rejected) {
+                    logger.warning("收费 RTP 恢复重试提交失败，保留记录：" + rejected.getMessage());
+                }
             }, RECOVERY_RETRY_TICKS);
         } catch (RuntimeException | LinkageError suppressedError) {
             recoveryRetryScheduled.set(false);
@@ -703,44 +631,63 @@ public final class TeleportService {
 
     private void refundPaidOperation(Player player, String operationId, double cost,
                                      Runnable after) {
-        Runnable task = () -> {
-            boolean deposited;
+        Runnable depositTask = () -> {
+            EconomyBridge.Receipt receipt;
             try {
-                deposited = economy.deposit(player, cost);
+                receipt = economy.depositReceipt(player, cost, operationId);
             } catch (Throwable t) {
-                deposited = false;
+                receipt = EconomyBridge.Receipt.failure();
             }
-            if (deposited) {
-                paidJournal.markRefunded(operationId).whenComplete((ignored, error) -> {
-                    if (error != null) {
-                        logger.warning("收费 RTP 退款终态写入失败，将由启动恢复补齐："
-                                + operationId + "：" + error.getMessage());
-                    }
-                    after.run();
-                });
+            if (receipt.success() && receipt.credential() != null && !receipt.credential().isBlank()) {
+                paidJournal.markRefunded(operationId, receipt.credential())
+                        .whenComplete((ignored, error) -> {
+                            if (error != null) {
+                                logger.warning("收费 RTP 退款终态写入失败，将由启动恢复按回执补齐："
+                                        + operationId + "：" + error.getMessage());
+                            }
+                            after.run();
+                        });
             } else {
-                logger.warning("收费 RTP 退款失败，保留未决记录等待重试：" + operationId);
+                logger.warning("收费 RTP 退款失败或缺少回执，保留 REFUNDING 未决记录等待核验："
+                        + operationId);
                 scheduleRecoveryRetry();
                 after.run();
             }
         };
+        Runnable markIntent = () -> paidJournal.markRefunding(operationId, "refund:" + operationId)
+                .whenComplete((ignored, error) -> {
+                    if (error != null) {
+                        logger.warning("收费 RTP 退款意图写入失败，保留 PAID 等待恢复："
+                                + operationId + "：" + error.getMessage());
+                        after.run();
+                        return;
+                    }
+                    if (shuttingDown) {
+                        depositTask.run();
+                        return;
+                    }
+                    try {
+                        if (player != null && player.isOnline()) {
+                            scheduler.runAtEntity(player, depositTask);
+                        } else {
+                            scheduler.runGlobal(depositTask);
+                        }
+                    } catch (Throwable scheduleError) {
+                        depositTask.run();
+                    }
+                });
         if (shuttingDown) {
-            task.run();
+            markIntent.run();
             return;
         }
         try {
             if (player != null && player.isOnline()) {
-                scheduler.runAtEntity(player, task);
+                scheduler.runAtEntity(player, markIntent);
             } else {
-                scheduler.runGlobal(task);
+                scheduler.runGlobal(markIntent);
             }
         } catch (Throwable t) {
-            try {
-                scheduler.runGlobal(task);
-            } catch (RuntimeException | LinkageError suppressedError) {
-                com.xrwarp.util.CatchLog.suppressed("TeleportService", "可选兼容或清理路径", suppressedError);
-                task.run();
-            }
+            markIntent.run();
         }
     }
 
@@ -793,7 +740,9 @@ public final class TeleportService {
         if (runnable == null) return;
         try {
             runnable.run();
-        } catch (RuntimeException | LinkageError suppressedError) { com.xrwarp.util.CatchLog.suppressed("TeleportService", "可选兼容或清理路径", suppressedError);// 回调失败不能影响传送主流程
+        } catch (RuntimeException | LinkageError suppressedError) {
+            com.xrwarp.util.CatchLog.suppressed("TeleportService", "可选兼容或清理路径", suppressedError);
+            // 回调失败不能影响传送主流程
         }
     }
 }

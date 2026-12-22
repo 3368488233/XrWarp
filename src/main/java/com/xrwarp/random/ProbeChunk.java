@@ -24,6 +24,7 @@ final class ProbeChunk {
     private final SchedulerAdapter scheduler;
     private final SearchDiagnostics diagnostics;
     private final World world;
+    private final SearchWorldSnapshot snapshot;
     private final int x;
     private final int z;
     private final int minY;
@@ -44,6 +45,17 @@ final class ProbeChunk {
                SearchDiagnostics diagnostics, World world, int x, int z, int minY,
                int maxYLimit, BiomeRules biomeRules, int[][] candidates, int tried,
                CompletableFuture<?> owner, CompletableFuture<ProbeOutcome> check) {
+        this(config, safety, registry, ledger, scheduler, diagnostics, world,
+                SearchWorldSnapshot.capture(world), x, z, minY, maxYLimit, biomeRules,
+                candidates, tried, owner, check);
+    }
+
+    ProbeChunk(XrConfig config, SafetyGate safety, ClaimRegistry registry,
+               BadSpotLedger ledger, SchedulerAdapter scheduler,
+               SearchDiagnostics diagnostics, World world, SearchWorldSnapshot snapshot,
+               int x, int z, int minY, int maxYLimit, BiomeRules biomeRules,
+               int[][] candidates, int tried, CompletableFuture<?> owner,
+               CompletableFuture<ProbeOutcome> check) {
         this.config = config;
         this.safety = safety;
         this.registry = registry;
@@ -51,6 +63,7 @@ final class ProbeChunk {
         this.scheduler = scheduler;
         this.diagnostics = diagnostics;
         this.world = world;
+        this.snapshot = snapshot;
         this.x = x;
         this.z = z;
         this.minY = minY;
@@ -97,14 +110,9 @@ final class ProbeChunk {
             }
             final int groundY = result.groundY();
             try {
-                if (scheduler.isFolia()) {
-                    scheduler.runAtChunk(world, cx >> 4, cz >> 4,
-                            () -> evaluateColumn(cx, cz, groundY));
-                } else {
-                    // Paper 的 inspectLocalAsync 在主线程同步完成；直接复用当前主线程读群系，
-                    // 省掉一次额外主线程任务往返。
-                    evaluateColumn(cx, cz, groundY);
-                }
+                // 无论 Paper 还是 Folia，都调度到目标区块所属线程再读群系与查询领地。
+                scheduler.runAtChunk(world, cx >> 4, cz >> 4,
+                        () -> evaluateColumn(cx, cz, groundY));
             } catch (Throwable t) {
                 failOther();
             }
@@ -129,11 +137,8 @@ final class ProbeChunk {
                     return;
                 }
             }
-            try {
-                scheduler.runAsync(() -> checkClaim(cx, cz, groundY));
-            } catch (Throwable t) {
-                failOther();
-            }
+            // 已在目标区块所属区域线程（Paper 为主线程）：直接查询领地，避免异步访问第三方 API。
+            checkClaim(cx, cz, groundY);
         } catch (Throwable t) {
             failOther();
         }
@@ -152,7 +157,7 @@ final class ProbeChunk {
                 columnDone();
                 return;
             }
-            if (ledger != null) ledger.recordSuccess(world.getName(), cx, cz);
+            if (ledger != null) ledger.recordSuccess(snapshot.worldName(), cx, cz);
             finishFound(cx, cz, groundY);
         } catch (Throwable t) {
             failOther();
@@ -174,7 +179,7 @@ final class ProbeChunk {
         diagnostics.columnsChecked(tried);
         if (check.isDone() || owner.isDone()) return;
         if (terrainFailed.get() && ledger != null) {
-            ledger.recordFailure(world.getName(), x, z,
+            ledger.recordFailure(snapshot.worldName(), x, z,
                     config.pool().badTtlSeconds(), config.pool().badFailureThreshold());
         }
         SearchDiagnostics.Reason reason = terrainFailed.get()
