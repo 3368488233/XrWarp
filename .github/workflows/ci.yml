@@ -26,8 +26,8 @@ jobs:
           java-version: ${{ matrix.java }}
           cache: maven
 
-      - name: Maven verify with static analysis (SpotBugs), OSV vulnerability scan and license check
-        run: mvn -B -Psecurity verify
+      - name: Build, tests, SpotBugs, OSV vulnerability scan and license check
+        run: ./mvnw -B clean verify && ./mvnw -B -Psecurity clean verify
 
       - name: Upload JaCoCo report
         if: always()
