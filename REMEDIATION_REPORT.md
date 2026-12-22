@@ -31,7 +31,7 @@
 
 - JDK21/JDK17 `./mvnw -B clean verify` 与 JDK21 `-Psecurity`（空 settings）均 **BUILD SUCCESS**，**256 tests / 0 failures / 0 errors / 0 skipped**，SpotBugs 0、OSV 4 个运行时依赖 0 漏洞、JaCoCo 与许可证通过（`verification/logs/r14-jdk21-verify.log`、`r14-jdk17-verify.log`、`r14-jdk21-security-verify.log`、`r14-license-verify.log`、`r14-osv.log`）。
 - Paper 26.4 + Folia 26.3 真实客户端矩阵全 PASS（首登/命令可见性/RTP 坐标变化/延迟 RTP/权限拒绝与授权 send/admin/reload/退服重进）；跨服三节点 Redis 安全矩阵 PASS；Velocity 三节点代理端到端 PASS（`verification/logs/r14-server-matrix.log`、`r14-cross-server-matrix.log`、`r14-proxy-e2e.log`）。
-- 最终 JAR **5,774,043 字节**，SHA-256 `d0a814c1465f068dc8af1a4c36fb646b4c0530c20e49d5d8ff2b11dae02b6524`。
+- 最终 JAR **5,774,043 字节**，SHA-256 `d0a814c1465f068dc8af1a4c36fb646b4c0530c20e49d5d8ff2b11dae02b6524`；GitHub Release id `493231666`（main `ce58cfd`，tag `v2.3.5` 对象 `5ae3b58`），下载校验通过。
 - 完整实机矩阵与发布记录见 [VERIFICATION.md](VERIFICATION.md) 第 0.0.0 节与后续追加节。
 
 ## 0.0 2.3.5 配置统一、秒单位、四形状与默认方形 0..10000 交付（2026-12-22）

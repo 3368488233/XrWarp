@@ -42,6 +42,7 @@
 - **跨服三节点与 Redis 安全矩阵**：`MVN=./mvnw bash verification/run-cross-server-matrix.sh` 退出码 0，日志 `r14-cross-server-matrix.log`。三节点受控 Redis 协议、提前到达结果、重复去重、非持有者拒绝、超时只结算一次全部 PASS；真实 Redis 7.2.5 上 `RedisBusRealServerTest` 2 tests 通过；HMAC-SHA256、常量时间比较、时间窗、nonce 防重放、伪造/错密钥/过期拒绝与 4 类弱密钥 fail-closed 全部 PASS。
 - **Velocity 三节点代理端到端**：修正 `verification/run-proxy-e2e.sh` 动态读取 `target/XrWarp-*.jar` 并用 YAML 结构化写入代理测试配置后，`bash verification/run-proxy-e2e.sh` 退出码 0，日志 `r14-proxy-e2e.log`。玩家首登 b、a 控制台授权跨服传送至 c，Velocity 日志显示 b→c 连接切换，MySQL 审计最终 `transfer_state=SUCCESS`（`DB_AUDIT_OK: SUCCESS`），三后端日志无 ERROR/SEVERE/ThreadAccess。
 - **未在本轮重跑的矩阵**：按世界首次进入矩阵场景 A/B 本轮未改动相关逻辑与脚本，保留上一版 2.3.5 记录（`r13-world-first-entry-matrix.log`）；不作为本轮新证据，列于第 0.0 节历史验证。
+- **GitHub 发布与资产校验**：main `ce58cfd777459e84d467d8569373a7f79a9f0b68`、annotated tag `v2.3.5` 对象 `5ae3b583b29ba5c279224ceb57855cae84c2dd52`；CI run `51119551593` 与 Release run `51119597891` 均 completed/success；Release id `493231666`；下载三资产 `sha256sum -c` 两项 OK，Release JAR 与本地 `target/XrWarp-2.3.5.jar` 同哈希并通过 `verify-license.sh`，source zip SHA-256 `1049da13a5e0c514f9b15c1f2564019a5b7d4b0a48c50bc46a808c3862053993`（8,654,364 字节）；详见 `verification/logs/github-actions-release-2.3.5.txt`。（注：main 上中间提交 `1221116` 的 CI 因当时后续源码提交尚未推送的时序原因为失败历史，最终提交 `ce58cfd` 的 CI/Release 均成功。）
 
 > 版本说明：本文件顶部新增“第 0 节 2.3.2 最终验收”，这是 2.3.2 的最终有效证据。第 1–6 节保留为 2.3.1 已发布版本的完整历史验证记录（含其 115 tests 与 2.3.1 Release 信息）；凡与 2.3.2 冲突处，以第 0 节与 2.3.2 构建/真机日志为准。
 

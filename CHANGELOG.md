@@ -18,7 +18,7 @@
 - **P3-2 文档与 NOTICE 版本联动**：`THIRD_PARTY_NOTICES.txt` 更新 2.3.5；`verify-license.sh` 增加 `pom.xml` 与 NOTICE 第一行版本一致性断言；README 删除失效 `docs/tutorial.md` 链接，统一测试口径 **256 tests / 80 个默认测试类**。
 - **P3-3 LGPL-2.1 重定位合规**：新增 `verification/lgpl/`（重定位脚本、可重链接构建脚本、README 与 `mariadb-java-client-3.5.11-sources.relocated.zip`），JAR 内新增 `licenses/lgpl-source-offer.txt`，NOTICE 写明修改内容、源码获取与重新链接步骤；`verify-license.sh` 校验收录文件与说明。
 - **P3-4 安全策略与模板**：新增 `SECURITY.md`（披露邮箱、响应时限、支持版本）与 `.github/ISSUE_TEMPLATE/`、`.github/PULL_REQUEST_TEMPLATE.md`。
-- **测试与门禁**：默认套件 **256 tests / 80 个默认测试类**（`RedisBusRealServerTest` 仍由真实 Redis 矩阵显式启用）；JDK17/JDK21 `./mvnw -B clean verify` 与 `-Psecurity verify`、空 settings 构建、许可证、OSV 全通过；Paper 26.4 + Folia 26.3 真实客户端矩阵、跨服三节点 Redis 安全矩阵与 Velocity 三节点代理端到端均 PASS（`r14-server-matrix.log`、`r14-cross-server-matrix.log`、`r14-proxy-e2e.log`）；最终 JAR 5,774,043 字节 SHA-256 `d0a814c1465f068dc8af1a4c36fb646b4c0530c20e49d5d8ff2b11dae02b6524`（日志 `verification/logs/r14-*`）。
+- **测试与门禁**：默认套件 **256 tests / 80 个默认测试类**（`RedisBusRealServerTest` 仍由真实 Redis 矩阵显式启用）；JDK17/JDK21 `./mvnw -B clean verify` 与 `-Psecurity verify`、空 settings 构建、许可证、OSV 全通过；Paper 26.4 + Folia 26.3 真实客户端矩阵、跨服三节点 Redis 安全矩阵与 Velocity 三节点代理端到端均 PASS（`r14-server-matrix.log`、`r14-cross-server-matrix.log`、`r14-proxy-e2e.log`）；最终 JAR 5,774,043 字节 SHA-256 `d0a814c1465f068dc8af1a4c36fb646b4c0530c20e49d5d8ff2b11dae02b6524`（日志 `verification/logs/r14-*`）；GitHub 发布 main `ce58cfd`、tag `v2.3.5`（对象 `5ae3b58`）、Release id `493231666`，CI run `51119551593` 与 Release run `51119597891` 均 success。
 
 ## 2.3.5 — 2026-12-22 配置统一：秒单位、四形状与默认方形 0..10000
 

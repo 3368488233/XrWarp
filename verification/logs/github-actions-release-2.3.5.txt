@@ -16,3 +16,15 @@ SHA256SUMS.txt              173 字节
 sha256sum -c SHA256SUMS.txt：XrWarp-2.3.5.jar: OK；XrWarp-source-2.3.5.zip: OK
 verify-license.sh XrWarp-2.3.5.jar：LICENSE 校验通过（退出 0）
 cmp XrWarp-2.3.5.jar 与本地 target/XrWarp-2.3.5.jar：逐字节一致
+
+
+=== 2026-12-23 安全与仓库 100 分整改重建 ===
+提交：ce58cfd777459e84d467d8569373a7f79a9f0b68（main）
+annotated tag v2.3.5 对象：5ae3b583b29ba5c279224ceb57855cae84c2dd52
+CI run：51119551593（main，JDK17/21，completed/success）
+Release run：51119597891（v2.3.5，gate JDK17/21 + publish，completed/success）
+Release id：493231666
+URL：https://github.com/3368488233/XrWarp/releases/tag/v2.3.5
+XrWarp-2.3.5.jar            5,774,043 字节  SHA-256 d0a814c1465f068dc8af1a4c36fb646b4c0530c20e49d5d8ff2b11dae02b6524
+XrWarp-source-2.3.5.zip     8,654,364 字节  SHA-256 1049da13a5e0c514f9b15c1f2564019a5b7d4b0a48c50bc46a808c3862053993
+下载到 /tmp/xrwarp-rel 后：sha256sum -c SHA256SUMS.txt 两项 OK；verify-license.sh 通过；JAR 与本地 target 逐字节一致（sha256 相同）。
