@@ -11,6 +11,7 @@
 - **稳健默认不变**：点池库存/批量/并发、搜索并发/候选、安全高度与方块黑名单维持 2.3.4 数值，不提高并发。
 - **测试**：新增 `ConfigSecondsAndShapeTest` 5 项，加强 `ConfigLayoutAndPricingTest`（`worlds.yml` 所有配置项逐项中文注释检查）；默认套件 **240 tests / 74 个默认测试类**。
 - **版本与兼容**：`pom.xml`、`plugin.yml`、文档与校验脚本统一为 `2.3.5`；数据库表结构、公共命令、权限默认值与消息占位符不变。
+- **验收与发布**：JDK17/JDK21 `mvn -B clean verify` 均 240 tests 全绿，JDK21 `-Psecurity clean verify` SpotBugs 0 / OSV 0 漏洞；Paper 26.4 + Folia 26.3 真实客户端矩阵与按世界首次进入矩阵场景 A/B 全 PASS（`r13-*`、`server-matrix-20261222-212047-*`、`world-first-entry-20261222-213745-*`）；GitHub 发布 main `eb52b8c78902a71d457eed49e8fd044c849190f2`、annotated tag `v2.3.5`（对象 `038307a361ae2798de9aa6b048879ec4d52660c4`）；CI run `51074695034` 与 Release run `51074696158` 均 completed/success；Release id `492930397`（`https://github.com/3368488233/XrWarp/releases/tag/v2.3.5`）；下载三资产 `sha256sum -c` 两项 OK、JAR 与本地 `target/XrWarp-2.3.5.jar` 逐字节一致并通过许可证校验；JAR SHA-256 `3f3cf360e913a2daf3cfd46d67e03ded3e448410a07c5fdd22b21cee66e8439b`（5,737,530 字节），source zip SHA-256 `d2cf18712f57c119183fa75f5b4302324c8b1638fcb76ac3ed01ee598439c56d`（8,030,673 字节）（`verification/logs/github-actions-release-2.3.5.txt`、`r13-release-SHA256SUMS.txt`）。
 
 ## 2.3.4 — 2026-12-22 随机落点极速化、Folia 并发与倒计时票据复检
 

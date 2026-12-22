@@ -32,6 +32,8 @@
 - **Paper 26.4 + Folia 26.3 按世界首次进入矩阵全 PASS**：`r13-world-first-entry-matrix.log`、归档 `world-first-entry-20261222-213745-{Paper-26.4,Folia-26.3}--{A,B}-*`。场景 A 三世界独立首次进入均落在 0..10000 方形内（Paper：主世界 7593/2481、下界 1155/4476、末地 2203/9336；Folia：主世界 7076/8631、下界 3811/4094、末地 4135/7781），回访/退服重进不重复，H2 `world_visits` 三行 DONE、0 行 PENDING、坐标一致；场景 B 全服首登在等待冷启动新世界 join 点池就绪后一次落在 0..10000 方形内（Paper 6475/6373、Folia 5982/5443），同世界 first-entry 不二次触发，`first_join` 与 `world_visits` 坐标一致。
 - **冷世界边界说明**：全新空世界冷启动时，0..10000 的现场区块生成需要时间；`join.prepare-timeout-seconds: 5.0` 是登录阶段等待上限，点池未就绪时会保持默认出生（不站桩），点池继续后台预热。上述场景 B 脚本等待 `xrwarpadmin pool` 显示 join 点池队列 ≥1 后再进新玩家，验证的是全服首登优先协调路径；不把冷区块生成速度冒充为 1 秒内。普通预生成地形/点池就绪点仍按 2.3.4 极速结果。
 
+
+**发布记录（2026-12-22 21:56 +08:00）**：Main `eb52b8c78902a71d457eed49e8fd044c849190f2`、annotated tag `v2.3.5`（对象 `038307a361ae2798de9aa6b048879ec4d52660c4`）；CI run `51074695034` 与 Release run `51074696158` 均 completed/success；Release id `492930397`（`https://github.com/3368488233/XrWarp/releases/tag/v2.3.5`）；下载三资产 `sha256sum -c` 两项 OK、JAR 与本地 `target/XrWarp-2.3.5.jar` 逐字节一致并通过许可证校验；JAR SHA-256 `3f3cf360e913a2daf3cfd46d67e03ded3e448410a07c5fdd22b21cee66e8439b`（5,737,530 字节），source zip SHA-256 `d2cf18712f57c119183fa75f5b4302324c8b1638fcb76ac3ed01ee598439c56d`（8,030,673 字节）（`verification/logs/github-actions-release-2.3.5.txt`、`r13-release-SHA256SUMS.txt`）。
 ## 0.01 2.3.4 随机落点极速化、Folia 并发与倒计时票据复检（2026-12-22）
 
 本轮目标：普通已预生成地形下，从发出 RTP 到找到安全落点在 1 秒内并尽量更快，同时不放宽任何安全规则、不阻塞主线程、保留 Paper/Folia 兼容与既有功能。

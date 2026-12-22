@@ -23,6 +23,7 @@
 - Paper 26.4 + Folia 26.3 **按世界首次进入矩阵**场景 A/B 全 PASS：`r13-world-first-entry-matrix.log`、`world-first-entry-20261222-213745-{Paper-26.4,Folia-26.3}--{A,B}-*`；场景 A 三世界均落 0..10000 方形且 H2 三行 DONE/0 PENDING/坐标一致，场景 B 全服首登一次落在 0..10000、同世界不二次触发、`first_join` 与 `world_visits` 坐标一致。
 - 最终 JDK21 JAR：**5,737,530 字节**，SHA-256 `3f3cf360e913a2daf3cfd46d67e03ded3e448410a07c5fdd22b21cee66e8439b`；`verify-license.sh` 退出 0（`r13-license-verify.log`）。
 
+- **发布**：Main `eb52b8c78902a71d457eed49e8fd044c849190f2`、annotated tag `v2.3.5`（对象 `038307a361ae2798de9aa6b048879ec4d52660c4`）；CI run `51074695034` 与 Release run `51074696158` 均 completed/success；Release id `492930397`（`https://github.com/3368488233/XrWarp/releases/tag/v2.3.5`）；下载三资产 `sha256sum -c` 两项 OK、JAR 与本地 `target/XrWarp-2.3.5.jar` 逐字节一致并通过许可证校验；JAR SHA-256 `3f3cf360e913a2daf3cfd46d67e03ded3e448410a07c5fdd22b21cee66e8439b`（5,737,530 字节），source zip SHA-256 `d2cf18712f57c119183fa75f5b4302324c8b1638fcb76ac3ed01ee598439c56d`（8,030,673 字节）（`verification/logs/github-actions-release-2.3.5.txt`、`r13-release-SHA256SUMS.txt`）。
 ### 未复跑/边界
 
 - 本轮未另行复跑 MySQL/MariaDB、Velocity 代理三节点、外部领地插件集成；由 2.3.4/2.3.3 历史记录与默认 240 项测试覆盖，不冒充本轮结果。
