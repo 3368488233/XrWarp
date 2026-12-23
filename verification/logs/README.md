@@ -1,6 +1,6 @@
 # 验证日志归档说明（r17）
 
-自 2026-12-23 第二轮仓库 100 分整改（r15）起，本目录只保留**可由入库源码与声明命令复现的摘要级门禁/矩阵记录**（结论、测试数、门禁结果、时间与产物哈希）；r17 按 P3-4 进一步把 r15/r16 的 10 个约 83 KB 完整构建日志压缩为摘要级记录，目录体积约 244 KB（<500 KB）。更早的 `r14-*`、`r13-*`、`r12-*` 等旧日志及服务端逐会话原始日志已从 main 移除，需要追溯时使用 `git show <历史提交>:verification/logs/...`；每轮 CI 的完整构建、surefire/JaCoCo、真实服务端/机器人、存储冒烟与领地矩阵日志通过 `.github/workflows/ci.yml` 与 `release.yml` 的 artifact 上传，不入库原始大日志。
+自 2026-12-23 第二轮仓库 100 分整改（r15）起，本目录只保留**可由入库源码与声明命令复现的摘要级门禁/矩阵记录**（结论、测试数、门禁结果、时间与产物哈希）；r17 按 P3-4 进一步把 r15/r16 的 10 个约 83 KB 完整构建日志压缩为摘要级记录，目录体积约 248 KB（<500 KB）。更早的 `r14-*`、`r13-*`、`r12-*` 等旧日志及服务端逐会话原始日志已从 main 移除，需要追溯时使用 `git show <历史提交>:verification/logs/...`；每轮 CI 的完整构建、surefire/JaCoCo、真实服务端/机器人、存储冒烟与领地矩阵日志通过 `.github/workflows/ci.yml` 与 `release.yml` 的 artifact 上传，不入库原始大日志。
 
 ## 本轮门禁与矩阵日志（2026-12-23 r17）
 
@@ -19,7 +19,8 @@
 - `r17-ci-server-matrix.log`：官方固定 SHA-256 的 Paper 26.4-71 与 Folia 26.3-31 真实服务端无头矩阵全 PASS（真实 Paper API 签名断言、插件加载、机器人首登提示与 JOIN 坐标、未授权 OP `/xrwarpadmin` 与 `/xrwarp send` 拒绝、`/xrwarp` 命令可见、RTP 坐标变化、RCON `xrwarpadmin status`、控制台 `xrwarpadmin reload`、授权后 `/xrwarp send` 提交）。
 - `r17-cross-server-matrix.log`：三节点跨服协议 + 真实 Redis 7.2.5 矩阵 PASS（含弱密钥 fail-closed、HMAC/时间窗/nonce/伪造/过期/重放拒绝、真实 Redis `RedisBusRealServerTest` 2 tests）。
 - `r17-github-actions-ci.txt`：GitHub Actions 真实 CI 运行记录：run `51301889176`（`main @ 37efde1`）completed/success，9 个作业全部 success（四组 Verify & Security、`mcdata-repro`、`storage-smoke`、`claim-matrix`、`server-matrix`、`cross-server-matrix`），12 个 artifact（含各矩阵日志与 JaCoCo），并摘录下载产物的真实证据行；workflow 提交 `d53692e`（ci.yml）/`37efde1`（release.yml）。
-- 最终可复现 JAR：`target/XrWarp-2.3.5.jar`，5,804,551 字节，SHA-256 `6f5baca0312a49b641078d2f110639816651fa019712b231914d08f5ce3acfbd`。
+- `r17-github-actions-release.txt`：GitHub Actions 真实 Release 运行记录：annotated tag `v2.3.5`（对象 `1a484930…`）指向 `da874df`，Release run `51320977710` completed/success，8 个作业全部 success（JDK17/21 gate、`server-matrix`、`cross-server-matrix`、`mcdata-repro`、`storage-smoke`、`claim-matrix`、`Build and publish release`），4 个矩阵 artifact；Release id `494477385`，三资产 SHA-256 与下载校验结果均记录在文件内。
+- 最终可复现 JAR：`target/XrWarp-2.3.5.jar`，5,804,551 字节，SHA-256 `6f5baca0312a49b641078d2f110639816651fa019712b231914d08f5ce3acfbd`；GitHub Release id `494477385` 资产与本地构建逐字节一致。
 
 ## 历史轮 r15/r16 摘要日志（2026-12-23，保留追溯）
 

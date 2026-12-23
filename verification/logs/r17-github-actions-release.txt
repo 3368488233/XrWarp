@@ -1,0 +1,29 @@
+XrWarp 2.3.5 r17 GitHub Actions Release 真实运行记录（API 查询输出整理）
+run_id=51320977710 workflow=Release head_sha=da874dfe2b3f552a7b39ded589657ec2d1075a28 status=completed conclusion=success
+created_at=2026-12-23T11:28:22Z updated_at=2026-12-23T11:30:48Z
+tag=v2.3.5 annotated_tag_object=1a48493015cae91a76fa4022cc002b04ee7c9906 tag_target=da874dfe2b3f552a7b39ded589657ec2d1075a28
+jobs (8/8 success):
+  - Tests / Security / License gate (JDK 21) | completed | success | 11:28:28Z -> 11:29:59Z
+  - Tests / Security / License gate (JDK 17) | completed | success | 11:28:28Z -> 11:30:03Z
+  - Real Paper 26.4 / Folia 26.3 headless server matrix gate | completed | success | 11:28:28Z -> 11:29:53Z
+  - Redis three-node cross-server security matrix gate | completed | success | 11:28:30Z -> 11:29:21Z
+  - Bundled Minecraft protocol data reproducibility gate | completed | success | 11:28:29Z -> 11:28:36Z
+  - External MySQL 8.4 / MariaDB 11.4 storage smoke gate | completed | success | 11:28:29Z -> 11:29:28Z
+  - Real WorldGuard claim provider query matrix gate | completed | success | 11:28:29Z -> 11:29:35Z
+  - Build and publish release | completed | success | 11:30:10Z -> 11:30:48Z
+artifacts (4):
+  - 17656473174 release-server-matrix-logs 11314 bytes
+  - 17657237323 release-storage-smoke-logs 1351 bytes
+  - 17657298185 release-cross-server-matrix-logs 1852 bytes
+  - 17658145166 release-claim-matrix-logs 4987 bytes
+release:
+  id=494477385 tag=v2.3.5 published_at=2026-12-23T11:30:46Z
+  url=https://github.com/3368488233/XrWarp/releases/tag/v2.3.5
+  assets:
+    - XrWarp-2.3.5.jar | 5804551 bytes | sha256:6f5baca0312a49b641078d2f110639816651fa019712b231914d08f5ce3acfbd
+    - XrWarp-source-2.3.5.zip | 7730882 bytes | sha256:acf3ca2c7503cf1798b454ddbbc6558941629a9152503cf007ad1d079392aa42
+    - SHA256SUMS.txt | 173 bytes | sha256:f05ca5aa60d6b6c800a644fbd6194ec526e45970719b0fea718b836b529040bf
+download_verify:
+  sha256sum -c SHA256SUMS.txt -> 2/2 OK
+  bash verification/verify-license.sh XrWarp-2.3.5.jar -> LICENSE 校验通过
+  JAR 与本地 JDK21 Maven 3.10.0 clean verify 产物逐字节一致
