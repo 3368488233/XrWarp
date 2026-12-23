@@ -89,6 +89,7 @@ public final class MatrixGrantPlugin extends JavaPlugin implements Listener {
         if (!isEnabled()) return;
         pollGrant();
         pollTeleport();
+        pollRegion();
     }
 
     private void pollGrant() {
@@ -109,6 +110,69 @@ public final class MatrixGrantPlugin extends JavaPlugin implements Listener {
         }
     }
 
+
+    /** region.txt: CREATE|world|id|minX|minY|minZ|maxX|maxY|maxZ 或 REMOVE|world|id —— 反射 WorldGuard API 管理测试区域。 */
+    private void pollRegion() {
+        File marker = new File(getDataFolder(), "region.txt");
+        if (!marker.isFile()) return;
+        try {
+            String line = Files.readString(marker.toPath(), StandardCharsets.UTF_8).trim();
+            //noinspection ResultOfMethodCallIgnored
+            marker.delete();
+            String[] parts = line.split("\\|");
+            if (parts.length < 3) { getLogger().warning("bad region marker: " + line); return; }
+            String action = parts[0].trim().toUpperCase(java.util.Locale.ROOT);
+            String worldName = parts[1].trim();
+            String id = parts[2].trim();
+            org.bukkit.World world = Bukkit.getWorld(worldName);
+            if (world == null) { getLogger().warning("region world missing: " + worldName); return; }
+            org.bukkit.plugin.Plugin wgPlugin = Bukkit.getPluginManager().getPlugin("WorldGuard");
+            if (wgPlugin == null || !wgPlugin.isEnabled()) {
+                getLogger().warning("region test requires enabled WorldGuard");
+                return;
+            }
+            ClassLoader cl = wgPlugin.getClass().getClassLoader();
+            Class<?> worldGuardClass = Class.forName("com.sk89q.worldguard.WorldGuard", true, cl);
+            Object worldGuard = worldGuardClass.getMethod("getInstance").invoke(null);
+            Object platform = worldGuard.getClass().getMethod("getPlatform").invoke(worldGuard);
+            Object container = platform.getClass().getMethod("getRegionContainer").invoke(platform);
+            Class<?> weWorldClass = Class.forName("com.sk89q.worldedit.world.World", true, cl);
+            Object weWorld = Class.forName("com.sk89q.worldedit.bukkit.BukkitAdapter", true, cl)
+                    .getMethod("adapt", org.bukkit.World.class).invoke(null, world);
+            Object manager = container.getClass().getMethod("get", weWorldClass)
+                    .invoke(container, weWorld);
+            if ("CREATE".equals(action)) {
+                if (parts.length != 9) { getLogger().warning("bad CREATE marker: " + line); return; }
+                int minX = Integer.parseInt(parts[3].trim());
+                int minY = Integer.parseInt(parts[4].trim());
+                int minZ = Integer.parseInt(parts[5].trim());
+                int maxX = Integer.parseInt(parts[6].trim());
+                int maxY = Integer.parseInt(parts[7].trim());
+                int maxZ = Integer.parseInt(parts[8].trim());
+                Class<?> bvClass = Class.forName("com.sk89q.worldedit.math.BlockVector3", true, cl);
+                Object min = bvClass.getMethod("at", int.class, int.class, int.class)
+                        .invoke(null, minX, minY, minZ);
+                Object max = bvClass.getMethod("at", int.class, int.class, int.class)
+                        .invoke(null, maxX, maxY, maxZ);
+                Class<?> regionClass = Class.forName(
+                        "com.sk89q.worldguard.protection.regions.ProtectedCuboidRegion", true, cl);
+                Object region = regionClass.getConstructor(String.class, bvClass, bvClass)
+                        .newInstance(id, min, max);
+                manager.getClass().getMethod("addRegion",
+                        Class.forName("com.sk89q.worldguard.protection.regions.ProtectedRegion", true, cl))
+                        .invoke(manager, region);
+                getLogger().info("REGION_CREATED " + worldName + " " + id
+                        + " " + minX + "," + minY + "," + minZ + ".." + maxX + "," + maxY + "," + maxZ);
+            } else if ("REMOVE".equals(action)) {
+                manager.getClass().getMethod("removeRegion", String.class).invoke(manager, id);
+                getLogger().info("REGION_REMOVED " + worldName + " " + id);
+            } else {
+                getLogger().warning("unknown region action: " + action);
+            }
+        } catch (Exception e) {
+            getLogger().warning("region marker failed: " + e);
+        }
+    }
     /** tp.txt: player|world|x|y|z —— 通过 Bukkit/Paper teleportAsync 真实跨世界传送，触发标准玩家事件。 */
     private void pollTeleport() {
         File marker = new File(getDataFolder(), "tp.txt");

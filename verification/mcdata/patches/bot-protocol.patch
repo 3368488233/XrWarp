@@ -1,0 +1,234 @@
+--- a/mineflayer/lib/version.js
++++ b/mineflayer/lib/version.js
+@@ -1,4 +1,4 @@
+-const testedVersions = ['1.8.8', '1.9.4', '1.10.2', '1.11.2', '1.12.2', '1.13.2', '1.14.4', '1.15.2', '1.16.5', '1.17.1', '1.18.2', '1.19', '1.19.2', '1.19.3', '1.19.4', '1.20.1', '1.20.2', '1.20.4', '1.20.6', '1.21.1', '1.21.3', '1.21.4', '1.21.5', '1.21.6', '1.21.8', '1.21.9', '1.21.11', '26.1']
++const testedVersions = ['1.8.8', '1.9.4', '1.10.2', '1.11.2', '1.12.2', '1.13.2', '1.14.4', '1.15.2', '1.16.5', '1.17.1', '1.18.2', '1.19', '1.19.2', '1.19.3', '1.19.4', '1.20.1', '1.20.2', '1.20.4', '1.20.6', '1.21.1', '1.21.3', '1.21.4', '1.21.5', '1.21.6', '1.21.8', '1.21.9', '1.21.11', '26.1', '26.3', '26.4']
+ module.exports = {
+ 
+   testedVersions,
+--- a/mineflayer/lib/plugins/physics.js
++++ b/mineflayer/lib/plugins/physics.js
+@@ -101,6 +101,8 @@
+   }
+ 
+   function sendPacketPosition (position, onGround) {
++    return // headless verification bot: do not send movement packets
++
+     // sends data, no logic
+     if (!Number.isFinite(position.x) || !Number.isFinite(position.y) || !Number.isFinite(position.z)) return
+     const oldPos = new Vec3(lastSent.x, lastSent.y, lastSent.z)
+@@ -114,6 +116,8 @@
+   }
+ 
+   function sendPacketLook (yaw, pitch, onGround) {
++    return // headless verification bot: do not send movement packets
++
+     // sends data, no logic
+     const oldPos = new Vec3(lastSent.x, lastSent.y, lastSent.z)
+     lastSent.yaw = yaw
+@@ -125,6 +129,8 @@
+   }
+ 
+   function sendPacketPositionAndLook (position, yaw, pitch, onGround) {
++    return // headless verification bot: do not send movement packets
++
+     // sends data, no logic
+     if (!Number.isFinite(position.x) || !Number.isFinite(position.y) || !Number.isFinite(position.z)) return
+     const oldPos = new Vec3(lastSent.x, lastSent.y, lastSent.z)
+@@ -420,7 +426,7 @@
+     bot.entity.onGround = false
+ 
+     if (bot.supportFeature('teleportUsesOwnPacket')) {
+-      bot._client.write('teleport_confirm', { teleportId: packet.teleportId })
++      bot._client.write('teleport_confirm', { teleportId: packet.teleportId, x: pos.x, y: pos.y, z: pos.z, yRot: newYaw, xRot: newPitch })
+     }
+ 
+     // After death/respawn, delay the forced position_look response.
+--- a/minecraft-protocol/src/client/compress.js
++++ b/minecraft-protocol/src/client/compress.js
+@@ -1,9 +1,23 @@
+ module.exports = function (client, options) {
++  let pending = null
+   client.once('compress', onCompressionRequest)
+   client.on('set_compression', onCompressionRequest)
+ 
+   function onCompressionRequest (packet) {
++    // 26.4 (protocol 778): 压缩在登录阶段结束、进入 configuration 状态时才启用；
++    // Login Success 与 Login Acknowledged 均以未压缩帧收发，提前启用会把未压缩包误当压缩包解压。
++    if (options.protocolVersion >= 778 || client.version === '26.4') {
++      pending = packet.threshold
++      return
++    }
+     client.compressionThreshold = packet.threshold
+   }
++  client.on('state', (state) => {
++    if (pending != null && state === require('../states').CONFIGURATION) {
++      const threshold = pending
++      pending = null
++      client.compressionThreshold = threshold
++    }
++  })
+   // TODO: refactor with transforms/compression.js -- enable it here
+ }
+--- a/minecraft-protocol/src/client/play.js
++++ b/minecraft-protocol/src/client/play.js
+@@ -69,7 +69,8 @@
+         skinParts: clientSettings.skinParts ?? 127,
+         mainHand: clientSettings.mainHand ?? 1,
+         enableTextFiltering: clientSettings.enableTextFiltering ?? false,
+-        enableServerListing: clientSettings.enableServerListing ?? true
++        enableServerListing: clientSettings.enableServerListing ?? true,
++        particleStatus: clientSettings.particleStatus ?? 0
+       })
+       client.once('select_known_packs', () => {
+         client.write('select_known_packs', { packs: [] })
+--- a/minecraft-protocol/src/datatypes/compiler-minecraft.js
++++ b/minecraft-protocol/src/datatypes/compiler-minecraft.js
+@@ -71,7 +71,9 @@
+   }
+     `.trim())
+     }],
+-    lpVec3: ['native', minecraft.lpVec3[0]]
++    lpVec3: ['native', minecraft.lpVec3[0]],
++    entityDeltaV2: ['native', minecraft.entityDeltaV2[0]],
++    nullableVarInt: ['native', minecraft.nullableVarInt[0]]
+   },
+   Write: {
+     varlong: ['native', minecraft.varlong[1]],
+@@ -137,7 +139,9 @@
+ return offset
+     `.trim())
+     }],
+-    lpVec3: ['native', minecraft.lpVec3[1]]
++    lpVec3: ['native', minecraft.lpVec3[1]],
++    entityDeltaV2: ['native', minecraft.entityDeltaV2[1]],
++    nullableVarInt: ['native', minecraft.nullableVarInt[1]]
+   },
+   SizeOf: {
+     varlong: ['native', minecraft.varlong[2]],
+@@ -197,6 +201,8 @@
+ return size
+       `.trim())
+     }],
+-    lpVec3: ['native', minecraft.lpVec3[2]]
++    lpVec3: ['native', minecraft.lpVec3[2]],
++    entityDeltaV2: ['native', minecraft.entityDeltaV2[2]],
++    nullableVarInt: ['native', minecraft.nullableVarInt[2]]
+   }
+ }
+--- a/minecraft-protocol/src/datatypes/minecraft.js
++++ b/minecraft-protocol/src/datatypes/minecraft.js
+@@ -13,7 +13,9 @@
+   restBuffer: [readRestBuffer, writeRestBuffer, sizeOfRestBuffer],
+   entityMetadataLoop: [readEntityMetadata, writeEntityMetadata, sizeOfEntityMetadata],
+   topBitSetTerminatedArray: [readTopBitSetTerminatedArray, writeTopBitSetTerminatedArray, sizeOfTopBitSetTerminatedArray],
+-  lpVec3: [readLpVec3, writeLpVec3, sizeOfLpVec3]
++  lpVec3: [readLpVec3, writeLpVec3, sizeOfLpVec3],
++  entityDeltaV2: [readEntityDeltaV2, writeEntityDeltaV2, sizeOfEntityDeltaV2],
++  nullableVarInt: [readNullableVarInt, writeNullableVarInt, sizeOfNullableVarInt]
+ }
+ const PartialReadError = require('protodef').utils.PartialReadError
+ 
+@@ -187,3 +189,67 @@
+   }
+   return size
+ }
++
++function readNullableVarInt (buffer, offset) {
++  const r = readVarInt(buffer, offset)
++  return { value: r.value === 0 ? null : r.value - 1, size: r.size }
++}
++
++function writeNullableVarInt (value, buffer, offset) {
++  return writeVarInt(value == null ? 0 : value + 1, buffer, offset)
++}
++
++function sizeOfNullableVarInt (value) {
++  return sizeOfVarInt(value == null ? 0 : value + 1)
++}
++
++function readEntityDeltaV2 (buffer, offset) {
++  const propsRes = readVarInt(buffer, offset)
++  let cursor = offset + propsRes.size
++  const props = propsRes.value
++  const onGround = (props & 1) !== 0
++  const stepCount = props >>> 1
++  if (stepCount === 0) {
++    if (cursor + 6 > buffer.length) throw new PartialReadError()
++    const dx = buffer.readInt16BE(cursor); const dy = buffer.readInt16BE(cursor + 2); const dz = buffer.readInt16BE(cursor + 4)
++    return { value: { onGround, stepCount: 0, dx, dy, dz }, size: propsRes.size + 6 }
++  }
++  const steps = []
++  for (let i = 0; i < stepCount; i++) {
++    const stepRes = readVarInt(buffer, cursor); cursor += stepRes.size
++    if (cursor + 6 > buffer.length) throw new PartialReadError()
++    const dx = buffer.readInt16BE(cursor); const dy = buffer.readInt16BE(cursor + 2); const dz = buffer.readInt16BE(cursor + 4)
++    cursor += 6
++    steps.push({ delta: stepRes.value, dx, dy, dz })
++  }
++  return { value: { onGround, stepCount, steps }, size: cursor - offset }
++}
++
++function writeEntityDeltaV2 (value, buffer, offset) {
++  const steps = value && value.steps ? value.steps : []
++  const stepCount = value && typeof value.stepCount === 'number' ? value.stepCount : steps.length
++  const onGround = value && value.onGround ? 1 : 0
++  offset = writeVarInt((stepCount << 1) | onGround, buffer, offset)
++  if (stepCount === 0) {
++    buffer.writeInt16BE((value && value.dx) || 0, offset); offset += 2
++    buffer.writeInt16BE((value && value.dy) || 0, offset); offset += 2
++    buffer.writeInt16BE((value && value.dz) || 0, offset); offset += 2
++    return offset
++  }
++  for (const st of steps) {
++    offset = writeVarInt(st.delta || 0, buffer, offset)
++    buffer.writeInt16BE(st.dx || 0, offset); offset += 2
++    buffer.writeInt16BE(st.dy || 0, offset); offset += 2
++    buffer.writeInt16BE(st.dz || 0, offset); offset += 2
++  }
++  return offset
++}
++
++function sizeOfEntityDeltaV2 (value) {
++  const steps = value && value.steps ? value.steps : []
++  const stepCount = value && typeof value.stepCount === 'number' ? value.stepCount : steps.length
++  let size = sizeOfVarInt((stepCount << 1) | ((value && value.onGround) ? 1 : 0))
++  if (stepCount === 0) return size + 6
++  for (const st of steps) size += sizeOfVarInt(st.delta || 0) + 6
++  return size
++}
+--- a/minecraft-protocol/src/version.js
++++ b/minecraft-protocol/src/version.js
+@@ -2,5 +2,5 @@
+ 
+ module.exports = {
+   defaultVersion: '26.1',
+-  supportedVersions: ['1.7', '1.8.8', '1.9.4', '1.10.2', '1.11.2', '1.12.2', '1.13.2', '1.14.4', '1.15.2', '1.16.5', '1.17.1', '1.18.2', '1.19', '1.19.2', '1.19.3', '1.19.4', '1.20', '1.20.1', '1.20.2', '1.20.4', '1.20.6', '1.21.1', '1.21.3', '1.21.4', '1.21.5', '1.21.6', '1.21.8', '1.21.9', '1.21.11', '26.1']
++  supportedVersions: ['1.7', '1.8.8', '1.9.4', '1.10.2', '1.11.2', '1.12.2', '1.13.2', '1.14.4', '1.15.2', '1.16.5', '1.17.1', '1.18.2', '1.19', '1.19.2', '1.19.3', '1.19.4', '1.20', '1.20.1', '1.20.2', '1.20.4', '1.20.6', '1.21.1', '1.21.3', '1.21.4', '1.21.5', '1.21.6', '1.21.8', '1.21.9', '1.21.11', '26.1', '26.3']
+ }
+--- a/prismarine-chunk/src/index.js
++++ b/prismarine-chunk/src/index.js
+@@ -14,7 +14,9 @@
+     1.19: require('./pc/1.18/chunk'),
+     '1.20': require('./pc/1.18/chunk'),
+     1.21: require('./pc/1.18/chunk'),
+-    26.1: require('./pc/1.18/chunk')
++    26.1: require('./pc/1.18/chunk'),
++    26.3: require('./pc/1.18/chunk'),
++    26.4: require('./pc/1.18/chunk')
+   },
+   bedrock: {
+     0.14: require('./bedrock/0.14/chunk'),
+--- a/prismarine-physics/index.js
++++ b/prismarine-physics/index.js
+@@ -107,7 +107,9 @@
+     physics.waterGravity = physics.gravity / 16
+     physics.lavaGravity = physics.gravity / 4
+   } else {
+-    throw new Error('No liquid gravity settings, have you made sure the liquid gravity features are up to date?')
++    // fallback for newer protocol data without feature flags
++    physics.waterGravity = 0.02
++    physics.lavaGravity = 0.02
+   }
+ 
+   function getPlayerBB (pos) {

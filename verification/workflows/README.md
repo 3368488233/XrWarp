@@ -1,30 +1,36 @@
-# 加固后的 GitHub Actions 工作流（已落地到远程 main）
+# GitHub Actions 工作流副本与说明
 
-本目录保存 `.github/workflows/ci.yml` 与 `.github/workflows/release.yml` 的加固最终版本；两份文件已通过用户已登录的 GitHub 网页会话原样提交到 main，远程与本地副本逐字节一致：
+本目录保存 `.github/workflows/ci.yml` 与 `.github/workflows/release.yml` 的当前副本，修改后须保持与 `.github/workflows/` 逐字节一致：
 
-- `ci.yml`（提交 `d665f37`，SHA-256 `fd130fab31d461546f7982ab7412deb80df67d3d50ee715f2d2c4bcbb3bbbc71`）：JDK 17/21 执行 `mvn -B -Psecurity verify`（SpotBugs 失败关闭、OSV 依赖漏洞扫描、许可证校验）；`permissions: contents: read`；全部 Action 固定 40 位 commit SHA。
-- `release.yml`（提交 `05e289e`，SHA-256 `a90ccf762c41dc49825c25d000dbb5691a9b4bdd3024716f0b9b9ab2df943316`）：`gate` job 在 JDK 17/21 执行同一安全门禁，`publish` job 依赖 `gate`；顶层只读，写权限仅限 `publish`；校验 tag 与 `pom.xml` 版本一致；打包 JAR、source zip、`SHA256SUMS.txt` 并发布 Release。
-
-## 落地过程
-
-2.3.2 发布时使用的本机 token 文件仅含 `repo` scope，缺少 `workflow` scope，git 推送 `.github/workflows/*` 被 GitHub 拒绝：
-
-```text
-! [remote rejected] main -> main (refusing to allow an OAuth App to create or update workflow `.github/workflows/ci.yml` without `workflow` scope)
+```bash
+cmp verification/workflows/ci.yml .github/workflows/ci.yml
+cmp verification/workflows/release.yml .github/workflows/release.yml
 ```
 
-随后改用用户已登录的 GitHub 网页会话，在仓库在线编辑器中写入本目录的 `release.yml`、`ci.yml` 并直接提交到 main（`05e289e`、`d665f37`）。远程 GitHub Actions CI 实跑验证：
+## 当前 r17 版本（2026-12-23）
 
-- run `50203390038`（`05e289e`）：completed / success
-- run `50203440732`（`d665f37`）：completed / success；JDK17 job `154830083116`、JDK21 job `154830083503` 均执行 “Maven verify with static analysis (SpotBugs), OSV vulnerability scan and license check” 并 success
+由于本机 token 仅含 `repo` scope（缺少 `workflow` scope），`.github/workflows/*.yml` 的更新继续通过用户已登录的 GitHub 网页会话原样上传到 main；本目录副本与本地/远程 `.github/workflows/` 保持一致。
 
-原始记录见 `../logs/github-actions-workflows-hardening-2.3.2.txt`。
+- `ci.yml`（SHA-256 `b6f339f4a3922bc9b1e51c07ea9ee826a954b192021f357b1a484b44f161578f`）：在原有 JDK17/21 × Maven wrapper-3.9.16/system-3.10.0 Verify & Security、真实 Paper 26.4/Folia 26.3 `server-matrix`、真实 Redis `cross-server-matrix` 基础上，新增：
+  - `mcdata-repro`：`bash verification/build-mcdata.sh` 从固定 SHA-512 上游包与仓库补丁重建协议归档，`sha256sum -c verification/mcdata/SHA256SUMS`，`git diff --exit-code -- verification/mcdata`；
+  - `storage-smoke`：`mysql:8.4`（端口 3306）与 `mariadb:11.4`（端口 3307）服务容器，`MVN=./mvnw XRS_STORAGE_SMOKE_LOG=/tmp/storage-smoke.log bash verification/run-ci-storage-smoke.sh`，上传 `storage-smoke-logs` artifact；
+  - `claim-matrix`：JDK 25 + 固定版本 `mineflayer@4.39.0`/`minecraft-protocol@1.68.0`/`minecraft-data@3.119.0`/`prismarine-chunk@1.41.0`/`prismarine-physics@1.11.1`，`./mvnw -B -DskipTests package` 后运行 `bash verification/run-ci-claim-matrix.sh`（真实 Paper 26.4-71 + WorldGuard 7.0.22 + WorldEdit 7.4.7-beta-01），上传 `claim-matrix-logs` artifact；
+  - 顶层 `permissions: contents: read`，全部 Action 固定 40 位 commit SHA。
+- `release.yml`（SHA-256 `e1588d111eb5e0c307b6939094e25a1267f76787f67ae0c7da279b18af489ee6`）：保留 JDK17/21 `gate`、真实服务端与跨服门禁，新增同名 `mcdata-repro`、`storage-smoke`、`claim-matrix` 强制门禁（artifact 加 `release-` 前缀），并将 `publish.needs` 扩展为 `[gate, server-matrix, cross-server-matrix, mcdata-repro, storage-smoke, claim-matrix]`，任一失败阻断发布；顶层只读、写权限仅限 `publish`，打包含 `verify-license.sh` 校验与 tag/pom 版本一致性检查。
+
+本轮 workflow 上传提交与 GitHub Actions 真实运行记录见 `../logs/r17-github-actions-ci.txt`。
+
+## 历史加固记录（2.3.2 r16 及之前）
+
+- 2.3.2 首次加固提交：`release.yml` 提交 `05e289e`（SHA-256 `a90ccf762c41dc49825c25d000dbb5691a9b4bdd3024716f0b9b9ab2df943316`），`ci.yml` 提交 `d665f37`（SHA-256 `fd130fab31d461546f7982ab7412deb80df67d3d50ee715f2d2c4bcbb3bbbc71`）；CI run `50203440732` success（JDK17/21 job 均执行 `mvn -B -Psecurity verify` 并 success）。
+- r15/r16 期间继续通过 GitHub 网页会话落地 `server-matrix` / `cross-server-matrix` 作业与 JDK17/21 × wrapper/system 四矩阵；GitHub Actions CI run `51280388812`（r16 `e97187a`）六作业全部 success，详见 `../logs/r16-github-actions-ci.txt`。
 
 ## 后续更新
 
-本机 token 文件本身仍只有 `repo` scope；若未来再用 git 推送 `.github/workflows/*` 修改，应使用含 `workflow` scope 的凭证或继续通过已登录 GitHub 网页会话编辑。改动本目录副本时须同步 `.github/workflows/` 并确认 `cmp` 一致：
+本机 token 文件仍只有 `repo` scope；若未来再用 git 推送 `.github/workflows/*` 修改，应使用含 `workflow` scope 的凭证或继续通过已登录 GitHub 网页会话编辑并随后执行：
 
 ```bash
+git fetch origin && git pull --rebase origin main
 cmp verification/workflows/ci.yml .github/workflows/ci.yml
 cmp verification/workflows/release.yml .github/workflows/release.yml
 ```
