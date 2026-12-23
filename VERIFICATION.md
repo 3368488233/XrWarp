@@ -1,6 +1,54 @@
 # XrWarp 2.3.5 验证记录
 
-本文件只记录有可复现命令与日志证据的结论，并明确区分**最终代码复跑**、**历史发布证据**与**未验证边界**。当前被测版本：XrWarp 2.3.5（`pom.xml` / `plugin.yml` 均为 2.3.5）。2.3.5 秒单位、四形状与默认方形 0..10000 验收见第 0.0 节，2.3.4 随机落点极速化验收见第 0.01 节，2.3.3 配置排版与单世界定价验收见第 0.1 节；历史 2.3.1/2.3.2 记录保留。2.3.2 Release 的 commit/tag/资产哈希与下载校验见第 0.5 节、`REMEDIATION_REPORT.md` 第 8 节与 `verification/logs/github-actions-release-2.3.2.txt`（以下 0.5/8 节发布记录为 main 文档补记，不写入 tag 内 source zip，避免自引用哈希）。所有日志位于 `verification/logs/`。
+本文件只记录有可复现命令与日志证据的结论，并明确区分**最终代码复跑**、**历史发布证据**与**未验证边界**。当前被测版本：XrWarp 2.3.5（`pom.xml` / `plugin.yml` 均为 2.3.5）。2.3.5 秒单位、四形状与默认方形 0..10000 验收见第 0.0 节，2.3.4 随机落点极速化验收见第 0.01 节，2.3.3 配置排版与单世界定价验收见第 0.1 节；历史 2.3.1/2.3.2 记录保留。2.3.2 Release 的 commit/tag/资产哈希与下载校验见第 0.5 节、`REMEDIATION_REPORT.md` 第 8 节与 `git show b24dd7f:verification/logs/github-actions-release-2.3.2.txt`（以下 0.5/8 节发布记录为 main 文档补记，不写入 tag 内 source zip，避免自引用哈希）。所有日志位于 `verification/logs/`。
+
+## 0.0.0-r16 第三轮 2.3.5 仓库 100 分验收整改（2026-12-23 r16）
+
+本轮针对 `https://github.com/3368488233/XrWarp` `main` 基线 `1ef896d`（B 级 88.0，无 P0 阻断；P1-1、P2-1~5、P3-1~4）完成一次性最小改动整改。版本保持 2.3.5；公共 API、配置键、命令、权限节点与存储结构保持向后兼容；未删除任何现有测试，未跳过任何门禁；默认套件由 269 增至 **283 tests / 89 个默认测试类**（新增 5 个测试类、14 项回归，另有 `RedisBusRealServerTest` 2 项由跨服矩阵显式启用）。
+
+### 关键整改与先失败回归
+
+- **P1-1 扣费未决提示与真实恢复路径一致**：`TeleportService` 在建 `BEGIN` 记录时写入冻结凭据 `freeze:<operationId>`；玩家可见文案改为“扣费状态未确认，已记录为待核验（操作编号：…），请联系管理员执行 /xrwarpadmin journal 核验”，不再出现“自动退回”承诺；`EconomyBridge` 新增可选提供者交易查询 `verifyWithdrawal(OfflinePlayer, String)`（反射查询 `queryWithdrawal(String)` / `getWithdrawalStatus(String)` / `queryTransaction(String)`，支持 Boolean 或 `CHARGED`/`NOT_CHARGED` 文本，标准 Vault 无扩展返回 `UNKNOWN`）；`PaidRtpRecovery` 的 `BEGIN` 恢复仅在提供者明确回执已扣款时补写 PAID 并转 `REFUNDING` 自动退款、明确未扣款时标记失败，无冻结凭据/无经济服务/查询 `UNKNOWN` 保留未决并给出 `/xrwarpadmin journal list`；修复 `NOT_CHARGED` 被 `contains("charged")` 误判为 `CHARGED` 的顺序缺陷；核验/退款只在主线程/实体线程执行；同步修正 `TeleportService` 旧注释，源码不再出现“按余额核对/推断”。`PaidRtpWithdrawUnknownTest` 扩展至 7 项，断言 UNKNOWN 提示与实际恢复一致、有凭据自动退款、无凭据保留未决且不承诺自动退款。
+- **P2-1 收费 RTP 日志有界、归档与压缩**：`PaidRtpJournal` 新增终态保留窗口 7 天、内存索引硬上限 **4096** 条终态记录（未决记录绝不淘汰）、每 4096 次终态写入触发压缩；`load()` 改为流式 `BufferedReader`；`compact()` 在单线程 writer 队列中与追加写严格串行，写同目录临时文件并 `force(true)` 后 `ATOMIC_MOVE` 替换（不支持时回退普通原子替换），失败保留旧文件并 WARNING；新增 `retainedRecordCount()`、`retainedTerminalCount()`、`compact()` 与包级 `setCompactionHook()` 测试入口；`PaidRtpJournalRetentionTest` 3 项覆盖 100,000 条终态后索引不超上限/文件压缩/未决完整与压缩半途崩溃不丢未决。
+- **P2-2 Paper 26 关键 API 真实签名与降级告警**：新增 `verification/verify-paper-api.sh`，从真实 Paper 26.4 服务端 JAR 提取内嵌 `paper-api`，用 `javap` 断言 `AsyncPlayerSpawnLocationEvent`、`PlayerConfigurationConnection`、`PlayerProfile` 的构造/方法签名；`FirstJoinSpawnApi.bind(...)` 与 `StartupEventBuffer.bindAsyncSpawn(...)` 提供包级可测试绑定点，绑定失败输出含“绑定失败/显式降级旧版出生事件”的 WARNING 并走旧版 `PlayerSpawnLocationEvent` 降级；`FirstJoinSpawnApiBindingTest` 2 项与 `StartupEventBufferBindingTest` 1 项断言失败告警与降级。
+- **P2-3 真实服务端/Redis 矩阵纳入 CI 与发布阻断**：新增 `verification/run-ci-server-matrix.sh`、`verification/matrix-smoke-bot.js`、`verification/matrix-rcon.py`，下载官方固定 SHA-256 的 Paper 26.4-71（`78efd344…9ddd`）与 Folia 26.3-31（`c6c4db65…086e`），逐端执行真实 API 签名、插件加载、首登落点、命令可见性、未授权 OP 拒绝、控制台/RCON 管理、RTP 坐标变化与授权后跨服 send；`verification/run-server-matrix.sh` 在无头 CI（`CI=true` 且无真实客户端或 `XRS_HEADLESS_CI=1`）自动切换该脚本。`.github/workflows/ci.yml` 新增 `server-matrix` 与 `cross-server-matrix` 作业，`.github/workflows/release.yml` 新增同名强制门禁且 `publish needs [gate, server-matrix, cross-server-matrix]`；所有 checkouts 加 `fetch-depth: 0` 以支持历史日志/路径校验。
+- **P2-4 README/VERIFICATION 失效相对路径清零**：README/VERIFICATION 中已移除的历史日志路径引用全部改为 `git show` 历史提交引用或现存目录/文件引用；新增 `verification/check-doc-paths.sh` 与 `DocRelativePathTest`，同时校验普通仓库相对路径（`verification/`、`src/`、`third_party/`、`.mvn/`、`.github/`）与 `git show <commit>:<path>` 历史引用（含通配符），当前输出“无失效相对路径：README.md、VERIFICATION.md（已校验 134 个引用）”。
+- **P2-5 历史章节废止标注**：`VERIFICATION.md` 第 0.0.0 节顶部标注“历史记录（已于 r15 被取代，r16 再次复核）”，其中“在 IO 线程完成 Vault 余额查询/退款恢复”改为历史描述并指向 r16 当前实现；r15 节“64 把条带锁”标注为 r15 历史实现并指向 r16 实例级 UUID 锁；README 2026-12-18“按扣费前余额核对”历史条目加注已废止与当前行为，不再出现与当前相反且未标注的描述。
+- **P3-1 经济锁实例化与细粒度化**：`EconomyBridge` 删除静态 `ReentrantLock[64]` 条带锁，改为插件实例级 `Map<UUID, AccountLock>`，同一 UUID 串行、不同 UUID 并行；锁表硬上限 1024，引用计数 + 最近使用时间淘汰空闲锁，避免跨插件实例共享静态状态与热重载残留；`EconomyBridgeLockTest` 2 项断言不同 UUID 不互相阻塞、不同实例同 UUID 不共享静态锁、锁表不超上限。
+- **P3-2 注释与实现一致**：清除 `TeleportService` 等源码中“按余额核对/推断”类描述，注释/日志与 `PaidRtpRecovery` 凭据核验语义一致；源码 grep 无“按余额核对”。
+- **P3-3 Folia 离线退款边界**：`PaidRtpRecovery.dispatchRefundOnServerThread` 在 Folia 且玩家离线时不再落全局线程调用 Vault，改为 WARNING 保留未决，待玩家上线后在实体线程执行退款/核验；文档已声明该限制；新增 Folia 离线恢复测试断言离线不退款、上线恢复成功 REFUNDED/余额 100。
+- **P3-4 玩家命令速率限制**：`XrWarpCommand` 增加每玩家固定窗口速率限制（默认 10 秒内最多 10 次，窗口 Map 上限 2048 并清理过期；控制台/RCON 不受限），超出回复 `command.rate-limited`（消息“命令过于频繁，请 {seconds} 秒后再试”）；`XrWarpCommandTest` 新增限流与窗口恢复断言，README 已明确声明默认上限。
+
+### 自动化门禁真实结果（全部由入库源码实际执行）
+
+| 命令 | 结果 | 日志（`verification/logs/`） |
+|---|---|---|
+| Maven 3.10.0 + JDK21 `mvn -B -s .mvn/settings.xml clean verify` | **BUILD SUCCESS**；**283 tests / 0 failures / 0 errors / 0 skipped**；JaCoCo 10 组门槛通过；SpotBugs 0；OSV 4 依赖 0 漏洞；许可证通过；无 `must be unique` | `r16-m310-jdk21-verify.log` |
+| Maven 3.10.0 + JDK17 同上命令 | **BUILD SUCCESS**；283 tests / 0/0/0；许可证通过 | `r16-m310-jdk17-verify.log` |
+| Maven 3.9.16 + JDK21 同上命令 | **BUILD SUCCESS**；283 tests / 0/0/0；许可证通过 | `r16-m3916-jdk21-verify.log` |
+| JDK21 `./mvnw -B clean verify`（锁定 3.9.16）与 `./mvnw -v` | **BUILD SUCCESS**；283 tests / 0/0/0；`./mvnw -v` 输出 Apache Maven 3.9.16；干净 HOME 下载校验成功 | `r16-mvnw-jdk21-verify.log`、`r16-mvnw-version.log`、`r16-mvnw-download-test.log` |
+| Maven 3.10.0 + JDK21 `mvn -B -s .mvn/settings.xml -Psecurity clean verify` | **BUILD SUCCESS**；283 tests；`SECURITY 严格档附加门禁通过：运行时依赖 4 项与 dependency-lock 冻结一致，0 个 SNAPSHOT，5 个入库二进制 SHA-256 校验通过`；SpotBugs Medium 0；OSV 0；许可证通过 | `r16-m310-jdk21-security-verify.log` |
+| `mvn help:effective-pom` | `exec-maven-plugin` 声明计数 **1**，含 `verify-shaded-license`、`osv-vulnerability-scan`、`security-frozen-dependencies` 三个 execution | `r16-effective-pom.txt` |
+| `bash verification/verify-license.sh target/XrWarp-2.3.5.jar` | `LICENSE 校验通过：target/XrWarp-2.3.5.jar`（NOTICE 2.3.5 与 pom 一致） | `r16-license-verify.log` |
+| `bash verification/security-scan.sh target/runtime-dependencies.txt` | `OSV 依赖漏洞扫描通过：4 个运行时依赖，0 个已知漏洞` | `r16-osv.log` |
+| `sha256sum -c verification/lgpl/SHA256SUMS` | 1 项 OK | `r16-lgpl-sha256.log` |
+| `bash verification/check-doc-paths.sh` | `无失效相对路径：README.md、VERIFICATION.md（已校验 134 个引用）` | `r16-doc-paths.log` |
+
+最终 JDK21/JDK17/Maven 3.9.16/3.10.0 可复现构建产物：`target/XrWarp-2.3.5.jar`，**5,799,786 字节**，SHA-256 `043a6eda01dcb3d5d8b216b7f1d30f53e0d8e6a75ac0a7758f922746529a83c0`。
+
+### 真实服务端与跨服矩阵（r16）
+
+- **官方固定校验和真实服务端无头矩阵**：`CI=true XRS_HEADLESS_CI=1 bash verification/run-server-matrix.sh`（或 CI `server-matrix` 作业调用 `bash verification/run-server-matrix.sh`）退出码 0，日志 `r16-ci-server-matrix.log`。
+  - Paper 26.4-71：真实内嵌 Paper API 签名断言 3 类 PASS；`Enabling XrWarp v2.3.5`；机器人 `CiPaper264` 进服；首次进服文案“你已在新世界安家”且 JOIN 坐标 `53.50,-60.00,29.50`（非默认出生点、位于矩阵范围）；未显式授权 OP 的 `/xrwarpadmin` 与 `/xrwarp send` 均被拒绝；`/xrwarp` 用法提示可见；RTP 坐标 `[53.50,-60.00,29.50] -> [-13.50,-60.00,-12.50]`；控制台/RCON `xrwarpadmin status` 与 `xrwarpadmin reload` 成功；显式授权后 `/xrwarp send` 提交到 `server-2` 成功；全部烟测项 PASS。
+  - Folia 26.3-31：同样全项 PASS（首登坐标 `43.50,-60.00,55.50`，RTP `[43.50,-60.00,55.50] -> [1.50,-60.00,43.50]`，未授权拒绝/授权提交/status/reload 均 PASS）。
+- **跨服三节点 + 真实 Redis 7.2.5 矩阵**：`bash verification/run-cross-server-matrix.sh` 退出码 0，日志 `r16-cross-server-matrix.log`。证据 `A_SUCCESS=1 B_CONNECT=1 HLD=1 RES_OK=1 RES_FAIL=0 audit=SUCCESS early_result=deferred duplicate=settled-once nonholder=rejected timeout=once`；强密钥 `hmac_sha256=true plaintext_absent=true forged_rejected=true wrong_key_rejected=true expired_rejected=true replay_rejected=true constant_time_compare=true`；弱密钥 4 例 `weak_secret_fail_closed=true`；真实 Redis 上 `RedisBusRealServerTest` 2 tests 通过。
+- **本轮未复跑的外部环境**：本地真实图形客户端矩阵未在本轮重跑（本机 `/home/user/tools/server264` 测试服目录约 17 GB，临时副本受 `/tmp` 空间限制）；已用官方固定版本 Paper/Folia 真实服务端 + mineflayer 无头机器人完成同等核心烟测（首登、命令、权限、RTP、跨服提交）作为本轮新证据，r15 真实客户端矩阵历史记录保留。Velocity 三节点代理端到端、外部 MySQL/MariaDB 与第三方领地插件实机集成本轮未改动相关模块且未另行复跑，历史 r14/r15 记录保留，不冒充本轮结果。
+
+### 剩余风险与边界
+
+- 本地未重跑真实图形客户端矩阵与 Velocity 代理三节点端到端；CI 新增的 `server-matrix`/`cross-server-matrix` 作业需推送至 GitHub 后由 Actions 实际运行确认（失败即阻断 Release 发布）。
+- OSV 扫描与 PaperMC/Velocity 下载依赖外部网络；所有脚本均失败关闭或 SHA-256 固定校验，网络异常不会跳过门禁。
+- `verification/logs` 本轮保留 r15 16 个文件与 r16 摘要日志；每次 CI 的原始服务端/机器人日志、surefire 与 JaCoCo 通过 artifact 上传，不入库原始大日志。
 
 ## 0.0.0-r15 第二轮 2.3.5 仓库 100 分验收整改复验（2026-12-23 r15）
 
@@ -9,7 +57,7 @@
 ### 关键整改复验范围
 
 - **P0-1**：`pom.xml` 唯一 `exec-maven-plugin`（合并原 361/517 两处声明，保留 `verify-shaded-license`、`osv-vulnerability-scan`，新增 `security-frozen-dependencies`），修正缩进与 `</plugins>`；`mvnw` 真正锁定 Maven 3.9.16（仅精确匹配版本时复用系统 mvn，否则按 `distributionUrl` 下载并校验 SHA-512/SHA-256 后解压），`.mvn/wrapper/maven-wrapper.properties` 增加校验和；CI 增加 Maven 3.10.0 矩阵与哈希校验、LGPL 校验与日志 artifact 上传。
-- **P0-2/P1-2**：`PaidRtpRecovery` 改为异步状态机：IO 只扫描/WAL 落盘；落点核对与 Vault 调用经 `scheduler.runGlobal`/`runAtEntity` 回主线程/实体线程，删除动态代理 `OfflinePlayer`，使用 `Bukkit.getOfflinePlayer(uuid)` + `EconomyBridge` 按 UUID 条带锁（64 把 `ReentrantLock`）；PAID 离线/异常保留未决，在线且命中补写 SUCCESS 不退款；`XrWarpPlugin` 启动 IO 不再直接调用恢复/经济 API。
+- **P0-2/P1-2**：`PaidRtpRecovery` 改为异步状态机：IO 只扫描/WAL 落盘；落点核对与 Vault 调用经 `scheduler.runGlobal`/`runAtEntity` 回主线程/实体线程，删除动态代理 `OfflinePlayer`，使用 `Bukkit.getOfflinePlayer(uuid)` + `EconomyBridge` 按 UUID 条带锁（64 把 `ReentrantLock`；**r15 历史实现，已于 r16 改为实例级按 UUID 细粒度锁并带 1024 上限与空闲淘汰，见第 0.0.0-r16 节**）；PAID 离线/异常保留未决，在线且命中补写 SUCCESS 不退款；`XrWarpPlugin` 启动 IO 不再直接调用恢复/经济 API。
 - **P1-1/P1-3/P1-4**：恢复重试接入真实调用链（200/400/800/1600/3200 ticks，上限 5 次，达上限 SEVERE 指向 journal 并停止）；新增 `/xrwarpadmin journal [list|resolve ...]`（权限/控制台/RCON/tab/参数校验，人工终结写 `manual:` 凭据）；`RedisBus` 校验 AUTH/SELECT/SUBSCRIBE/PUBLISH 应答，协议错误 fail-closed 输出 WARNING 并拒绝跨服发送；`SafetyGate.wgAllows` 经 `ClaimRegistry.claimAtProviderGuarded` 守卫，`WorldGuardProvider.claimAt` 入口断言线程归属。
 - **P2/P3**：`security` profile 通过 `verification/security-frozen-check.sh` 执行真实冻结依赖/无 SNAPSHOT/二进制 SHA-256 门禁；`verification/lgpl/SHA256SUMS` 锁定 LGPL zip；`verification/logs` 由 519 文件/12 MB 清理为 16 文件/472 KB（含索引 README），原始日志由 CI artifact 上传；README 历史 2026-12-21 条目保持 220 项/71 类不回改，当前条目标注 r15 实测值 269/84；新增行为级线程探针测试（`PaidRtpRecoveryThreadAffinityTest`、`AdminCommandJournalTest`、`RedisFailClosedTest`、`AsyncWorldLookupProbeTest` 等）；`SpotPoolManager` 世界缓存由全局/启动期刷新，异步路径零 `Bukkit.getWorld`。
 
@@ -63,11 +111,13 @@
 
 ## 0.0.0 2.3.5 仓库 100 分验收整改（P0/P1/P2/P3，2026-12-23）
 
+> **历史记录（已于 r15 被取代，r16 再次复核，仅作追溯）**：本节记录的“在 IO 线程完成 Vault 余额查询/退款恢复”和“按扣费前余额核对/推断”均已废止并从当前实现删除；自 r15 起所有 Vault 调用只在主线程/实体线程执行，扣费未决仅按提供者可选取交易查询凭据核验、绝不凭余额推断，具体见本文件第 0.0.0-r16 节与第 0.0.0-r15 节。
+
 本轮从 2.3.5 既有发布代码出发，按 17 项满分清单逐项完成阻断/严重/一般/改进整改，保持公共 API、配置键、命令、权限节点与存储结构向后兼容；未删除现有测试，未绕过任何门禁。默认测试由 240 项增至 **256 tests / 80 个默认测试类**（`RedisBusRealServerTest` 2 项由真实 Redis 矩阵显式启用）。
 
 ### 关键整改
 
-- **P0-1 启动主线程零 IO/经济调用**：新增 `StartupIoPreparation`（在 `ioExecutor` 中并行加载 `AnimationRecovery`、`PaidRtpJournal` 与 CMI 冲突探测结果）与 `PaidRtpRecovery`（在 IO 线程完成 Vault 余额查询/退款恢复）；`AnimationRecovery.createAsync`、`PaidRtpJournal.openAsync` 与 `TeleportService` 未决记录注入入口替代构造函数同步读盘/经济调用；`completeStartup` 只做内存接线。`StartupMainThreadIoTest` 注入阻塞 500ms 的 IO 执行器断言主线程启用回调 <= 50ms 且主线程零文件/经济调用，静态守卫扫描 `initializeRuntime` 同步调用链无 `Files.`、`YamlConfiguration.loadConfiguration`、`economy.queryBalance`、`economy.deposit`。
+- **P0-1 启动主线程零 IO/经济调用**：新增 `StartupIoPreparation`（在 `ioExecutor` 中并行加载 `AnimationRecovery`、`PaidRtpJournal` 与 CMI 冲突探测结果）与 `PaidRtpRecovery`（**历史描述：当时曾在 IO 线程做恢复调度；r15 起已改为 IO 只读盘、Vault 调用只在主线程/实体线程，见第 0.0.0-r16 节**）；`AnimationRecovery.createAsync`、`PaidRtpJournal.openAsync` 与 `TeleportService` 未决记录注入入口替代构造函数同步读盘/经济调用；`completeStartup` 只做内存接线。`StartupMainThreadIoTest` 注入阻塞 500ms 的 IO 执行器断言主线程启用回调 <= 50ms 且主线程零文件/经济调用，静态守卫扫描 `initializeRuntime` 同步调用链无 `Files.`、`YamlConfiguration.loadConfiguration`、`economy.queryBalance`、`economy.deposit`。
 - **P0-2 异步/搜索线程零 Bukkit 与领地 API**：新增 `SearchWorldSnapshot`（主线程采集世界名、世界边界、世界高度等不可变快照，世界加载/边界变化/重载时刷新）、`ThreadOwnership` 线程断言与 `SchedulerAdapter.runAtChunk`；`RandomSearchRunner` 改为读取快照与 `SafetyGate` 纯函数边界判断；`WorldGuard/Lands/Towny/GriefPrevention/Residence/RedProtect` provider 通过 `runAtChunk` 回到目标区块所属区域线程（Paper 主线程）查询；`ProbeChunk.checkClaim` 与 `SpotPoolCandidatePipeline.checkClaim` 增加线程归属断言。`AsyncBukkitApiGuardTest` 用探针断言异步线程零 Bukkit/第三方 API 调用。
 - **P0-3 `/xrwarpadmin clear` 异步档案解析**：新增 `PluginDataAdmin`，名称转 UUID 与 `hasPlayedBefore()` 在 IO 线程执行并带超时/未知玩家/失败明确错误回复；新增 `AdminClearAsyncTest`（慢档案解析 >= 5 秒时主线程单次命令 <= 50ms）。
 - **P1-1 Redis TLS/ACL**：`config.yml` 新增 `redis.use-ssl`（默认 false 兼容旧配置）与 `redis.username`（默认空，Redis 6 ACL）；启用 TLS 使用 `SSLSocket` 并启用证书链与主机名校验；用户名非空时发送 `AUTH user pass`，否则保留单参数 `AUTH`；保留 HMAC-SHA256、常量时间比较、时间窗、nonce 去重与共享密钥强度 fail-closed。新增 `RedisTlsAndAclTest`。
@@ -76,7 +126,7 @@
 - **P1-4 收费 RTP 凭据核验**：`EconomyBridge` 新增 `WithdrawReceipt`（交易号 -> 响应摘要 -> 余额三级凭据），修复跨响应类缓存 `Method` 导致回退失效；`PaidRtpJournal` 增加 `REFUNDING` 状态与凭据字段；`PaidRtpRecovery` 仅在凭据明确证明已扣款时退款、明确未扣款时标失败，无法核验保留未决并告警；新增/扩展 `PaidRtpCrashRecoveryTest`、`EconomyBridgeTest`。
 - **P1-5 审计事务**：`TransferRepository.write` 使用显式事务（`setAutoCommit(false)` + `commit`/`rollback`）并恢复连接状态；新增 `TransferRepositoryTransactionTest`（H2 CHECK 约束注入失败断言零残留）。
 - **P2-1 可复现构建**：新增 `mvnw`、`.mvn/settings.xml`（空 mirrors + 本地 `xrwarp-pinned` 仓库可达）、`.mvn/wrapper/maven-wrapper.properties`；CI/Release 使用 `./mvnw`，README 写明禁止 `mirrorOf=*` 覆盖本地固定库或在 wrapper 下使用内置 settings。
-- **P2-2 删除入库 JAR**：移除 `verification/matrix-test-plugin/MatrixGrant.jar`，新增 `verification/build-matrix-plugin.sh` 从源码编译；`git ls-files | grep -E '\.jar$'` 仅剩 `third_party/maven-repo` 两个固定 Paper API。
+- **P2-2 删除入库 JAR**：移除 `verification/matrix-test-plugin`，新增 `verification/build-matrix-plugin.sh` 从源码编译；`git ls-files | grep -E '\.jar$'` 仅剩 `third_party/maven-repo` 两个固定 Paper API。
 - **P2-3 真实 Paper 26 门禁**：反射绑定失败（类存在但方法/签名不匹配）输出 WARNING 并明确降级旧版出生事件；`run-server-matrix.sh` 断言客户端命令列表含 `/xrwarp` 并输出首登落点/命令可见性/RTP 坐标变化三类 PASS 字样。
 - **P2-4 默认安全门禁**：`target/runtime-dependencies.txt`、SpotBugs、OSV 检查移入默认 `verify`；`-Psecurity` 保留为附加严格档；`security-scan.sh` 在 3 次退避重试后仍失败即退出非 0。
 - **P3-1 死码与可读性**：删除 `CrossServerService.secretOk`；拆分 `PluginShutdownCoordinator`、`PluginReloadCoordinator`、`CmiConflictProbe`、`SpotPoolConfirmation` 等，`XrWarpPlugin` 640 行；46+13 处挤压 catch 改标准多行并保留限流日志；`ArchitectureGuardTest` 继续守住 800 行上限与 Throwable 日志不变量。
@@ -101,7 +151,7 @@
 - **跨服三节点与 Redis 安全矩阵**：`MVN=./mvnw bash verification/run-cross-server-matrix.sh` 退出码 0，日志 `r14-cross-server-matrix.log`。三节点受控 Redis 协议、提前到达结果、重复去重、非持有者拒绝、超时只结算一次全部 PASS；真实 Redis 7.2.5 上 `RedisBusRealServerTest` 2 tests 通过；HMAC-SHA256、常量时间比较、时间窗、nonce 防重放、伪造/错密钥/过期拒绝与 4 类弱密钥 fail-closed 全部 PASS。
 - **Velocity 三节点代理端到端**：修正 `verification/run-proxy-e2e.sh` 动态读取 `target/XrWarp-*.jar` 并用 YAML 结构化写入代理测试配置后，`bash verification/run-proxy-e2e.sh` 退出码 0，日志 `r14-proxy-e2e.log`。玩家首登 b、a 控制台授权跨服传送至 c，Velocity 日志显示 b→c 连接切换，MySQL 审计最终 `transfer_state=SUCCESS`（`DB_AUDIT_OK: SUCCESS`），三后端日志无 ERROR/SEVERE/ThreadAccess。
 - **未在本轮重跑的矩阵**：按世界首次进入矩阵场景 A/B 本轮未改动相关逻辑与脚本，保留上一版 2.3.5 记录（`r13-world-first-entry-matrix.log`）；不作为本轮新证据，列于第 0.0 节历史验证。
-- **GitHub 发布与资产校验**：main `ce58cfd777459e84d467d8569373a7f79a9f0b68`、annotated tag `v2.3.5` 对象 `5ae3b583b29ba5c279224ceb57855cae84c2dd52`；CI run `51119551593` 与 Release run `51119597891` 均 completed/success；Release id `493231666`；下载三资产 `sha256sum -c` 两项 OK，Release JAR 与本地 `target/XrWarp-2.3.5.jar` 同哈希并通过 `verify-license.sh`，source zip SHA-256 `1049da13a5e0c514f9b15c1f2564019a5b7d4b0a48c50bc46a808c3862053993`（8,654,364 字节）；详见 `verification/logs/github-actions-release-2.3.5.txt`。（注：main 上中间提交 `1221116` 的 CI 因当时后续源码提交尚未推送的时序原因为失败历史，最终提交 `ce58cfd` 的 CI/Release 均成功。）
+- **GitHub 发布与资产校验**：main `ce58cfd777459e84d467d8569373a7f79a9f0b68`、annotated tag `v2.3.5` 对象 `5ae3b583b29ba5c279224ceb57855cae84c2dd52`；CI run `51119551593` 与 Release run `51119597891` 均 completed/success；Release id `493231666`；下载三资产 `sha256sum -c` 两项 OK，Release JAR 与本地 `target/XrWarp-2.3.5.jar` 同哈希并通过 `verify-license.sh`，source zip SHA-256 `1049da13a5e0c514f9b15c1f2564019a5b7d4b0a48c50bc46a808c3862053993`（8,654,364 字节）；详见 `git show b24dd7f:verification/logs/github-actions-release-2.3.5.txt`。（注：main 上中间提交 `1221116` 的 CI 因当时后续源码提交尚未推送的时序原因为失败历史，最终提交 `ce58cfd` 的 CI/Release 均成功。）
 
 > 版本说明：本文件顶部新增“第 0 节 2.3.2 最终验收”，这是 2.3.2 的最终有效证据。第 1–6 节保留为 2.3.1 已发布版本的完整历史验证记录（含其 115 tests 与 2.3.1 Release 信息）；凡与 2.3.2 冲突处，以第 0 节与 2.3.2 构建/真机日志为准。
 
@@ -134,7 +184,7 @@
 - **冷世界边界说明**：全新空世界冷启动时，0..10000 的现场区块生成需要时间；`join.prepare-timeout-seconds: 5.0` 是登录阶段等待上限，点池未就绪时会保持默认出生（不站桩），点池继续后台预热。上述场景 B 脚本等待 `xrwarpadmin pool` 显示 join 点池队列 ≥1 后再进新玩家，验证的是全服首登优先协调路径；不把冷区块生成速度冒充为 1 秒内。普通预生成地形/点池就绪点仍按 2.3.4 极速结果。
 
 
-**发布记录（2026-12-22 21:56 +08:00）**：Main `eb52b8c78902a71d457eed49e8fd044c849190f2`、annotated tag `v2.3.5`（对象 `038307a361ae2798de9aa6b048879ec4d52660c4`）；CI run `51074695034` 与 Release run `51074696158` 均 completed/success；Release id `492930397`（`https://github.com/3368488233/XrWarp/releases/tag/v2.3.5`）；下载三资产 `sha256sum -c` 两项 OK、JAR 与本地 `target/XrWarp-2.3.5.jar` 逐字节一致并通过许可证校验；JAR SHA-256 `3f3cf360e913a2daf3cfd46d67e03ded3e448410a07c5fdd22b21cee66e8439b`（5,737,530 字节），source zip SHA-256 `d2cf18712f57c119183fa75f5b4302324c8b1638fcb76ac3ed01ee598439c56d`（8,030,673 字节）（`verification/logs/github-actions-release-2.3.5.txt`、`r13-release-SHA256SUMS.txt`）。
+**发布记录（2026-12-22 21:56 +08:00）**：Main `eb52b8c78902a71d457eed49e8fd044c849190f2`、annotated tag `v2.3.5`（对象 `038307a361ae2798de9aa6b048879ec4d52660c4`）；CI run `51074695034` 与 Release run `51074696158` 均 completed/success；Release id `492930397`（`https://github.com/3368488233/XrWarp/releases/tag/v2.3.5`）；下载三资产 `sha256sum -c` 两项 OK、JAR 与本地 `target/XrWarp-2.3.5.jar` 逐字节一致并通过许可证校验；JAR SHA-256 `3f3cf360e913a2daf3cfd46d67e03ded3e448410a07c5fdd22b21cee66e8439b`（5,737,530 字节），source zip SHA-256 `d2cf18712f57c119183fa75f5b4302324c8b1638fcb76ac3ed01ee598439c56d`（8,030,673 字节）（`git show b24dd7f:verification/logs/github-actions-release-2.3.5.txt`、`r13-release-SHA256SUMS.txt`）。
 ## 0.01 2.3.4 随机落点极速化、Folia 并发与倒计时票据复检（2026-12-22）
 
 本轮目标：普通已预生成地形下，从发出 RTP 到找到安全落点在 1 秒内并尽量更快，同时不放宽任何安全规则、不阻塞主线程、保留 Paper/Folia 兼容与既有功能。
@@ -159,13 +209,13 @@
 - **实时搜索基准（Paper 26.4，关闭点池）**：`XRS_POOL_ENABLED=0 XRS_RTP_REPEAT=6 XRS_MATRIX='Paper-26.4|/home/user/tools/server264|26.4' bash verification/run-server-matrix.sh`，日志 `r12-live-search-benchmark-paper.log` 与 `server-matrix-20261222-010725-Paper-26.4--*`。7 个搜索样本（登录准备搜索 + 6 次 `/xrwarp rtp`）：**P50=229ms、P95=1255ms**，开始=成功=7，超时=0、异常=0、无落点=0、背压跳过=0；累计加载 52 个候选区块、检查 144 列；客户端 6 次 RTP 均在开始同秒收到“已找到安全落点”。所有安全规则与领地/群系/边界过滤保持原样。
 - **Folia 26.3 冷世界边界**：`server-matrix-20261222-010524-Folia-26.3--client1-chat.log` 中延迟 RTP 实时搜索“正在寻找安全落点…”（01:06:12）→“已找到安全落点，正在传送…”（01:06:23）实测约 11s；日志显示候选逐步检查，瓶颈是 Folia 模板无预生成区域的现场区块生成，而非安全规则；不能冒充普通预生成地形的 1 秒结果。已在 README/教程/CHANGELOG 如实标注。
 
-**发布记录（2026-12-22 01:21 +08:00）**：GitHub 发布：main `2758647`、annotated tag `v2.3.4`（对象 `d07f8af87f96981daf886e76e65f759d1b1b01d2`）；CI run `50856496702` 与 Release run `50856496910` 均 success，Release id `491574420`（`https://github.com/3368488233/XrWarp/releases/tag/v2.3.4`）；下载三资产 `sha256sum -c` 两项 OK、JAR 与本地 `target/XrWarp-2.3.4.jar` 逐字节一致并通过许可证校验；JAR SHA-256 `de6f163203b016f92d68b79d907ed856d47449c72a6d16faec51f373b2f64d26`（5,733,250 字节），source zip SHA-256 `d51dcfd9f28b8c7227cc06232e99384e9ef36bf3984072e5af9e911529242e81`（7,937,084 字节）（`verification/logs/github-actions-release-2.3.4.txt`）。 此前 Paper 矩阵失败现场为启动阶段外部 Minecraft Services 公钥请求网络超时，重跑后矩阵 Exit 0；不计入通过。
+**发布记录（2026-12-22 01:21 +08:00）**：GitHub 发布：main `2758647`、annotated tag `v2.3.4`（对象 `d07f8af87f96981daf886e76e65f759d1b1b01d2`）；CI run `50856496702` 与 Release run `50856496910` 均 success，Release id `491574420`（`https://github.com/3368488233/XrWarp/releases/tag/v2.3.4`）；下载三资产 `sha256sum -c` 两项 OK、JAR 与本地 `target/XrWarp-2.3.4.jar` 逐字节一致并通过许可证校验；JAR SHA-256 `de6f163203b016f92d68b79d907ed856d47449c72a6d16faec51f373b2f64d26`（5,733,250 字节），source zip SHA-256 `d51dcfd9f28b8c7227cc06232e99384e9ef36bf3984072e5af9e911529242e81`（7,937,084 字节）（`git show b24dd7f:verification/logs/github-actions-release-2.3.4.txt`）。 此前 Paper 矩阵失败现场为启动阶段外部 Minecraft Services 公钥请求网络超时，重跑后矩阵 Exit 0；不计入通过。
 
 ## 0.1 2.3.3 配置排版、逐项中文注释与删除全局 RTP 扣费（2026-12-21 22:00–23:00 +08:00）
 
 本轮在 2.3.2 基础上完成用户四项配置整改：`config.yml` 按模块归组、`worlds.yml` 每项配置正上方中文注释、删除全局 `rtp.cost`、清理默认配置中的重复/旧键展示；版本升至 2.3.3，既有已关闭缺陷（延迟 RTP 完整地形复检、配置原子迁移与损坏保留、异步就绪 getter/`whenReady`/动态 Tab、30s 事件驱动启动测试、Folia 阶段级自愈）均未回退。
 
-**发布记录（2026-12-21 23:03 +08:00）**：提交 `e8df8cfef3051f9cab2ad1d836c1e0a287d58619`（main）、annotated tag `v2.3.3`（对象 `a8a5665673af0a63b077ba27acac801cfa4f0e61`）已推送。GitHub Actions CI run `50828651371`（JDK17/21 两个 job）与 Release run `50828666782`（JDK17/21 gate + publish）均 completed/success；Release id `491389584`，URL `https://github.com/3368488233/XrWarp/releases/tag/v2.3.3`。三资产 `XrWarp-2.3.3.jar`（5,730,945 字节，SHA-256 `58022812089acdd9cce726c105de1055ef14479de50a3fa8b845bce15f6c6e22`，与本地 `target/XrWarp-2.3.3.jar` `cmp` 逐字节一致）、`XrWarp-source-2.3.3.zip`（7,849,784 字节，SHA-256 `c219eace2402d615a1bef8d2d4aecd301899cd216f592f338a0b83d22dec707d`）、`SHA256SUMS.txt` 下载后 `sha256sum -c` 两项 OK，下载 JAR 通过 `verify-license.sh`（退出 0）；记录见 `verification/logs/github-actions-release-2.3.3.txt`、`verification/logs/r11-release-SHA256SUMS.txt`。
+**发布记录（2026-12-21 23:03 +08:00）**：提交 `e8df8cfef3051f9cab2ad1d836c1e0a287d58619`（main）、annotated tag `v2.3.3`（对象 `a8a5665673af0a63b077ba27acac801cfa4f0e61`）已推送。GitHub Actions CI run `50828651371`（JDK17/21 两个 job）与 Release run `50828666782`（JDK17/21 gate + publish）均 completed/success；Release id `491389584`，URL `https://github.com/3368488233/XrWarp/releases/tag/v2.3.3`。三资产 `XrWarp-2.3.3.jar`（5,730,945 字节，SHA-256 `58022812089acdd9cce726c105de1055ef14479de50a3fa8b845bce15f6c6e22`，与本地 `target/XrWarp-2.3.3.jar` `cmp` 逐字节一致）、`XrWarp-source-2.3.3.zip`（7,849,784 字节，SHA-256 `c219eace2402d615a1bef8d2d4aecd301899cd216f592f338a0b83d22dec707d`）、`SHA256SUMS.txt` 下载后 `sha256sum -c` 两项 OK，下载 JAR 通过 `verify-license.sh`（退出 0）；记录见 `git show b24dd7f:verification/logs/github-actions-release-2.3.3.txt`、`git show b24dd7f:verification/logs/r11-release-SHA256SUMS.txt`。
 
 ### 变更与先失败回归
 
@@ -191,7 +241,7 @@
 ### 真实服务端矩阵与未通过现场
 
 - Paper 26.4 + Folia 26.3 无头机器人按世界首次进入矩阵（`run-world-first-entry-matrix.sh`）全 PASS：场景 A 三世界独立首次进入各一次、回访/退服重进不重复、H2 三行 DONE/0 PENDING/坐标一致；场景 B 全服首登与 `world_visits` 协调、仅一次且坐标一致；日志 `world-first-entry-20261221-223735-{Paper-26.4,Folia-26.3}--*` 与 `r11-world-first-entry-matrix.log`。
-- 真实客户端全功能矩阵（`run-server-matrix.sh`）最终全 PASS：日志 `verification/logs/r11-server-matrix.log` 与 `server-matrix-20261221-233808-{Paper-26.4,Folia-26.3}--*`。Paper 26.4 与 Folia 26.3 均验证首次进服随机落点、`/xrwarp rtp` 坐标变化、2 秒延迟 RTP 实测等待（Paper 10s、Folia 21s）、未显式授权 OP `send` 拒绝、显式授权 `send` 提交、`admin status/reload`、退服重进无重复首登、正常退服与首登 DONE=1/H2 落库，末行“服务端矩阵全部 PASS（Paper 26.4 + Folia 26.3）”。此前 `/tmp` 空间不足（`r11-server-matrix-env-nospace-fail.log`）与共享图形环境客户端初始化超时/挂起（`r11-server-matrix-env-client-timeout-fail.log`、`r11-server-matrix-env-client-hang-fail.log`）保留为失败现场，不计入通过。脚本本轮修复了 `DISPLAY` 覆盖、无窗口管理器下按窗口标题查找/聚焦、从新版 `worlds.yml` 世界块生成测试范围及 2.3.3 `rtp-teleport-delay-seconds` 键。
+- 真实客户端全功能矩阵（`run-server-matrix.sh`）最终全 PASS：日志 `git show b24dd7f:verification/logs/r11-server-matrix.log` 与 `server-matrix-20261221-233808-{Paper-26.4,Folia-26.3}--*`。Paper 26.4 与 Folia 26.3 均验证首次进服随机落点、`/xrwarp rtp` 坐标变化、2 秒延迟 RTP 实测等待（Paper 10s、Folia 21s）、未显式授权 OP `send` 拒绝、显式授权 `send` 提交、`admin status/reload`、退服重进无重复首登、正常退服与首登 DONE=1/H2 落库，末行“服务端矩阵全部 PASS（Paper 26.4 + Folia 26.3）”。此前 `/tmp` 空间不足（`r11-server-matrix-env-nospace-fail.log`）与共享图形环境客户端初始化超时/挂起（`r11-server-matrix-env-client-timeout-fail.log`、`r11-server-matrix-env-client-hang-fail.log`）保留为失败现场，不计入通过。脚本本轮修复了 `DISPLAY` 覆盖、无窗口管理器下按窗口标题查找/聚焦、从新版 `worlds.yml` 世界块生成测试范围及 2.3.3 `rtp-teleport-delay-seconds` 键。
 - Velocity 代理三节点本轮未另行复跑，其行为由默认/定向套件与 2.3.2 历史实机记录覆盖，不冒充本轮结果；2 秒延迟 RTP 已在上述最终真实客户端矩阵复跑通过。
 
 ## 0.000000000 第十轮：`worlds.yml` 一世界一配置块、单世界 RTP 费用与全库深审（2026-12-21 20:30 – 21:20 +08:00）
@@ -226,7 +276,7 @@
 
 ### 0.000000000.3 真实服务端矩阵（新版扁平配置，当次真实运行）
 
-命令：`bash verification/run-world-first-entry-matrix.sh`；日志 `verification/logs/world-first-entry-20261221-205947-*` 与 `r10-world-first-entry-matrix.log`（最终干净 JAR）。场景 A 用新版世界块开启三个世界 `first-entry-enabled: true`，场景 B 仅开启 `world` 并叠加全服首登。
+命令：`bash verification/run-world-first-entry-matrix.sh`；日志 `git show b24dd7f:verification/logs/world-first-entry-20261221-205947-*` 与 `r10-world-first-entry-matrix.log`（最终干净 JAR）。场景 A 用新版世界块开启三个世界 `first-entry-enabled: true`，场景 B 仅开启 `world` 并叠加全服首登。
 
 | 平台 | 场景 A：三世界独立首次进入 | 场景 B：全服首登协调 |
 |---|---|---|
@@ -271,7 +321,7 @@
 
 ### 0.00000000.4 真实服务端矩阵（无头机器人，当次真实运行）
 
-命令：`bash verification/run-world-first-entry-matrix.sh`，日志目录 `verification/logs/world-first-entry-20261221-014010-*` 与 `r9-world-first-entry-matrix.log`（最终干净 JDK21 JAR）。
+命令：`bash verification/run-world-first-entry-matrix.sh`，日志目录 `git show b24dd7f:verification/logs/world-first-entry-20261221-014010-*` 与 `r9-world-first-entry-matrix.log`（最终干净 JDK21 JAR）。
 
 | 平台 | 场景 A：三世界独立首次进入 | 场景 B：全服首登协调 |
 |---|---|---|
@@ -305,7 +355,7 @@
 | 按世界首次进入定向测试 | `WorldFirstEntryServiceTest` 14、`WorldVisitStoreTest` 5、`WorldFirstEntryConfigTest` 2、`NewMechanicsTest` 5、`ArchitectureGuardTest` 2 全绿 | `r8-world-first-entry-unit.log`、`r8-jdk21-verify.log` |
 | 许可证 | `bash verification/verify-license.sh target/XrWarp-2.3.2.jar` 退出 0 | `r8-license.log` |
 
-**发布**：提交 `dd2402344f47a50f5dc0cf87a498741f34966fe9`（main），annotated tag `v2.3.2` 已迁移到该提交；CI run `50653841846` 与 Release run `50653867420` 均 completed success；Release id `490222564`（旧 `489741266` 已删除）。Release 资产下载后 `sha256sum -c SHA256SUMS.txt` 两项 OK（JAR 5,724,290 字节 `96b0a0e7…e9472`、source zip 7,432,325 字节 `db45530209f2e1a6b8cfcf918596cf0d14447b57f39647fb6722c6b51e16825b`），下载 JAR 再经 `verify-license.sh` 退出 0；source zip 685 文件含 `WorldFirstEntryWatchdog.java` 与 r8 测试日志，记录见 `verification/logs/github-actions-release-2.3.2-first-entry.txt`、`r8-license-final-release.log`。
+**发布**：提交 `dd2402344f47a50f5dc0cf87a498741f34966fe9`（main），annotated tag `v2.3.2` 已迁移到该提交；CI run `50653841846` 与 Release run `50653867420` 均 completed success；Release id `490222564`（旧 `489741266` 已删除）。Release 资产下载后 `sha256sum -c SHA256SUMS.txt` 两项 OK（JAR 5,724,290 字节 `96b0a0e7…e9472`、source zip 7,432,325 字节 `db45530209f2e1a6b8cfcf918596cf0d14447b57f39647fb6722c6b51e16825b`），下载 JAR 再经 `verify-license.sh` 退出 0；source zip 685 文件含 `WorldFirstEntryWatchdog.java` 与 r8 测试日志，记录见 `git show b24dd7f:verification/logs/github-actions-release-2.3.2-first-entry.txt`、`r8-license-final-release.log`。
 
 说明：测试新增 `WorldFirstEntryServiceTest`（13→14，增加 Folia 丢任务自愈回归）、`WorldVisitStoreTest` 5、`WorldFirstEntryConfigTest` 2，扩展 `NewMechanicsTest` first-entry 池断言；最终 JDK21 干净构建 JAR 5,724,290 字节 SHA-256 `96b0a0e79b1fab534ddde934b7e7d5dbf9e4ef446cb7f22073d1b4faf09e9472`。
 
@@ -370,7 +420,7 @@
 - 提交 `627398c762a9a585f86cfe11476efa6ef2a4a2cd`；annotated tag `v2.3.2` 对象 `03e1a5c7c20b228d570ea7428db4d7c4fb51458f`；旧 tag 对象 `5d03125fc8e357f946d6432b9a48a719c2848253` 与旧 Release id `489196357` 已删除并由本次取代。
 - main CI run `50586905090` completed/success（JDK17、JDK21 均 success）；Release run `50586930227` completed/success（JDK17/21 gate 与 Build and publish release 均 success）。
 - Release id `489741266`，tag `v2.3.2`，published_at `2026-12-20T05:40:21Z`（13:40:21 +08:00），URL `https://github.com/3368488233/XrWarp/releases/tag/v2.3.2`。
-- 下载资产：`XrWarp-2.3.2.jar` 5,685,705 字节 SHA-256 `3e2dced7f303956afefffd673b353578e93bab41169ce1855642ebf479f4c4ce`（与本地 `target/XrWarp-2.3.2.jar` `cmp` 字节一致）；`XrWarp-source-2.3.2.zip` 7,290,605 字节 SHA-256 `63a41a3b76ac9505b97c5044b4d133e53e24c9ca87165b63435b5ba0332be419`；`SHA256SUMS.txt` 173 字节；`sha256sum -c` 两项均 OK；下载 JAR 许可证校验通过。完整记录见 `verification/logs/github-actions-release-2.3.2-r7.txt`（发布后补记于 main，不写入 tag 内 source zip）。
+- 下载资产：`XrWarp-2.3.2.jar` 5,685,705 字节 SHA-256 `3e2dced7f303956afefffd673b353578e93bab41169ce1855642ebf479f4c4ce`（与本地 `target/XrWarp-2.3.2.jar` `cmp` 字节一致）；`XrWarp-source-2.3.2.zip` 7,290,605 字节 SHA-256 `63a41a3b76ac9505b97c5044b4d133e53e24c9ca87165b63435b5ba0332be419`；`SHA256SUMS.txt` 173 字节；`sha256sum -c` 两项均 OK；下载 JAR 许可证校验通过。完整记录见 `git show b24dd7f:verification/logs/github-actions-release-2.3.2-r7.txt`（发布后补记于 main，不写入 tag 内 source zip）。
 
 ### 0.000000.4 剩余风险、回滚与满分边界
 
@@ -432,7 +482,7 @@
 
 - 代码提交 `17768c437ca965140457fba2e5156237d9050966` 已推送 `origin/main`；main CI run `50503951490` completed/success（JDK17/21 `-Psecurity verify` 均通过），https://github.com/3368488233/XrWarp/actions/runs/50503951490 。
 - annotated tag `v2.3.2` 对象 `5d03125fc8e357f946d6432b9a48a719c2848253` 已指向该提交（旧 tag 对象 `5c5d1cc423e6a1ad2230b0b6fc61b0654270e004` 与旧 Release id `489113991` 已删除并取代）；Release run `50504183303` completed/success（JDK17/21 gate 与 publish 全绿），https://github.com/3368488233/XrWarp/actions/runs/50504183303 ；新 Release id `489196357`（`published_at 2026-12-19T15:22:24Z`，https://github.com/3368488233/XrWarp/releases/tag/v2.3.2 ）。
-- 下载校验（`/tmp/xr-release-r6`）：`sha256sum -c SHA256SUMS.txt` 两项 OK；`XrWarp-2.3.2.jar` 5,673,139 字节 SHA-256 `fcba67965c436e761651cf0fe7eefe5f94beade4d8ffeda2414c629dfb0649a8`，与本地干净 `mvn -B -DskipTests clean package`（JDK21）JAR `cmp IDENTICAL`，并作为最终矩阵/代理被测 JAR；`XrWarp-source-2.3.2.zip` 7,077,811 字节 SHA-256 `88c06ec0ea8181e82755cad07b4aa77c58d9105939ce96837593052f77a4e80d`；下载 JAR 通过 `verify-license.sh`。完整记录见 `verification/logs/github-actions-release-2.3.2-r6.txt`。
+- 下载校验（`/tmp/xr-release-r6`）：`sha256sum -c SHA256SUMS.txt` 两项 OK；`XrWarp-2.3.2.jar` 5,673,139 字节 SHA-256 `fcba67965c436e761651cf0fe7eefe5f94beade4d8ffeda2414c629dfb0649a8`，与本地干净 `mvn -B -DskipTests clean package`（JDK21）JAR `cmp IDENTICAL`，并作为最终矩阵/代理被测 JAR；`XrWarp-source-2.3.2.zip` 7,077,811 字节 SHA-256 `88c06ec0ea8181e82755cad07b4aa77c58d9105939ce96837593052f77a4e80d`；下载 JAR 通过 `verify-license.sh`。完整记录见 `git show b24dd7f:verification/logs/github-actions-release-2.3.2-r6.txt`。
 - 最终矩阵/代理复验使用上述干净 JAR：Paper 26.4 与 Folia 26.3 分别在 `server-matrix-20261219-232749-Paper-26.4--*`、`server-matrix-20261219-233434-Folia-26.3--*` 达成 PASS；代理三节点 `proxy-e2e-2.3.2-r6-*` PASS。过程中随机/环境抖动现场保留在 `observed-flake-r6-server-matrix-232345.log`、`-232813.log`、`-233207.log`，未计入通过证据。
 
 ### 0.00000.7 逐项满分验收清单（本轮可复核证据）
@@ -482,7 +532,7 @@
 
 ### 0.000.4 发布记录
 
-- 提交 `e629b07c90ec3711e8e024f98cc2ce5d01ca8ff8` 已推送至 `origin/main`；annotated tag `v2.3.2` 对象 `5c5d1cc423e6a1ad2230b0b6fc61b0654270e004` 指向该提交（旧 tag `accf3c25…`、旧 Release `489045672` 已删除并取代）；main CI run `50493142435` 与 Release run `50493343909` 均 `completed/success`（JDK17/21 gate 与 publish 全绿）；新 Release id `489113991`（`published_at 2026-12-19T13:32:41Z`），资产下载 `sha256sum -c` 两项 OK：`XrWarp-2.3.2.jar` 5,653,957 字节 SHA-256 `bb778216…0c4a`（与本地 JDK21 一致）、`XrWarp-source-2.3.2.zip` 6,917,450 字节 SHA-256 `28beec1cd2a6add0d3101493ec445cebf5dd099cc3aec0dcea81f1a8d06c08e5`；下载 JAR 通过 `verify-license.sh`。完整记录见 `verification/logs/github-actions-release-2.3.2-r5.txt`。
+- 提交 `e629b07c90ec3711e8e024f98cc2ce5d01ca8ff8` 已推送至 `origin/main`；annotated tag `v2.3.2` 对象 `5c5d1cc423e6a1ad2230b0b6fc61b0654270e004` 指向该提交（旧 tag `accf3c25…`、旧 Release `489045672` 已删除并取代）；main CI run `50493142435` 与 Release run `50493343909` 均 `completed/success`（JDK17/21 gate 与 publish 全绿）；新 Release id `489113991`（`published_at 2026-12-19T13:32:41Z`），资产下载 `sha256sum -c` 两项 OK：`XrWarp-2.3.2.jar` 5,653,957 字节 SHA-256 `bb778216…0c4a`（与本地 JDK21 一致）、`XrWarp-source-2.3.2.zip` 6,917,450 字节 SHA-256 `28beec1cd2a6add0d3101493ec445cebf5dd099cc3aec0dcea81f1a8d06c08e5`；下载 JAR 通过 `verify-license.sh`。完整记录见 `git show b24dd7f:verification/logs/github-actions-release-2.3.2-r5.txt`。
 
 ### 0.000.5 真实服务端、代理与兼容矩阵
 
@@ -611,10 +661,10 @@
 | Folia 26.3-8 + 真实客户端 26.3 | **PASS**：上述全流程通过；首登 DONE=1；H2 36864 字节；无 ThreadAccess/错误；关服排空五项完成 | `server-matrix-20261218-124630-Folia-26.3--*` |
 | 代理三节点（默认脚本） | **PASS**：Velocity 4.3.1 + 3×Folia 26.3 后端 a/b/c + MySQL 8.4.7 + Redis 7.2.5 + 真实客户端 26.3；`xrwarp send PROXYF84B c` 后 b 离开、c 加入；MySQL `xrwarp_transfers` 终态 `SUCCESS`、`detail=目标服已接受传送`、`player_uuid=6a8802cd-4587-3b93-920f-cf1cad7bba11`；三后端 `ERROR|SEVERE|ThreadAccess|Redis 连接断开` 0 命中 | `proxy-e2e-2.3.2-p2p3-summary.log`、`-a/b/c-server.log`、`-db-query.txt` |
 | 权限默认值/Redis 弱密钥 | `xrwarp.rtp=true`、`xrwarp.crossserver=false`、`xrwarp.admin=false`；`weak_secret_cases=4 weak_secret_fail_closed=true` | `permission-defaults-2.3.2-p2p3.log` |
-| GitHub Actions 工作流 | 本轮未改 `.github/workflows/*`；加固副本与远程一致，Action 固定 40 位 SHA、CI contents: read、Release publish 依赖 gate（gate 跑 `mvn -B -Psecurity verify`）；CI run `50276376032`（main @ `6c69187`）JDK17/JDK21 均 success；Release run `50276386466` 详情与资产哈希见 `verification/logs/github-actions-release-2.3.2-p2p3.txt` | `.github/workflows/ci.yml`、`release.yml`、历史 `github-actions-workflows-hardening-2.3.2.txt` |
+| GitHub Actions 工作流 | 本轮未改 `.github/workflows/*`；加固副本与远程一致，Action 固定 40 位 SHA、CI contents: read、Release publish 依赖 gate（gate 跑 `mvn -B -Psecurity verify`）；CI run `50276376032`（main @ `6c69187`）JDK17/JDK21 均 success；Release run `50276386466` 详情与资产哈希见 `git show b24dd7f:verification/logs/github-actions-release-2.3.2-p2p3.txt` | `.github/workflows/ci.yml`、`release.yml`、历史 `github-actions-workflows-hardening-2.3.2.txt` |
 | GitHub Release 重发 | tag `v2.3.2` 指向 `6c69187`（tag 对象 `45ae1944…a942`）；Release id `487730024`、run `50276386466`（JDK17/21 gate + publish 均 success）；JAR 5,604,986 字节 SHA-256 `03717f1c…6ff9`（与本地一致）、source zip 6,456,302 字节 SHA-256 `e6dddf85…855b`；下载后 `sha256sum -c` 两项 OK | `github-actions-release-2.3.2-p2p3.txt` |
 
-保留风险：收费恢复基于余额/位置启发式，并发外部经济变动会保留记录告警重试；Vault provider 需支持离线存款；Folia 首次搜索预算抖动与旧领地第三方日志错误为既有边界。发布同步：本轮已把 main 全部提交的作者/提交者统一为 `X_Rui <3368488233@qq.com>`（历史 SHA 因此重写，新旧对应关系见 `verification/logs/commit-rewrite-20261218.txt`；`v2.3.1` tag 仍指向原始发布对象 `7b016d0` 未改动），随后重建 `v2.3.2` tag（对象 `45ae194490ea357493758b4c04dd11fc7142a942`，指向 `6c6918765e66e7f1502dc3e4300eff84c463dc93`）与 Release id `487730024`；Release run `50276386466` 的 JDK17/JDK21 gate 与 publish 均 success，资产 JAR 5,604,986 字节 SHA-256 `03717f1c…6ff9`（与本地一致）、source zip 6,456,302 字节 SHA-256 `e6dddf854dd20b0b64ad83d90eea9037367e9cf3f62f669214ec9a48c631855b`、SHA256SUMS.txt 173 字节，下载后 `sha256sum -c` 两项 OK；详见 `verification/logs/github-actions-release-2.3.2-p2p3.txt`。回滚见 `REMEDIATION_REPORT.md` 第 0.0.4 节。
+保留风险：收费恢复基于余额/位置启发式，并发外部经济变动会保留记录告警重试；Vault provider 需支持离线存款；Folia 首次搜索预算抖动与旧领地第三方日志错误为既有边界。发布同步：本轮已把 main 全部提交的作者/提交者统一为 `X_Rui <3368488233@qq.com>`（历史 SHA 因此重写，新旧对应关系见 `git show b24dd7f:verification/logs/commit-rewrite-20261218.txt`；`v2.3.1` tag 仍指向原始发布对象 `7b016d0` 未改动），随后重建 `v2.3.2` tag（对象 `45ae194490ea357493758b4c04dd11fc7142a942`，指向 `6c6918765e66e7f1502dc3e4300eff84c463dc93`）与 Release id `487730024`；Release run `50276386466` 的 JDK17/JDK21 gate 与 publish 均 success，资产 JAR 5,604,986 字节 SHA-256 `03717f1c…6ff9`（与本地一致）、source zip 6,456,302 字节 SHA-256 `e6dddf854dd20b0b64ad83d90eea9037367e9cf3f62f669214ec9a48c631855b`、SHA256SUMS.txt 173 字节，下载后 `sha256sum -c` 两项 OK；详见 `git show b24dd7f:verification/logs/github-actions-release-2.3.2-p2p3.txt`。回滚见 `REMEDIATION_REPORT.md` 第 0.0.4 节。
 
 ## 0. 2.3.2 最终验收（2026-12-18）
 
@@ -645,7 +695,7 @@
 
 首次推送 `v2.3.2`（提交 `472825b`）时，CI run `50199935753`（JDK17/JDK21）成功，但远程旧 Release 工作流 run `50199950494` 的 JDK21 `mvn -B verify` 在 `TeleportServiceTest.animatedTeleportCompletesThroughAnimationAndChargesOnce` 偶发失败（`动画完成后应结算成功 expected <1> but was <0>`）。根因是测试夹具竞态：`AnimationRecovery` 的 IO 线程回调调用 `FakeScheduler.runAtEntity` 时直接在 IO 线程执行，测试线程同时推进非线程安全的 `PriorityQueue`，CI 调度下可能先跑完 1200 tick 而动画首 tick 尚未入队。生产代码无此问题，JAR 哈希不变。
 
-修复：`Fakes.SyncScheduler` 把非主测试线程的调度回调入队，由 `advanceTicks` 在测试线程排空；`TeleportServiceTest` 与 `AnimationLifecycleTest` 改为逐 tick 推进等待异步握手。修复后目标测试连续 15 次循环通过，重新执行 JDK17/JDK21 clean verify、JDK17 security/offline 均 121 tests BUILD SUCCESS，JDK17/JDK21 JAR 哈希仍分别为 `7d318b4f…0263` / `6271ee30…f03`。原始失败摘录见 `verification/logs/release-50199950494-test-flake.log`。
+修复：`Fakes.SyncScheduler` 把非主测试线程的调度回调入队，由 `advanceTicks` 在测试线程排空；`TeleportServiceTest` 与 `AnimationLifecycleTest` 改为逐 tick 推进等待异步握手。修复后目标测试连续 15 次循环通过，重新执行 JDK17/JDK21 clean verify、JDK17 security/offline 均 121 tests BUILD SUCCESS，JDK17/JDK21 JAR 哈希仍分别为 `7d318b4f…0263` / `6271ee30…f03`。原始失败摘录见 `git show b24dd7f:verification/logs/release-50199950494-test-flake.log`。
 
 ### 0.3 真实服务端、代理与领地插件（最终 2.3.2 JAR）
 
@@ -658,7 +708,7 @@
 
 ### 0.4 已关闭阻塞与保留风险（如实记录）
 
-- **GitHub Actions 加固已落地并实跑验证（原 workflow scope 阻塞已关闭）**：2.3.2 发布时本机经典 OAuth token 仅含 `repo` scope，git 无法推送 `.github/workflows/*`；最终通过用户已登录的 GitHub 网页会话，在网页编辑器直接提交到 main：`05e289e`（`release.yml`）与 `d665f37`（`ci.yml`）。远程两文件与 `verification/workflows/` 副本逐字节一致（SHA-256 `fd130fab31d461546f7982ab7412deb80df67d3d50ee715f2d2c4bcbb3bbbc71` / `a90ccf762c41dc49825c25d000dbb5691a9b4bdd3024716f0b9b9ab2df943316`）。CI `permissions: contents: read`，JDK 17/21 执行 `mvn -B -Psecurity verify`；Release `gate` 执行同一门禁，`publish` 依赖 `gate` 且写权限仅限 `publish`，全部 Action 固定 40 位 SHA。加固 CI run `50203440732` completed/success（JDK17 job `154830083116`、JDK21 job `154830083503` 均 success，实际执行 SpotBugs/OSV/许可证并上传 JaCoCo）；提交 `05e289e` 的 run `50203390038` 也 success。原始记录 `verification/logs/github-actions-workflows-hardening-2.3.2.txt`。
+- **GitHub Actions 加固已落地并实跑验证（原 workflow scope 阻塞已关闭）**：2.3.2 发布时本机经典 OAuth token 仅含 `repo` scope，git 无法推送 `.github/workflows/*`；最终通过用户已登录的 GitHub 网页会话，在网页编辑器直接提交到 main：`05e289e`（`release.yml`）与 `d665f37`（`ci.yml`）。远程两文件与 `verification/workflows/` 副本逐字节一致（SHA-256 `fd130fab31d461546f7982ab7412deb80df67d3d50ee715f2d2c4bcbb3bbbc71` / `a90ccf762c41dc49825c25d000dbb5691a9b4bdd3024716f0b9b9ab2df943316`）。CI `permissions: contents: read`，JDK 17/21 执行 `mvn -B -Psecurity verify`；Release `gate` 执行同一门禁，`publish` 依赖 `gate` 且写权限仅限 `publish`，全部 Action 固定 40 位 SHA。加固 CI run `50203440732` completed/success（JDK17 job `154830083116`、JDK21 job `154830083503` 均 success，实际执行 SpotBugs/OSV/许可证并上传 JaCoCo）；提交 `05e289e` 的 run `50203390038` 也 success。原始记录 `git show b24dd7f:verification/logs/github-actions-workflows-hardening-2.3.2.txt`。
 - 已记录保留风险：Folia 全新世界首次实时 RTP 搜索预算抖动（`observed-flake-20261217-2339-folia-*`，重跑与 2.3.2 矩阵均通过）；部分旧领地测试环境的上游/第三方插件日志错误（见 3.5）；真实网络分区/跨机 Redis TLS/ACL 需生产运维保障。Velocity 4.3.1 仅支持 26.3 的旧边界已由 Velocity 4.4.1 + Paper 26.4 端到端补齐，不再列为未验证项。
 
 
@@ -672,8 +722,8 @@
   - `XrWarp-source-2.3.2.zip`：6,298,235 字节；SHA-256 `7850f30716de31edfc1a3c16823c28abdb9c4623ff84d18becf82eeda2a24660`；zip 注释提交 `2927167`，含 `ClaimProviderModernApiTest.java` 与 2.3.2 文档/日志。
   - `SHA256SUMS.txt`：173 字节；SHA-256 `baad86e293bc0b5418768811280763fad170b833f6017ab57cf2e38b848c1c0c`。
 - 下载校验：`sha256sum -c SHA256SUMS.txt` 输出 `XrWarp-2.3.2.jar: OK` 与 `XrWarp-source-2.3.2.zip: OK`；JAR 根 LICENSE 哈希 `8ceb4b9e…b903`（35,147 字节，与仓库 LICENSE 一致），`plugin.yml version: 2.3.2`，`THIRD_PARTY_NOTICES.txt` 与 `licenses/` 8 文件齐全。
-- 首次 tag（`472825b`）的 Release run `50199950494` 失败现场与测试夹具竞态修复见 0.2.1 与 `verification/logs/release-50199950494-test-flake.log`；最终 `2927167` 重打 tag 后 CI/Release 均成功。完整原始记录见 `verification/logs/github-actions-release-2.3.2.txt`。
-- 2.3.2 发布后工作流加固落地：`05e289e`（`release.yml`）与 `d665f37`（`ci.yml`）已推送 main，远程副本与 `verification/workflows/` 一致；加固 CI run `50203440732` JDK17/21 执行 `mvn -B -Psecurity verify` 均 success，`05e289e` 的 run `50203390038` 亦 success（此条为当时历史状态；2026-12-18 第二轮 P2/P3 整改后 `v2.3.2` tag 与 Release 已同步重发整改提交）。记录 `verification/logs/github-actions-workflows-hardening-2.3.2.txt`。
+- 首次 tag（`472825b`）的 Release run `50199950494` 失败现场与测试夹具竞态修复见 0.2.1 与 `git show b24dd7f:verification/logs/release-50199950494-test-flake.log`；最终 `2927167` 重打 tag 后 CI/Release 均成功。完整原始记录见 `git show b24dd7f:verification/logs/github-actions-release-2.3.2.txt`。
+- 2.3.2 发布后工作流加固落地：`05e289e`（`release.yml`）与 `d665f37`（`ci.yml`）已推送 main，远程副本与 `verification/workflows/` 一致；加固 CI run `50203440732` JDK17/21 执行 `mvn -B -Psecurity verify` 均 success，`05e289e` 的 run `50203390038` 亦 success（此条为当时历史状态；2026-12-18 第二轮 P2/P3 整改后 `v2.3.2` tag 与 Release 已同步重发整改提交）。记录 `git show b24dd7f:verification/logs/github-actions-workflows-hardening-2.3.2.txt`。
 
 ## 1. 环境指纹
 
@@ -775,13 +825,13 @@ OSV 依赖漏洞扫描通过：4 个运行时依赖，0 个已知漏洞
 1. **Redis 订阅空闲读超时断连**：`RedisBus.subscribeLoop` 复用 `openConnection()` 的 `soTimeout=timeoutMs`，空闲约 5 秒触发 `Read timed out` 并每 8 秒重连，产生最长约 3 秒丢消息窗口（三节点日志反复出现 `Redis 连接断开，3 秒后重试：Read timed out`）。修复：打开连接后将订阅 socket 读超时设为 0（`socket.setSoTimeout(0)`），连接超时仍由 connect 控制，关闭仍以关闭 socket 非阻塞唤醒。回归测试 `RedisBusRealServerTest.idleSubscriberKeepsReceivingPastConfiguredReadTimeout`（`timeout-ms=300`，延迟 900ms 发布消息），修复前真实 Redis 失败，修复后通过。
 2. **跨服审计迟到 `SENT` 覆盖终态 `SUCCESS`**：各节点 `TransferRepository` 通过异步写线程 upsert，节点 B 迟到的 `SENT` 会把请求方 A 已写入的 `SUCCESS` 降级，且控制台请求时 `player_uuid` 为空。修复：`TransferRepository.write` 改为可移植的条件更新 + 不存在才插入 + 并发冲突回退，SQL 条件只允许状态单调前进（`REQUESTED → SENT → SUCCESS/FAILED/TIMEOUT`，终态不可被迟到记录覆盖，`REQUESTED` 不覆盖 `SENT`），已有记录 UUID 为空时回填补全；删除未使用的 `Database.SqlDialect.upsertTransfer`。回归测试 `TransferRepositoryTest` 新增“迟到的 SENT 不得把 SUCCESS 降级/终态保留详情/迟到记录补全玩家 UUID”断言，修复前在 `迟到的 SENT 不得把 SUCCESS 降级` 失败；`CrossServerThreeNodeTest` 改为 A/B/C 各自使用独立 `TransferRepository` 实例共享同一 H2 库，覆盖真实跨节点独立写线程竞态。
 
-证据：修复前失败 `verification/logs/regression-real-e2e-before-fix-20261218.log`（2 failures / 3 tests：`空闲超过读超时后订阅连接仍应保持在线`、`迟到的 SENT 不得把 SUCCESS 降级`）；修复后通过 `verification/logs/regression-real-e2e-after-fix-20261218.log`（4 tests / 0 failures，含 `TransferRepositoryTest` 7 项断言全过）；修复后完整构建与真机矩阵见下文。
+证据：修复前失败 `git show b24dd7f:verification/logs/regression-real-e2e-before-fix-20261218.log`（2 failures / 3 tests：`空闲超过读超时后订阅连接仍应保持在线`、`迟到的 SENT 不得把 SUCCESS 降级`）；修复后通过 `git show b24dd7f:verification/logs/regression-real-e2e-after-fix-20261218.log`（4 tests / 0 failures，含 `TransferRepositoryTest` 7 项断言全过）；修复后完整构建与真机矩阵见下文。
 
 ## 3. 真实服务端兼容矩阵（最终 JAR）
 
 ### 3.1 Paper 26.4 与 Folia 26.3 真实服务端 + 真实客户端
 
-执行时间：2026-12-18 00:36–00:38（JDK21 最终 JAR，SHA-256 `6f0729…bb5d`）；测试权限桥 `verification/matrix-test-plugin/MatrixGrant.jar`（仅验收测试用，不进发布 JAR）。
+执行时间：2026-12-18 00:36–00:38（JDK21 最终 JAR，SHA-256 `6f0729…bb5d`）；测试权限桥 `verification/matrix-test-plugin`（仅验收测试用，不进发布 JAR）。
 
 ```bash
 XRS_MATRIX='Paper-26.4|/home/user/xrwarp-matrix-src/Paper-26.4|26.4;Folia-26.3|/home/user/xrwarp-matrix-src/Folia-26.3|26.3' \
@@ -898,15 +948,15 @@ DB_AUDIT_OK: SUCCESS
 
 ## 4. 整改前基线日志归档说明
 
-`verification/logs/baseline-pre-remediation/` 保存整改前的旧日志（包括旧 `paper26.4/folia26.3/load`、`mysql/maria`、`lands/towny/worldguard`）。这些旧日志在原 `README` 中曾作为 2.3.1 证据，采集时被测旧 JAR SHA-256 为 `2d799f…4070`（6,841,229 字节），与最终 JAR 不同，因此严禁作为最终整改验收输出引用；仅保留作比较和回归背景。最终提交的有效证据以本文件第 2、3 节列出的文件为准。
+`git show b24dd7f:verification/logs/baseline-pre-remediation/` 保存整改前的旧日志（包括旧 `paper26.4/folia26.3/load`、`mysql/maria`、`lands/towny/worldguard`）。这些旧日志在原 `README` 中曾作为 2.3.1 证据，采集时被测旧 JAR SHA-256 为 `2d799f…4070`（6,841,229 字节），与最终 JAR 不同，因此严禁作为最终整改验收输出引用；仅保留作比较和回归背景。最终提交的有效证据以本文件第 2、3 节列出的文件为准。
 
 ## 5. CI 与发布状态
 
 - **首轮整改 CI 结果（通过）**：提交 `6e72d6c` 的 GitHub Actions CI run `50090261405` completed/success（`https://github.com/3368488233/XrWarp/actions/runs/50090261405`），JDK17/JDK21 均 115 tests、JaCoCo 10 组门槛、许可证、BUILD SUCCESS。该次运行使用远程旧版工作流（凭证缺 `workflow` scope，无法替换 `.github/workflows/*`）。
 - **最终 tag 提交 CI（通过）**：提交 `7b016d0` 触发远程旧版 CI run `50110745485` completed/success（`https://github.com/3368488233/XrWarp/actions/runs/50110745485`），`Verify (JDK 17)` 与 `Verify (JDK 21)` 均 success（115 tests、JaCoCo 10 组、许可证、BUILD SUCCESS）。该运行仍使用远程旧版工作流（仅 `mvn -B verify`，不含 SpotBugs/OSV）。
-- **最终 tag 提交 Release（通过）**：tag `v2.3.1`（提交 `7b016d0`）触发旧版 Release 工作流 run `50110763627` 成功，Release id `486741870`（`published_at` 2026-12-17T17:13:36Z，即 2026-12-18 01:13:36 UTC+8）。资产：`XrWarp-2.3.1.jar` 5,585,432 字节 SHA-256 `6f0729ea8136efa49065585f23e170432c4a0bf5ac3738a24245cff9823abb5d`（与本地 JDK21 最终 JAR 完全一致）；`XrWarp-source-2.3.1.zip` 6,181,992 字节 SHA-256 `2f5182d00ff2041c8c6bd416003b2c43008bdf92aa8db2634fbd590295840511`；`SHA256SUMS.txt` 173 字节 SHA-256 `2c88b8eb2e6800bf4dac1548569546f1ac539cb64cfc4fc143bb1be55b0bf0fe`。下载到独立目录后 `sha256sum -c SHA256SUMS.txt` 输出 JAR OK、source zip OK；JAR 内根 LICENSE（35,147 字节 GPLv3，哈希 `8ceb4b9e…b903`）与仓库 LICENSE 一致，THIRD_PARTY_NOTICES.txt、licenses/ 8 文件与 `plugin.yml version: 2.3.1` 齐全；source zip 注释提交为 `7b016d0`，含修复后 `verify-license.sh`、README/VERIFICATION/REMEDIATION_REPORT/CHANGELOG 与 `verification/logs/README.md`。完整记录见 `verification/logs/github-actions-release-20261218.txt`。第二轮 tag 复验运行 `50110265565`（`a849fb6`）曾因 `verify-license.sh` 的 `pipefail` + `grep -q` SIGPIPE 偶发竞态失败，已在 `7b016d0` 修复并由本次运行验证通过。
+- **最终 tag 提交 Release（通过）**：tag `v2.3.1`（提交 `7b016d0`）触发旧版 Release 工作流 run `50110763627` 成功，Release id `486741870`（`published_at` 2026-12-17T17:13:36Z，即 2026-12-18 01:13:36 UTC+8）。资产：`XrWarp-2.3.1.jar` 5,585,432 字节 SHA-256 `6f0729ea8136efa49065585f23e170432c4a0bf5ac3738a24245cff9823abb5d`（与本地 JDK21 最终 JAR 完全一致）；`XrWarp-source-2.3.1.zip` 6,181,992 字节 SHA-256 `2f5182d00ff2041c8c6bd416003b2c43008bdf92aa8db2634fbd590295840511`；`SHA256SUMS.txt` 173 字节 SHA-256 `2c88b8eb2e6800bf4dac1548569546f1ac539cb64cfc4fc143bb1be55b0bf0fe`。下载到独立目录后 `sha256sum -c SHA256SUMS.txt` 输出 JAR OK、source zip OK；JAR 内根 LICENSE（35,147 字节 GPLv3，哈希 `8ceb4b9e…b903`）与仓库 LICENSE 一致，THIRD_PARTY_NOTICES.txt、licenses/ 8 文件与 `plugin.yml version: 2.3.1` 齐全；source zip 注释提交为 `7b016d0`，含修复后 `verify-license.sh`、README/VERIFICATION/REMEDIATION_REPORT/CHANGELOG 与 `verification/logs/README.md`。完整记录见 `git show b24dd7f:verification/logs/github-actions-release-20261218.txt`。第二轮 tag 复验运行 `50110265565`（`a849fb6`）曾因 `verify-license.sh` 的 `pipefail` + `grep -q` SIGPIPE 偶发竞态失败，已在 `7b016d0` 修复并由本次运行验证通过。
 - **历史 Release 记录（旧资产，已被替代）**：首轮整改 tag `v2.3.1` 曾指向 `6e72d6c`，Release run `50090270246` / Release id `486605173`，旧 JAR 5,584,374 字节 SHA-256 `605c1cdffdaaa7b5e99be5cafb7fbdc0a31345bd7b6685cb38131801b19e7749`、旧 source zip 6,073,699 字节 SHA-256 `f98ef140a0b2f6ad7e06a02ac7f4ed89906a2350dc22eac3fc186f69bdeb8457`；该 Release 已删除并以最终 Release id `486741870` 替代。
-- **workflow 加固（2.3.1 时点的历史阻塞，已在 2.3.2 收尾关闭）**：当时本机 GitHub 凭证为经典 OAuth token，`x-oauth-scopes: repo`，缺 `workflow` scope；推送修改 `.github/workflows/ci.yml` 被 GitHub 拒绝（`refusing to allow an OAuth App to create or update workflow ... without 'workflow' scope`），Contents API 返回 `404`。2.3.2 发布后已通过用户已登录的 GitHub 网页会话在网页编辑器直接提交 `05e289e`（`release.yml`）与 `d665f37`（`ci.yml`），远程文件与 `verification/workflows/` 副本逐字节一致；加固 CI run `50203440732`（JDK17/21 实际执行 `mvn -B -Psecurity verify`）success，`05e289e` 的 run `50203390038` 亦 success，详见 0.4 与 `verification/logs/github-actions-workflows-hardening-2.3.2.txt`。
+- **workflow 加固（2.3.1 时点的历史阻塞，已在 2.3.2 收尾关闭）**：当时本机 GitHub 凭证为经典 OAuth token，`x-oauth-scopes: repo`，缺 `workflow` scope；推送修改 `.github/workflows/ci.yml` 被 GitHub 拒绝（`refusing to allow an OAuth App to create or update workflow ... without 'workflow' scope`），Contents API 返回 `404`。2.3.2 发布后已通过用户已登录的 GitHub 网页会话在网页编辑器直接提交 `05e289e`（`release.yml`）与 `d665f37`（`ci.yml`），远程文件与 `verification/workflows/` 副本逐字节一致；加固 CI run `50203440732`（JDK17/21 实际执行 `mvn -B -Psecurity verify`）success，`05e289e` 的 run `50203390038` 亦 success，详见 0.4 与 `git show b24dd7f:verification/logs/github-actions-workflows-hardening-2.3.2.txt`。
 - **加固版工作流结构**：`ci.yml` 的 `permissions: contents: read`、JDK 17/21 执行 `mvn -B -Psecurity verify`（SpotBugs 失败关闭 + OSV + 许可证）、全部第三方 Action 固定 40 位 commit SHA；`release.yml` 的 `gate` job 执行同一安全门禁，`publish` 依赖 `gate` 且写权限仅限 `publish`。
 - **本地等效安全门禁（通过）**：`verify-2.3.1-security-jdk17.log`：115 tests、`BugInstance size is 0`、OSV 4 个运行时依赖 0 漏洞、许可证校验通过、BUILD SUCCESS。
 

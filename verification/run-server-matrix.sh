@@ -17,6 +17,10 @@ if [ ! -f "$JAR" ]; then
   echo "缺少 ${JAR}，先运行 mvn -B package" >&2
   exit 2
 fi
+# 无头 CI 环境（无真实 Minecraft 客户端）自动切换到固定校验和的官方 Paper/Folia 无头烟测矩阵。
+if [ "${XRS_HEADLESS_CI:-0}" = "1" ] || { [ "${CI:-}" = "true" ] && [ ! -d "${XRS_CLIENT_DIR:-/home/user/.minecraft-real}" ]; }; then
+  exec bash "$ROOT/verification/run-ci-server-matrix.sh"
+fi
 CLIENT_DIR="${XRS_CLIENT_DIR:-/home/user/.minecraft-real}"
 if [ ! -d "$CLIENT_DIR" ]; then
   echo "缺少真实 Minecraft 客户端目录（XRS_CLIENT_DIR=${CLIENT_DIR}），无法执行玩家交互验证" >&2

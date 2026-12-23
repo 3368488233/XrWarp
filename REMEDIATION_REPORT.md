@@ -4,6 +4,95 @@
 
 整改提交：首轮 `6e72d6cea7c5664f8c52237de40955dce22cf190`；真机复验追加修复 `30e3357`（Redis 订阅空闲读超时、跨服审计终态回写、MySQL/领地/真实代理证据）；发布门禁修复 `7b016d02e5793a612c86e47121ad467045d0f2b0`（`verify-license.sh` 在 `pipefail` 下 `grep -q` 管道 SIGPIPE 偶发失败）；tag `v2.3.1` 指向 `7b016d0`；最终 Release id `486741870`、run `50110763627` 与下载校验记录见第 8 节，原始日志见 `verification/logs/github-actions-release-20261218.txt`。 2.3.2 发布后的 CI 加固通过用户已登录的 GitHub 网页会话落地到 main：`05e289e`（`release.yml`）与 `d665f37`（`ci.yml`），加固 CI run `50203440732` 在 JDK17/21 实际执行 `mvn -B -Psecurity verify` 成功；首轮 `v2.3.2` tag 与 Release id `487265375` 为历史记录；2026-12-18 第二轮 P2/P3 整改后已按发布流程重建 tag 并重发 Release。
 
+## 0.0.0-r16 第三轮 2.3.5 仓库 100 分验收整改（2026-12-23 r16）
+
+对象：`https://github.com/3368488233/XrWarp` 默认分支 `main`，基线提交 `1ef896d`，当前等级 B（88.0，0 个 P0 阻断；待修 P1-1、P2-1~5、P3-1~4），版本保持 2.3.5。本轮按“先补稳定失败的回归测试再修”一次性完成全部 10 个问题项，默认套件由 269 tests / 84 类提升至 **283 tests / 89 个默认测试类**（新增 5 个测试类、14 项回归；另有 `RedisBusRealServerTest` 2 项由跨服矩阵显式启用）。公共 API、配置键、命令、权限节点与存储格式保持向后兼容；未删除现有测试、未跳过任何门禁、未降低 HMAC/时间窗/nonce/fail-closed 安全标准、未把 Vault/Bukkit 调用重新放回 IO 线程。
+
+### 变更摘要（按 P1/P2/P3）
+
+- **P1-1 扣费未知提示与真实恢复路径一致**：`TeleportService` 创建 `BEGIN` 记录时写入可核验冻结凭据 `freeze:<operationId>`；未决提示改为“扣费状态未确认，已记录为待核验（操作编号：{operationId}），请联系管理员执行 /xrwarpadmin journal 核验”，不再出现“自动退回”承诺；`EconomyBridge` 新增可选提供者交易查询 `verifyWithdrawal(OfflinePlayer, String)`（反射查询 `queryWithdrawal(String)` / `getWithdrawalStatus(String)` / `queryTransaction(String)`，支持 Boolean 或 `CHARGED`/`NOT_CHARGED`，标准 Vault 无扩展返回 `UNKNOWN`）；`PaidRtpRecovery` 的 `BEGIN` 恢复仅在提供者明确已扣款时补写 PAID 并调用 `persistRefundingThenRefund` 自动退款、明确未扣款时 `markFailed`，无冻结凭据/无经济服务/查询 `UNKNOWN` 保留未决并提示 `/xrwarpadmin journal list`，查询与退款只在主线程/实体线程；修复 `NOT_CHARGED` 先被 `contains("charged")` 误判为 `CHARGED` 的顺序缺陷；`PaidRtpJournal.begin` 保留传入凭据。`TeleportService.java` 两处旧注释“按余额核对”同步改为提供者凭据核验语义；源码 grep 已无“按余额核对/推断/自动退回承诺”。`PaidRtpWithdrawUnknownTest` 4→7 项，覆盖 UNKNOWN 提示与实际恢复一致、有凭据自动退款、无凭据保留未决且无自动退款承诺。
+- **P2-1 收费 RTP 日志内存与文件有界、可压缩**：`PaidRtpJournal` 新增终态保留窗口 7 天、终态记录硬上限 4096、每 4096 次终态写入触发压缩；内存索引只淘汰最旧终态记录、绝不淘汰未决记录；`load()` 改流式 `BufferedReader`；`compact()` 在单线程 writer 队列中与追加写严格串行，写同目录临时文件 + `force(true)` + `ATOMIC_MOVE`（失败回退普通原子替换），压缩失败保留旧文件并 WARNING；新增 `retainedRecordCount()`、`retainedTerminalCount()`、`compact()` 与包级 `setCompactionHook(Consumer<Path>)` 测试入口（`volatile`，SpotBugs 严格档 0）；旧构造与 `inMemory()` 兼容。`PaidRtpJournalRetentionTest` 3 项断言 100,000 条终态记录后内存索引 ≤ 上限、TSV 文件被压缩且仅保留未决 + 窗口内终态、未决记录完整保留、压缩半途崩溃不丢失未决记录。
+- **P2-2 Paper 26 关键 API 真实签名与显式降级**：`FirstJoinSpawnApi.bind(Class,Class,Class,Logger)` 与 `StartupEventBuffer.bindAsyncSpawn(...)` 增加包级测试绑定点；绑定失败输出含“绑定失败 / 显式降级旧版出生事件”的 WARNING 并明确走旧版 `PlayerSpawnLocationEvent` 降级路径，不静默。新增 `verification/verify-paper-api.sh`，从真实 Paper 26.x 服务端 JAR 提取内嵌 `paper-api` 后用 `javap` 断言 `AsyncPlayerSpawnLocationEvent`、`PlayerConfigurationConnection`、`PlayerProfile` 公开签名；新增 `FirstJoinSpawnApiBindingTest` 2 项与 `StartupEventBufferBindingTest` 1 项断言失败告警与降级。CI `server-matrix` 作业对官方 Paper 26.4-71 与 Folia 26.3-31 真实服务端运行该脚本。
+- **P2-3 真实服务端/Redis 矩阵纳入 CI 与发布门禁**：新增 `verification/run-ci-server-matrix.sh`、`verification/matrix-smoke-bot.js`、`verification/matrix-rcon.py`；脚本固定下载官方 Paper 26.4-71（SHA-256 `78efd34434bddbce82c796b2a5829ecebe1a7ef96260ecb66d380e0da5c69ddd`）与 Folia 26.3-31（SHA-256 `c6c4db65d72cad13f3c6b3ebb994298c787db4b71e849ce44153876b349a086e`），校验 Java 25+，用内嵌真实 paper-api 编译 MatrixGrant，执行 API 签名断言、插件加载、机器人进服、首登提示与 JOIN 坐标、未授权 OP `/xrwarpadmin` 与 `/xrwarp send` 拒绝、`/xrwarp` 可见、RTP 坐标变化、RCON status、控制台 reload、授权 send 提交。`run-server-matrix.sh` 在 `CI=true` 且无真实客户端或 `XRS_HEADLESS_CI=1` 时自动 exec 进入该矩阵。`.github/workflows/ci.yml` 新增 `server-matrix`（JDK25，固定 npm `mineflayer@4.39.0`/`minecraft-protocol@1.68.0`/`minecraft-data@3.119.0`，上传原始矩阵日志 artifact）与 `cross-server-matrix`（安装 redis-server 并运行 `MVN=./mvnw bash verification/run-cross-server-matrix.sh`）；`.github/workflows/release.yml` 新增同名作业且 `publish` 的 `needs` 为 `[gate, server-matrix, cross-server-matrix]`，任一失败阻断发布；全部 checkout `fetch-depth: 0`。
+- **P2-4 README/VERIFICATION 失效相对路径清零**：20 处指向已移除日志文件的引用已替换为 `git show <commit>:verification/logs/...` 或现存文件/目录引用；新增 `verification/check-doc-paths.sh`（校验反引号内 `verification/`、`src/`、`third_party/`、`.mvn/`、`.github/` 路径与 `git show <commit>:<path>` 历史引用）和 `DocRelativePathTest`（测试内直接执行脚本）；当前 `bash verification/check-doc-paths.sh` 输出“无失效相对路径：README.md、VERIFICATION.md（已校验 134 个引用）”。
+- **P2-5 历史章节废止标注**：`VERIFICATION.md` 第 0.0.0 节顶部加入“历史记录（已于 r15 被取代，r16 再次复核，仅作追溯）”，原“在 IO 线程完成 Vault 余额查询/退款恢复”改写为历史描述并指向当前实现；原 P0-1 bullet 标注“历史描述”；r15 节 64 把条带锁标注为 r15 历史实现并指向 r16 实例级 UUID 锁；README 第 25 行旧“按扣费前余额核对”加注 r15/r16 废止与当前提供者凭据核验行为。不存在与当前实现相反且未标注的描述。
+- **P3-1 经济锁实例级 UUID 细粒度化**：`EconomyBridge` 删除静态 `ReentrantLock[64]` 条带锁，改实例级 `Map<UUID, AccountLock>`：同一 UUID 通过引用计数锁对象串行（余额查询/扣费/退款并发峰值恒 1），不同 UUID 并行；锁表硬上限 1024，引用计数 + 最近使用时间淘汰空闲锁；无跨插件实例共享静态锁状态，避免热重载类加载器驻留与跨实例串行。`EconomyBridgeLockTest` 2 项断言不同 UUID 调用不互相阻塞、不同 EconomyBridge 实例同 UUID 不共享静态锁、锁表淘汰后规模 ≤ 1024。
+- **P3-2 注释与实现一致**：`TeleportService` 与 `EconomyBridge` 注释/日志统一改为“提供者可选取交易查询凭据核验、绝不凭余额推断”；源码 grep “按余额核对”为空。
+- **P3-3 Folia 离线退款边界**：`PaidRtpRecovery.dispatchRefundOnServerThread` 在 Folia 且玩家离线时不落 `runGlobal` 调用 Vault，改为 WARNING 保留未决，待玩家上线后在实体线程退款/核验；标准 Paper 离线行为保持兼容；`PaidRtpRecoveryThreadAffinityTest` 新增 Folia 离线→上线测试（离线不调用 Vault、不退款、记录保留；上线恢复 REFUNDED、余额 100）；README 明确声明该限制。
+- **P3-4 玩家命令速率限制**：`XrWarpCommand` 增加每玩家固定窗口限速（默认 10 次/10 秒，仅玩家受限，控制台/RCON 不受限；包级构造可注入 max/window/clock；窗口 Map 上限 2048 并清理过期），超限回复 `command.rate-limited`（`messages.yml` 新增“命令过于频繁，请 {seconds} 秒后再试”）；`XrWarpCommandTest` 2→3 项覆盖第 3 次限流与窗口恢复；README 已声明默认上限。
+
+### 修改文件列表（完整路径前缀 `/home/user/Doubao/chats/38453971317871106/XrWarp/`）
+
+- 生产源码：`src/main/java/com/xrwarp/module/PaidRtpJournal.java`（P2-1 有界索引/窗口压缩/崩溃安全/测试 hook）、`src/main/java/com/xrwarp/module/TeleportService.java`（P1-1 冻结凭据与未决文案、P3-2 注释，保持 796 行）、`src/main/java/com/xrwarp/module/PaidRtpRecovery.java`（P1-1 BEGIN 凭据核验/自动退款/保留未决、P3-3 Folia 离线保留）、`src/main/java/com/xrwarp/economy/EconomyBridge.java`（P3-1 实例级 UUID 锁、P1-1 `verifyWithdrawal` 提供者可选取查询）、`src/main/java/com/xrwarp/command/XrWarpCommand.java`（P3-4 每玩家限速）、`src/main/java/com/xrwarp/module/FirstJoinSpawnApi.java` 与 `src/main/java/com/xrwarp/StartupEventBuffer.java`（P2-2 可测试绑定入口与失败显式 WARNING/降级）、`src/main/resources/messages.yml`（`teleport.withdraw-unknown` 新文案、`command.rate-limited`）。
+- 测试：新增 `src/test/java/com/xrwarp/module/PaidRtpJournalRetentionTest.java`（3）、`src/test/java/com/xrwarp/module/FirstJoinSpawnApiBindingTest.java`（2）、`src/test/java/com/xrwarp/StartupEventBufferBindingTest.java`（1）、`src/test/java/com/xrwarp/economy/EconomyBridgeLockTest.java`（2）、`src/test/java/com/xrwarp/DocRelativePathTest.java`（1）；扩展 `src/test/java/com/xrwarp/module/PaidRtpWithdrawUnknownTest.java`（4→7）、`src/test/java/com/xrwarp/module/PaidRtpRecoveryThreadAffinityTest.java`（5→6）、`src/test/java/com/xrwarp/command/XrWarpCommandTest.java`（2→3）。
+- 验证与 CI 脚本：新增 `verification/check-doc-paths.sh`、`verification/verify-paper-api.sh`、`verification/matrix-smoke-bot.js`、`verification/matrix-rcon.py`、`verification/run-ci-server-matrix.sh`；修改 `verification/run-server-matrix.sh`（无头 CI 自动切换）；修改 `.github/workflows/ci.yml`、`.github/workflows/release.yml`（新增真实矩阵作业、fetch-depth 0、release publish 强制 needs）。
+- 文档与日志：`README.md`、`CHANGELOG.md`、`VERIFICATION.md`、`REMEDIATION_REPORT.md`、`verification/logs/README.md` 及 `verification/logs/r16-*`（15 个摘要/日志文件）；r15 16 个历史日志保留不改。
+
+### 构建/测试/静态检查/安全扫描结果（全部由入库源码实际执行）
+
+| 命令 | 原始结果摘要 | 日志 |
+|---|---|---|
+| Maven 3.10.0 + JDK21 `mvn -B -s .mvn/settings.xml clean verify` | **BUILD SUCCESS**；`Tests run: 283, Failures: 0, Errors: 0, Skipped: 0`；JaCoCo 10 组阈值通过；SpotBugs `BugInstance size is 0`；OSV 4 依赖 0 漏洞；LICENSE 通过；无 `must be unique` | `verification/logs/r16-m310-jdk21-verify.log` |
+| Maven 3.10.0 + JDK17 同命令 | **BUILD SUCCESS**；283 tests / 0/0/0；LICENSE 通过 | `verification/logs/r16-m310-jdk17-verify.log` |
+| Maven 3.9.16 + JDK21 同命令 | **BUILD SUCCESS**；283 tests / 0/0/0；LICENSE 通过 | `verification/logs/r16-m3916-jdk21-verify.log` |
+| JDK21 `./mvnw -B clean verify`、`./mvnw -v` | **BUILD SUCCESS**；283 tests；`./mvnw -v` 输出 Apache Maven 3.9.16；干净 HOME 下载经 SHA-512/SHA-256 校验 | `verification/logs/r16-mvnw-jdk21-verify.log`、`verification/logs/r16-mvnw-version.log`、`verification/logs/r16-mvnw-download-test.log` |
+| Maven 3.10.0 + JDK21 `mvn -B -s .mvn/settings.xml -Psecurity clean verify` | **BUILD SUCCESS**；283 tests；`SECURITY 严格档附加门禁通过：运行时依赖 4 项与 dependency-lock 冻结一致，0 个 SNAPSHOT，5 个入库二进制 SHA-256 校验通过`；SpotBugs Medium 0；OSV 0；LICENSE 通过 | `verification/logs/r16-m310-jdk21-security-verify.log` |
+| `mvn help:effective-pom` | `exec-maven-plugin` 声明 1 次，含 `verify-shaded-license`、`osv-vulnerability-scan`、`security-frozen-dependencies` 3 个 execution | `verification/logs/r16-effective-pom.txt` |
+| `bash verification/verify-license.sh target/XrWarp-2.3.5.jar` | `LICENSE 校验通过：target/XrWarp-2.3.5.jar`（NOTICE 2.3.5 与 pom 一致） | `verification/logs/r16-license-verify.log` |
+| `bash verification/security-scan.sh target/runtime-dependencies.txt` | `OSV 依赖漏洞扫描通过：4 个运行时依赖，0 个已知漏洞` | `verification/logs/r16-osv.log` |
+| `sha256sum -c verification/lgpl/SHA256SUMS` | `mariadb-java-client-3.5.11-sources.relocated.zip: OK` | `verification/logs/r16-lgpl-sha256.log` |
+| `bash verification/check-doc-paths.sh` | `无失效相对路径：README.md、VERIFICATION.md（已校验 134 个引用）` | `verification/logs/r16-doc-paths.log` |
+| `git ls-files | grep -E '\.(jar|zip)$'` | 3 个入库二进制：2 个固定 Paper API JAR + 1 个 LGPL relocated zip | `verification/logs/r16-tracked-binaries.txt` |
+
+最终可复现产物：`target/XrWarp-2.3.5.jar`，**5,799,786 字节**，SHA-256 `043a6eda01dcb3d5d8b216b7f1d30f53e0d8e6a75ac0a7758f922746529a83c0`（由 JDK21/JDK17 的 Maven 3.10.0 最终 clean verify 产物记录）。
+
+### 兼容矩阵结果
+
+| 环境 | 结果 | 证据 |
+|---|---|---|
+| Paper 26.4-71（官方固定 SHA-256，真实服务端 + mineflayer 无头机器人） | **全项 PASS**：真实 Paper API 签名断言 3 类；插件 `Enabling XrWarp v2.3.5`；机器人 `CiPaper264` 进服；首登提示“你已在新世界安家”+ JOIN 坐标 `53.50,-60.00,29.50`；未授权 OP `/xrwarpadmin`、`/xrwarp send` 拒绝；`/xrwarp` 用法可见；RTP 坐标 `[53.50,-60.00,29.50] -> [-13.50,-60.00,-12.50]`；RCON status、控制台 reload；授权 `grant.txt` 后 `/xrwarp send` 提交成功 | `verification/logs/r16-ci-server-matrix.log` |
+| Folia 26.3-31（官方固定 SHA-256，真实服务端 + 无头机器人） | **全项 PASS**：API 签名断言；插件加载；机器人 `CiFolia263` 进服；首登提示 + JOIN 坐标 `43.50,-60.00,55.50`；未授权 OP admin/send 拒绝；命令可见；RTP 坐标 `[43.50,-60.00,55.50] -> [1.50,-60.00,43.50]`；RCON/控制台与授权 send 全 PASS | `verification/logs/r16-ci-server-matrix.log` |
+| 跨服三节点 + 真实 Redis 7.2.5 | **PASS**：`A_SUCCESS=1 B_CONNECT=1 HLD=1 RES_OK=1 RES_FAIL=0 audit=SUCCESS early_result=deferred duplicate=settled-once nonholder=rejected timeout=once`；强密钥 HMAC-SHA256/常量时间/伪造/错密钥/过期/重放全部拒绝；弱密钥 4 例 fail-closed；真实 Redis `RedisBusRealServerTest` 2 tests 通过 | `verification/logs/r16-cross-server-matrix.log` |
+| JDK 17 / JDK 21 | **PASS**：Maven 3.10.0 clean verify 均 283 tests / 0/0/0 | `verification/logs/r16-m310-jdk17-verify.log`、`verification/logs/r16-m310-jdk21-verify.log` |
+| Maven 3.9.16 / 3.10.0 / Wrapper 3.9.16 | **PASS**：均 BUILD SUCCESS，`exec-maven-plugin` 声明 1 次，无 `must be unique` | `verification/logs/r16-m3916-jdk21-verify.log`、`verification/logs/r16-m310-jdk21-verify.log`、`verification/logs/r16-mvnw-jdk21-verify.log`、`verification/logs/r16-effective-pom.txt` |
+| 真实图形客户端矩阵 / Velocity 三节点代理 / 外部 MySQL 与真实领地插件 | **本轮未复跑**（本地测试服目录约 17 GB，`/tmp` 空间无法复制；本轮未改代理/存储/领地模块。不冒充本轮结果，历史 r14/r15 记录保留） | `VERIFICATION.md` 剩余风险 |
+
+### 回滚方案（按变更分组）
+
+本轮改动按可独立回滚的提交分组：核心经济与收费 RTP 恢复修复（P1-1、P3-1、P3-2、P3-3）一组；收费日志与 Paper API/命令限速及矩阵脚本（P2-1、P2-2、P2-3、P3-4）一组；文档与日志（P2-3、P2-4、P2-5）一组。具体提交哈希在推送后补充到本节与 `verification/logs/r16-github-actions-release.txt`；回滚时按对应提交 `git revert <提交>`，或仅回退某组文件（`git checkout <基线提交> -- <对应文件列表>`）并重跑 `mvn -B -s .mvn/settings.xml clean verify` 与 `bash verification/check-doc-paths.sh`。所有改动不涉及外部数据库结构迁移，回滚无需数据修复脚本；已写入的 `PaidRtpJournal` TSV 记录格式向后兼容。
+
+### 满分验收清单逐项证据（20 项）
+
+| # | 检查项 | 验收命令 | 证据与结论 |
+|---|---|---|---|
+| 1 | Maven 3.9.x 与 3.10.x 均可读取 pom，`exec-maven-plugin` 唯一声明且含全部 execution | 两个版本 `mvn -B -s .mvn/settings.xml clean verify`、`mvn help:effective-pom` | **通过**：`r16-m310-jdk21-verify.log`、`r16-m3916-jdk21-verify.log` 均 BUILD SUCCESS 283 tests；`r16-effective-pom.txt` 声明 1 次含 3 execution |
+| 2 | Wrapper 真正锁定并校验 Maven | `./mvnw -B clean verify`、`./mvnw -v` | **通过**：`r16-mvnw-version.log` 输出 Maven 3.9.16；`r16-mvnw-download-test.log` 干净 HOME 下载经 SHA-512/SHA-256 校验；`r16-mvnw-jdk21-verify.log` 283 tests |
+| 3 | 启动与关服主线程零文件/数据库/网络/经济调用，≤50ms | `mvn -B -s .mvn/settings.xml clean verify` | **通过**：`PluginStartupLifecycleTest`、`StartupMainThreadIoTest`、`PaidRtpRecoveryThreadAffinityTest` 在 `r16-m310-jdk21-verify.log` 全绿（慢盘/慢经济注入主线程回调阈值断言） |
+| 4 | 所有 Vault 调用只在主线程/实体线程；同 UUID 并发峰值 1 | 同上 | **通过**：`PaidRtpRecoveryThreadAffinityTest`、`EconomyBridgeLockTest` 全绿（IO 线程零 Vault 调用、同 UUID 串行）；`EconomyBridgeLockTest` 覆盖实例级锁 |
+| 5 | 异步线程与搜索线程零 Bukkit/第三方插件 API 调用 | 同上 | **通过**：`AsyncWorldLookupProbeTest`、`AsyncBukkitApiGuardTest` 在 r16 默认套件保留且全绿 |
+| 6 | 领地查询（含 WorldGuard）带线程归属断言 | 同上 | **通过**：`AsyncBukkitApiGuardTest` WorldGuard 非主线程/非区域线程拒绝断言在全绿套件内 |
+| 7 | 管理命令无阻塞查询（慢档案 5s 主线程 ≤50ms） | 同上 | **通过**：`AdminClearAsyncTest`、`AdminCommandJournalTest` 在 r16 默认套件全绿 |
+| 8 | 扣费未知提示与实际恢复一致 | 同上 | **通过**：`PaidRtpWithdrawUnknownTest` 7 项与 `PaidRtpRecoveryThreadAffinityTest` Folia 离线测试全绿（`r16-m310-jdk21-verify.log`）；源码无“按余额核对/自动退回”承诺 |
+| 9 | 收费 RTP 恢复可重试、可核验、可清理 | 同上 + 实机验证 | **通过**：`PaidRtpRecoveryThreadAffinityTest`（退避/上限告警）、`AdminCommandJournalTest`（权限拒绝/列出/终结）、`PaidRtpWithdrawUnknownTest`（有凭据自动退款、无凭据保留未决）全绿；`r16-ci-server-matrix.log` 真实服务端控制台 reload/RCON status 正常 |
+| 10 | 已成功传送记录不误退款 | 同上 | **通过**：`PaidRtpRecoveryThreadAffinityTest` 落点核对命中补 SUCCESS 且不退款断言全绿 |
+| 11 | 收费日志内存与文件有上限并可压缩 | 同上 | **通过**：`PaidRtpJournalRetentionTest` 3 项断言 10 万终态后索引 ≤4096、文件压缩、未决完整、压缩崩溃不丢未决（`r16-m310-jdk21-verify.log`） |
+| 12 | Redis TLS/ACL 与应答校验 fail-closed | 同上 + `bash verification/run-cross-server-matrix.sh` | **通过**：`RedisFailClosedTest`、`RedisTlsAndAclTest` 默认套件全绿；`r16-cross-server-matrix.log` 弱密钥/错密钥/错口令/错 ACL/越界 database 全 fail-closed |
+| 13 | 跨服协议安全不降级 | 同上 | **通过**：`r16-cross-server-matrix.log` 记录 HMAC-SHA256/常量时间/时间窗/nonce 去重/伪造/过期/重放拒绝；`r16-m310-jdk21-verify.log` 跨服协议测试全绿 |
+| 14 | 审计写入事务原子性 | 同上 | **通过**：`TransferRepositoryTransactionTest` 在 r16 默认套件全绿（失败零残留） |
+| 15 | 权限、补全与速率限制 | 同上 | **通过**：权限默认非 op/无权限补全为空/控制台 RCON 可在 `CommandTabTest`、`AdminCommandJournalTest`、`XrWarpCommandTest`（新增限流与窗口恢复）全绿；`r16-ci-server-matrix.log` 真实服务端未授权 OP 拒绝与控制台操作 PASS |
+| 16 | 玩家输入不注入颜色码/控制字符 | 同上 | **通过**：`MessagesPlaceholderInjectionTest` 在 r16 默认套件全绿 |
+| 17 | Paper 26 关键 API 经真实依赖或真实服务端验证 | CI 新增作业 / `bash verification/verify-paper-api.sh` | **通过**：`r16-ci-server-matrix.log` 记录对官方 Paper 26.4-71 内嵌 paper-api 的 3 类真实签名断言 PASS；`FirstJoinSpawnApiBindingTest`、`StartupEventBufferBindingTest` 绑定失败 WARNING + 降级全绿 |
+| 18 | 真实服务端/Redis/代理矩阵纳入 CI 或发布强制门禁 | CI 工作流 | **通过（配置与本地实跑）**：`.github/workflows/ci.yml` 含 `server-matrix`/`cross-server-matrix`；`release.yml` `publish needs [gate, server-matrix, cross-server-matrix]`；本地 `r16-ci-server-matrix.log` 与 `r16-cross-server-matrix.log` 全 PASS；GitHub Actions 实际运行记录待推送后补记（不冒充已运行） |
+| 19 | 文档无失效相对路径且历史不被回改 | `bash verification/check-doc-paths.sh` / `DocRelativePathTest` | **通过**：`r16-doc-paths.log` 输出“无失效相对路径：README.md、VERIFICATION.md（已校验 134 个引用）”；README 历史条目 220 项/71 类与 r15 记录保持原样 |
+| 20 | 依赖锁定、许可证与入库二进制完整 | `-Psecurity clean verify`、`verify-license.sh`、`security-scan.sh`、`sha256sum -c` | **通过**：`r16-m310-jdk21-security-verify.log` 冻结依赖 4 项一致/0 SNAPSHOT/5 个入库二进制 SHA-256 通过；`r16-license-verify.log` NOTICE 2.3.5 一致；`r16-osv.log` 0 漏洞；`r16-tracked-binaries.txt` 3 个 jar/zip 清单；`r16-lgpl-sha256.log` OK |
+
+### 剩余风险与阻塞说明
+
+- 本轮未重跑本地真实图形客户端矩阵（`/home/user/tools/server264` 约 17 GB，`/tmp` 空间不足无法复制），已以官方固定 SHA-256 的 Paper 26.4-71/Folia 26.3-31 真实服务端 + 无头机器人矩阵覆盖核心烟测（首登、命令、权限、RTP、跨服提交）；真实图形客户端证据保留 r15 历史记录，不冒充 r16 结果。
+- Velocity 三节点代理端到端、外部 MySQL/MariaDB、第三方真实领地插件本轮未复跑（本轮未改相关生产代码，历史证据保留），环境依赖属于外部限制。
+- GitHub Actions 上新增的 `server-matrix`/`cross-server-matrix` 作业与 release `needs` 门禁需推送后在真实 GitHub 环境运行验证；本地已用与 CI 相同脚本、相同官方固定服务端/Redis 实跑通过，不以入库日志代替 CI 门禁；Workflow 变更因 token 无 `workflow` scope 需经已登录 GitHub 网页上传落地。
+- 依赖外部网络的门禁（OSV、PaperMC 下载、mineflayer npm 包）均为失败关闭或 SHA-256/固定版本锁定，网络异常不会跳过门禁。
+
 ## 0.0.0-r15 第二轮 2.3.5 仓库 100 分验收整改（2026-12-23 r15）
 
 对象：`https://github.com/3368488233/XrWarp/` 默认分支 `main`，基线 `b24dd7f`，版本保持 2.3.5。本轮把仓库从 F 级 59.9/2 个阻断（P0-1 重复 `exec-maven-plugin` 致 Maven ≥3.10 无法读取项目；P0-2 启动 IO 线程直调 Vault 经济 API 并伪造 `OfflinePlayer` 代理）整改至 20 项验收清单全部具备可复现证据。公共 API、配置键、命令、权限节点与存储结构保持向后兼容；未删除现有测试，未跳过任何门禁，未伪造构建/矩阵/扫描结果。

@@ -1,0 +1,38 @@
+XrWarp 2.3.5 CI 无头服务端矩阵开始；工作目录 /tmp/xrwarp-ci-matrix.knGnFQ
+复用已校验服务端：Paper 26.4-71 (78efd34434bd…)
+复用已校验服务端：Folia 26.3-31 (c6c4db65d72c…)
+== [API] 真实 Paper 26.4 内嵌 API 签名断言 ==
+使用内嵌 paper-api：META-INF/libraries/io/papermc/paper/paper-api/26.4.build.71-alpha/paper-api-26.4.build.71-alpha.jar
+PASS io.papermc.paper.event.player.AsyncPlayerSpawnLocationEvent
+PASS io.papermc.paper.connection.PlayerConfigurationConnection
+PASS com.destroystokyo.paper.profile.PlayerProfile
+Paper 26.x 真实 API 签名断言通过
+===== [Paper-26.4] 启动真实服务端 (mc=26.4, port=44181, rcon=46553, player=CiPaper264) =====
+[Paper-26.4] PASS 插件加载/启用：[15:02:52 INFO]: [XrWarp] Enabling XrWarp v2.3.5
+[Paper-26.4] PASS 机器人进服 CiPaper264
+[Paper-26.4] PASS 首次进服落点：07:02:58 MSG [XrWarp] 你已在新世界安家，这里就是你的出生点。
+[Paper-26.4] PASS 首次进服坐标：53.50 -60.00 29.50（非默认出生点，位于矩阵范围）
+[Paper-26.4] PASS 未显式授权 OP 的 /xrwarpadmin 拒绝
+[Paper-26.4] PASS 未显式授权 OP 的 /xrwarp send 拒绝
+[Paper-26.4] PASS 命令可见性（/xrwarp 用法提示）
+RTP 坐标变化距离=79.08
+[Paper-26.4] PASS RTP 落点坐标变化：before=[53.50 -60.00 29.50] after=[-13.50 -60.00 -12.50]
+[Paper-26.4] PASS 控制台/RCON 执行 xrwarpadmin status
+[Paper-26.4] PASS 控制台执行 xrwarpadmin reload：[15:03:13 INFO]: [XrWarp] 配置、点池、领地 provider、跨服通道已重载；storage 段修改需要重启
+[Paper-26.4] PASS 显式授权后 /xrwarp send 提交：07:03:15 MSG [XrWarp] 已把 CiPaper264 提交传送到 server-2
+[Paper-26.4] 全部烟测项 PASS；日志 /tmp/xrwarp-ci-logs-final/Paper-26.4-/
+===== [Folia-26.3] 启动真实服务端 (mc=26.3, port=40301, rcon=55147, player=CiFolia263) =====
+[Folia-26.3] PASS 插件加载/启用：[15:03:40 INFO]: [XrWarp] Enabling XrWarp v2.3.5
+[Folia-26.3] PASS 机器人进服 CiFolia263
+[Folia-26.3] PASS 首次进服落点：07:03:45 MSG [XrWarp] 你已在新世界安家，这里就是你的出生点。
+[Folia-26.3] PASS 首次进服坐标：43.50 -60.00 55.50（非默认出生点，位于矩阵范围）
+[Folia-26.3] PASS 未显式授权 OP 的 /xrwarpadmin 拒绝
+[Folia-26.3] PASS 未显式授权 OP 的 /xrwarp send 拒绝
+[Folia-26.3] PASS 命令可见性（/xrwarp 用法提示）
+RTP 坐标变化距离=43.68
+[Folia-26.3] PASS RTP 落点坐标变化：before=[43.50 -60.00 55.50] after=[1.50 -60.00 43.50]
+[Folia-26.3] PASS 控制台/RCON 执行 xrwarpadmin status
+[Folia-26.3] PASS 控制台执行 xrwarpadmin reload：[15:03:53 INFO]: [XrWarp] 配置、点池、领地 provider、跨服通道已重载；storage 段修改需要重启
+[Folia-26.3] PASS 显式授权后 /xrwarp send 提交：07:03:55 MSG [XrWarp] 已把 CiFolia263 提交传送到 server-2
+[Folia-26.3] 全部烟测项 PASS；日志 /tmp/xrwarp-ci-logs-final/Folia-26.3-/
+CI 服务端矩阵全部 PASS（Paper 26.4-71 + Folia 26.3-31）；日志目录：/tmp/xrwarp-ci-logs-final
