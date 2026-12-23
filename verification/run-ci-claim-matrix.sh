@@ -207,6 +207,9 @@ archive_provider_logs() {
   cp "$server/plugins/XrWarp/paid-rtp-journal.tsv" "$dest/" 2>/dev/null || true
 }
 
+EXECUTED_PROVIDERS=""
+SKIPPED_PROVIDERS=""
+
 run_provider() {
   local provider="$1"
   local created_id="TestClaim"
@@ -223,6 +226,7 @@ run_provider() {
       if ! resolve_lands; then
         echo "[claim:lands] SKIP 需用户授权 JAR（设置 XRS_LANDS_JAR 或以已授权本地 JAR 运行）" | tee -a "$SUMMARY"
         echo "SKIP provider=lands reason=licensed_jar_unavailable" >> "$LOG_ROOT/skipped.txt"
+        SKIPPED_PROVIDERS="${SKIPPED_PROVIDERS:+$SKIPPED_PROVIDERS }lands"
         return 0
       fi
       extra_jars=("$LANDS_JAR:Lands.jar");;
@@ -456,12 +460,17 @@ PY
   wait "$SERVER_PID" 2>/dev/null || true
   SERVER_PID=""
   archive_provider_logs "$provider" "$SERVER"
+  EXECUTED_PROVIDERS="${EXECUTED_PROVIDERS:+$EXECUTED_PROVIDERS }$provider"
 }
 
 for provider in $providers; do
   run_provider "$provider"
 done
-echo "真实领地插件查询矩阵 PASS（providers=${providers}）；日志目录：$LOG_ROOT" | tee -a "$SUMMARY"
+if [ -n "$SKIPPED_PROVIDERS" ]; then
+  echo "真实领地插件查询矩阵完成：executed=${EXECUTED_PROVIDERS}；skipped=${SKIPPED_PROVIDERS}（reason=licensed_jar_unavailable，见 skipped.txt）；日志目录：$LOG_ROOT" | tee -a "$SUMMARY"
+else
+  echo "真实领地插件查询矩阵 PASS（providers=${EXECUTED_PROVIDERS}）；日志目录：$LOG_ROOT" | tee -a "$SUMMARY"
+fi
 
 # 默认全量入口同时执行真实第三方 Vault 提供者矩阵（EssentialsX + 独立 SPI 提供者），
 # 使现有 CI/Release 的 claim-matrix 作业自动覆盖该类边界，不依赖额外 workflow。
