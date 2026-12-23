@@ -1,1 +1,25 @@
-待本轮构建/发布后补记
+# r19 GitHub Actions CI 证据（main @ 0e7e2058a4ce3070d0a5a907346870ea69302541）
+# Run: https://github.com/3368488233/XrWarp/actions/runs/51374635823 （CI，event=push，head_sha=0e7e2058a4ce3070d0a5a907346870ea69302541）
+# 结果：run_attempt=2 completed success（全部 9 个作业 success）
+# 说明：attempt=1 中 8 个作业 success，仅 server-matrix 作业失败：Folia 26.3 机器人收到 OP 后的 declare_commands 包解析异常
+#   （mineflayer/protodef "array size is abnormally large, not reading: 115803713"），导致机器人未收到聊天应答并 keepAlive 超时；
+#   同提交本地重跑 run-ci-server-matrix.sh（Paper 26.4-71 + Folia 26.3-31）全 PASS；GitHub rerun-failed-jobs（attempt=2）通过。
+# attempt=2 作业结果：
+#   Verify & Security (JDK 17, Maven system-3.10.0) success
+#   Verify & Security (JDK 21, Maven system-3.10.0) success
+#   Verify & Security (JDK 17, Maven wrapper-3.9.16) success
+#   Verify & Security (JDK 21, Maven wrapper-3.9.16) success
+#   Bundled Minecraft protocol data reproducibility success
+#   Real Paper 26.4 / Folia 26.3 headless server matrix success
+#   Real WorldGuard claim provider query matrix success
+#   Redis three-node cross-server security matrix success
+#   External MySQL 8.4 / MariaDB 11.4 storage smoke success
+# attempt=2 claim 作业（job 158734976408）日志关键结果：
+#   公开五插件全部 PASS：worldguard towny griefprevention residence redprotect（每个均加载/建领地/覆盖拒绝 RTP/删领地后 RTP 成功）
+#   [claim:lands] SKIP 需用户授权 JAR（设置 XRS_LANDS_JAR 或以已授权本地 JAR 运行）
+#   summary：真实领地插件查询矩阵完成：executed=worldguard towny griefprevention residence redprotect；
+#            skipped=lands（reason=licensed_jar_unavailable，见 skipped.txt）
+#   Vault 矩阵全 PASS：essentials、spi-true-bool-charged-refund、spi-notcharged-enum-failed、spi-unknown-retain-pending
+# artifacts：claim-matrix-logs、server-matrix-logs、cross-server-matrix-logs、storage-smoke-logs、mcdata 重建日志（无独立上传）、
+#   jacoco × 4、verification-logs × 4（API 返回 13 项，含 attempt=1 的旧 server-matrix-logs 10,549 字节）
+# 备注：公开 CI 不携带 Lands 付费授权 JAR，因此 Lands 只显示诚实 SKIP，不冒充执行；Lands 9.3.0 本地授权 JAR 实跑证据见 r19-claim-matrix.log。

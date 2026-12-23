@@ -1,1 +1,23 @@
-待本轮构建/发布后补记
+# r19 GitHub Release 证据（tag v2.3.5 → 代码提交 0e7e2058a4ce3070d0a5a907346870ea69302541）
+# Release workflow Run: https://github.com/3368488233/XrWarp/actions/runs/51377373754 （Release，event=push tag v2.3.5）
+# 结果：completed success（7 个门禁作业 + Build and publish release 全部 success）
+# 门禁作业：
+#   Bundled Minecraft protocol data reproducibility gate success
+#   Real Paper 26.4 / Folia 26.3 headless server matrix gate success
+#   Tests / Security / License gate (JDK 17) success
+#   Tests / Security / License gate (JDK 21) success
+#   Redis three-node cross-server security matrix gate success
+#   Real WorldGuard claim provider query matrix gate success
+#   External MySQL 8.4 / MariaDB 11.4 storage smoke success
+#   Build and publish release success（job 158742925723）
+# Release id：494866776；URL：https://github.com/3368488233/XrWarp/releases/tag/v2.3.5
+# 发布时间：2026-12-23T16:14:52Z
+# 资产（GitHub API digest 与本地下载 sha256sum -c 均通过）：
+#   XrWarp-2.3.5.jar            资产 id 929042775，5,823,499 字节，SHA-256 e0e1aaae03f58d2f9cb179f739acadf2a70c7d06043b73f66fad975f2af58e17
+#   XrWarp-source-2.3.5.zip     资产 id 929042774，7,835,092 字节，SHA-256 cd679e9aef6a139c880c1a1775a0cc03c4bc2653f2ce5318ebc99d632f902de8
+#   SHA256SUMS.txt              资产 id 929042776，173 字节，SHA-256 11b1829acb8ca44e259ba00cc90cc385b00bf5c307542288e2cda5bb1045273a
+# 本地校验：sha256sum -c 两项 OK；bash verification/verify-license.sh <下载的 XrWarp-2.3.5.jar> 输出“LICENSE 校验通过”。
+# Release claim 门禁日志关键结果：公开五插件全部 PASS；[claim:lands] SKIP 需用户授权 JAR；
+#   summary：真实领地插件查询矩阵完成：executed=worldguard towny griefprevention residence redprotect；
+#            skipped=lands（reason=licensed_jar_unavailable，见 skipped.txt）；Vault 四场景全部 PASS。
+# 文档说明：后续文档/日志同步提交仅修改 Markdown/日志，不改源代码与资源；同一源码提交的 Release 重新运行见最终补记。

@@ -47,4 +47,14 @@ JAR 大小：5826358，SHA-256：d1547eeee0f2ecf84dd7190e26b93badee2de0b3c292319
 [INFO] BUILD SUCCESS
 [INFO] Total time:  1.148 s
 产物：/tmp/jitpack-consumer/target/classes/demo/ConsumerProvider.class (550 字节)
-最终发布 tag v2.3.5 的 JitPack 构建与消费者验证记录见 r19-github-actions-release.txt / VERIFICATION.md 第 0.0.0-r19 节。
+最终公共坐标与 JitPack tag 复验（2026-12-23 UTC）：
+- 旧 tag v2.3.5 在 JitPack 缓存了 r18 提交 d9090d5 的失败构建（build.log: Start Wed Dec 23 13:45:23 UTC 2026；Java 1.8；Compilation failure），JitPack API 状态 Error；未登录 JitPack 无法删除该旧失败缓存（无 JitPack 账号会话），因此不能把 v2.3.5 当作可用公共坐标。
+- 改为向 0e7e2058a4ce3070d0a5a907346870ea69302541 推送新 tag 2.3.5-r19（不触发 GitHub Release workflow 的 v* 过滤），JitPack 对该 tag 构建成功：
+  API：https://jitpack.io/api/builds/com.github.3368488233/XrWarp/2.3.5-r19 -> status=ok, commit=0e7e2058a4ce3070d0a5a907346870ea69302541, jdk=17
+  POM：https://jitpack.io/com/github/3368488233/XrWarp/2.3.5-r19/XrWarp-2.3.5-r19.pom -> HTTP 200，22,175 字节，<version>2.3.5-r19</version>，paper-api scope=provided
+  JAR：https://jitpack.io/com/github/3368488233/XrWarp/2.3.5-r19/XrWarp-2.3.5-r19.jar -> HTTP 200，5,829,063 字节，SHA-256 a17c87245ab274eb6b179f29390bd53ff4b2e27bbb6c70b2d38ae5b0fe64d041
+  build.log：BUILD SUCCESS（JDK17，./mvnw -B -DskipTests -Dexec.skip=true install）
+- 外部消费者工程 /tmp/jitpack-consumer 改为 dependency=com.github.3368488233:XrWarp:2.3.5-r19 scope=provided；干净本地仓库 /tmp/jitpack-consumer-repo3：
+  mvn -B -U -Dmaven.repo.local=/tmp/jitpack-consumer-repo3 compile -> BUILD SUCCESS（1:10），下载 jitpack.io POM/JAR 并编译 WithdrawalQuery 实现；
+  mvn -B -o -Dmaven.repo.local=/tmp/jitpack-consumer-repo3 compile -> BUILD SUCCESS（1.148s）；产物 target/classes/demo/ConsumerProvider.class 550 字节。
+- 公共文档坐标统一为 com.github.3368488233:XrWarp:2.3.5-r19（仓库 https://jitpack.io）；v2.3.5 tag 的旧缓存失败为 JitPack 外部缓存边界，已在 VERIFICATION.md 如实记录。

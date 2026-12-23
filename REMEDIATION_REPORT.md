@@ -13,7 +13,7 @@
 - **WAL 磁盘 `fsync` 调用方硬上界**：`PaidRtpJournal` 新增 `DEFAULT_WRITE_TIMEOUT_MILLIS = 5000`、第 8 参包级超时构造（旧构造保留）、`writeTimeouts`/`lastWriteTimeoutAt`/`writeTimeoutCount()`/`lastWriteTimeoutAt()`；`enqueueAppend`/`flush`/`compact` 统一通过 `CompletableFuture.orTimeout` 有界完成；超时调用 `onWriteTimeout` 置 `available=false` 进入 fail-closed、首次中文 `SEVERE` 告警（含“超时”“fail-closed”）与后续计数 WARNING，`compactionStatusLine()` 追加超时次数/最近超时时间/上界；之后所有收费状态写入口立即失败且不改内存状态，超时 writer 任务不再触发压缩副作用。`PaidRtpJournalRetentionTest` 扩至 8 项（新增 `stalledWalWriteTimesOutAtHardBoundAndFailsClosed`）。JVM 无法强杀内核 `fsync` 线程（daemon），但调用方业务 Future 有界且后续写入失败关闭。
 - **六个领地插件真实矩阵**：`verification/run-ci-claim-matrix.sh` 支持 `XRS_CLAIM_PROVIDERS=all` 覆盖 WorldGuard 7.0.22（+WorldEdit 7.4.7-beta-01）、Towny 0.103.2.0、GriefPrevention 16.18.8、Residence 6.0.4.2（+CMILib 1.6.1.5）、RedProtect 8.1.4 与 Lands 9.3.0；固定全部公开插件下载 SHA-512/SHA-256，Lands 用本地授权 JAR 并固定 SHA-512 校验，公开 CI 无授权时明确 `SKIP provider=lands reason=licensed_jar_unavailable` 写 `skipped.txt`/summary；`MatrixGrantPlugin` 新增 Towny/GP/Residence/RedProtect/Lands 真实创建/删除与 RedProtect 异步建区轮询；`XRS_CLAIM_LIBRARIES_SEED` 支持复用本地依赖缓存。
 - **第三方 Vault 提供者真实矩阵与晚注册修复**：新增 `verification/vault-matrix-plugin/`（独立插件类加载器、`depend: [Vault, XrWarp]`、`AbstractEconomy` + `WithdrawalQuery`）、`verification/build-vault-matrix-plugin.sh`、`verification/run-ci-vault-matrix.sh`；真实 Paper 26.4-71 + Vault 1.7.3 + EssentialsX 2.22.1 固定校验，四场景 essentials / spi-true / spi-notcharged / spi-unknown 全部 PASS；修复矩阵发现的真实缺陷：`depend: [XrWarp]` 提供者晚于 XrWarp 注册 Vault 经济服务时未检测；`XrWarpPlugin` 监听 `ServiceRegisterEvent` 并在 `completeStartup` 重试 `economy.reload()`。`run-ci-claim-matrix.sh` 默认 all 入口自动执行 Vault 矩阵，CI/Release 现有 `claim-matrix` 作业无需改 workflow 即覆盖。
-- **SPI 公共 Maven 仓库（JitPack）**：新增根 `jitpack.yml`（JDK17，`./mvnw -B -DskipTests -Dexec.skip=true install` 发布原始 POM；避免默认 verify 的镜像 python3 版本问题与 package 导致 JitPack 扁平化 POM 问题）；公共坐标 `com.github.3368488233:XrWarp:v2.3.5`，仓库 `https://jitpack.io`；外部消费者干净本地仓库 `provided` 依赖编译通过；同步 `WithdrawalQuery` javadoc、`config.yml` 注释与 README。
+- **SPI 公共 Maven 仓库（JitPack）**：新增根 `jitpack.yml`（JDK17，`./mvnw -B -DskipTests -Dexec.skip=true install` 发布原始 POM；避免默认 verify 的镜像 python3 版本问题与 package 导致 JitPack 扁平化 POM 问题）；公共坐标 `com.github.3368488233:XrWarp:2.3.5-r19`，仓库 `https://jitpack.io`；外部消费者干净本地仓库 `provided` 依赖编译通过；同步 `WithdrawalQuery` javadoc、`config.yml` 注释与 README。
 - **本地 MariaDB 11.4 实测**：MariaDB 11.4.14 官方包（SHA-256 `6fa13ea11d07a53ae4795c8c3736dc5aa99c2ef22ece754cff07363dc1faba0d` 与官方 REST 校验一致），本地 3308 实例 `SELECT VERSION()`=`11.4.14-MariaDB`；`run-ci-storage-smoke.sh` 对 MySQL 8.4.7（3306）与 MariaDB 11.4.14（3308）均 PASS。
 - **文档/日志同步**：`README.md`、`VERIFICATION.md`、`REMEDIATION_REPORT.md`、`CHANGELOG.md`、`verification/logs/README.md` 与 `verification/logs/r19-*`。
 
@@ -53,7 +53,7 @@
 
 - **本地真实领地六插件矩阵（Paper 26.4-71）**：WorldGuard 7.0.22（+WorldEdit 7.4.7-beta-01）、Towny 0.103.2.0、GriefPrevention 16.18.8、Residence 6.0.4.2（+CMILib 1.6.1.5）、RedProtect 8.1.4、Lands 9.3.0（本地已授权 JAR）全部 **PASS**；每项均真实加载、provider 可用、领地内 `/xrwarp rtp` 拒绝且坐标不变、删领地后 RTP 成功且坐标变化（`verification/logs/r19-claim-matrix.log`）。
 - **第三方 Vault 提供者真实矩阵（Paper 26.4-71 + Vault 1.7.3）**：EssentialsX 2.22.1 扣费/余额不足 PASS；第三方 PluginClassLoader SPI 提供者 `spi-true`（`Boolean.TRUE`+`charged`→凭据留痕→`REFUNDED` 余额恢复）、`spi-notcharged`（`NOT_CHARGED`→`FAILED` 不退款）、`spi-unknown`（保留 `BEGIN` 未决不存款）全部 **PASS**（`verification/logs/r19-vault-matrix.log`）。
-- **SPI 公共 Maven 坐标**：`com.github.3368488233:XrWarp:v2.3.5` @ `https://jitpack.io`；JitPack 原始 POM 下载与外部消费者编译 `BUILD SUCCESS`（`verification/logs/r19-jitpack-consumer.log`；最终 tag 记录见发布日志）。
+- **SPI 公共 Maven 坐标**：`com.github.3368488233:XrWarp:2.3.5-r19` @ `https://jitpack.io`（tag `2.3.5-r19` → `0e7e205`；旧 tag `v2.3.5` 在 JitPack 缓存 r18 失败构建无法删除，故使用新 tag 公共坐标）；JitPack 原始 POM（`paper-api` provided）、JAR 下载与外部消费者在线/离线编译 `BUILD SUCCESS`（`verification/logs/r19-jitpack-consumer.log`）。
 - **外部数据库**：MySQL 8.4.7（本地 3306）与 MariaDB 11.4.14（本地 3308）`MySqlRealServerTest` 1 test ×2 PASS，`schema=OK migration_revision=OK first_join=PENDING+DONE cross_server_audit=SUCCESS`（`verification/logs/r19-storage-smoke.log`）；CI `storage-smoke` 仍以官方 `mysql:8.4` / `mariadb:11.4` service 真实执行。
 - **WAL 硬超时**：`PaidRtpJournalRetentionTest` 8 项（含 `stalledWalWriteTimesOutAtHardBoundAndFailsClosed`）全绿；`clean verify` 303 tests 全绿（`verification/logs/r19-m310-jdk21-verify.log`）。
 
@@ -61,7 +61,7 @@
 
 - **Lands 9.3.0 公共 CI 分发**：付费商业授权 JAR 不能随公开仓库/公共 CI 分发，公开 CI 对其明确 SKIP 并写 `skipped.txt`/summary，不冒充执行；本地合法授权 JAR 已实跑 PASS，自托管 CI 可通过 `XRS_LANDS_JAR` 纳入。该校验边界由第三方许可决定，不是代码未实现。
 - **内核 `fsync` 线程**：JVM 不能强行取消已阻塞于 OS 内核的 `fsync` 线程；r19 对调用方全部业务 Future 提供 5000ms 硬超时并 fail-closed 拒绝后续写入，daemon 线程不阻止 JVM/关服，超时可观测。
-- **JitPack 外部服务**：公共坐标依赖 JitPack 构建/缓存服务；如上游不可用可按 README 使用 Release JAR 本地 `install-file`，类与坐标版本一致；最终 tag 构建记录见 `verification/logs/r19-github-actions-release.txt`。
+- **JitPack 外部服务与旧 tag 缓存**：公共坐标 `2.3.5-r19` 依赖 JitPack 构建/缓存服务；旧 `v2.3.5` tag 缓存失败需登录 JitPack 删除，本轮无会话无法清理，已在文档如实说明并统一使用 `2.3.5-r19`；如上游不可用可按 README 使用 Release JAR 本地 `install-file`，类与坐标版本一致；构建记录见 `verification/logs/r19-jitpack-consumer.log`。
 
 ### 6. 回滚方案
 
