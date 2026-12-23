@@ -1,0 +1,12 @@
+2.3.5 r15 GitHub Actions 发布记录（2026-12-23）
+代码提交: 7046452 fix: 完成 XrWarp 2.3.5 第二轮 100 分验收整改（P0-1/P0-2、P1-1~4、P2-1~5、P3-1~2）
+CI workflow 提交: 4668774 ci: 增加 Maven 3.10.0 矩阵、哈希校验与日志 artifact（P0-1/P2-2）
+tag: v2.3.5 -> 4668774eb8f6e3bce3db6b5fd5fc1fdebba3f27f
+CI run: 51240759448 completed success (JDK17/21 x Maven wrapper-3.9.16/system-3.10.0 四矩阵全部 success)
+Release run: 51241370594 completed success (Tests/Security/License gate JDK17+JDK21 + Build and publish release success)
+Release id: 493980687
+Release URL: https://github.com/3368488233/XrWarp/releases/tag/v2.3.5
+Assets:
+  XrWarp-2.3.5.jar 5785812 bytes sha256 026151fd408eff0e16b0f7c7091bd4a9a0be46e623a30d319aeeab1a2c55395b
+  XrWarp-source-2.3.5.zip 6912172 bytes sha256 69f860f75ee004e8e54ba70e11c496fc81bb28ead6bfc1078f721f3de680becc
+  SHA256SUMS.txt 173 bytes sha256 9b42f66078ae24e38dae6fe61fd034dfb8132e5ae11e51277e852629de3dc2b9

@@ -11,7 +11,7 @@
 - **P0-1**：`pom.xml` 唯一 `exec-maven-plugin`（合并原 361/517 两处声明，保留 `verify-shaded-license`、`osv-vulnerability-scan`，新增 `security-frozen-dependencies`），修正缩进与 `</plugins>`；`mvnw` 真正锁定 Maven 3.9.16（仅精确匹配版本时复用系统 mvn，否则按 `distributionUrl` 下载并校验 SHA-512/SHA-256 后解压），`.mvn/wrapper/maven-wrapper.properties` 增加校验和；CI 增加 Maven 3.10.0 矩阵与哈希校验、LGPL 校验与日志 artifact 上传。
 - **P0-2/P1-2**：`PaidRtpRecovery` 改为异步状态机：IO 只扫描/WAL 落盘；落点核对与 Vault 调用经 `scheduler.runGlobal`/`runAtEntity` 回主线程/实体线程，删除动态代理 `OfflinePlayer`，使用 `Bukkit.getOfflinePlayer(uuid)` + `EconomyBridge` 按 UUID 条带锁（64 把 `ReentrantLock`）；PAID 离线/异常保留未决，在线且命中补写 SUCCESS 不退款；`XrWarpPlugin` 启动 IO 不再直接调用恢复/经济 API。
 - **P1-1/P1-3/P1-4**：恢复重试接入真实调用链（200/400/800/1600/3200 ticks，上限 5 次，达上限 SEVERE 指向 journal 并停止）；新增 `/xrwarpadmin journal [list|resolve ...]`（权限/控制台/RCON/tab/参数校验，人工终结写 `manual:` 凭据）；`RedisBus` 校验 AUTH/SELECT/SUBSCRIBE/PUBLISH 应答，协议错误 fail-closed 输出 WARNING 并拒绝跨服发送；`SafetyGate.wgAllows` 经 `ClaimRegistry.claimAtProviderGuarded` 守卫，`WorldGuardProvider.claimAt` 入口断言线程归属。
-- **P2/P3**：`security` profile 通过 `verification/security-frozen-check.sh` 执行真实冻结依赖/无 SNAPSHOT/二进制 SHA-256 门禁；`verification/lgpl/SHA256SUMS` 锁定 LGPL zip；`verification/logs` 由 519 文件/12 MB 清理为 15 文件/468 KB（含索引 README），原始日志由 CI artifact 上传；README 历史 2026-12-21 条目保持 220 项/71 类不回改，当前条目标注 r15 实测值 269/84；新增行为级线程探针测试（`PaidRtpRecoveryThreadAffinityTest`、`AdminCommandJournalTest`、`RedisFailClosedTest`、`AsyncWorldLookupProbeTest` 等）；`SpotPoolManager` 世界缓存由全局/启动期刷新，异步路径零 `Bukkit.getWorld`。
+- **P2/P3**：`security` profile 通过 `verification/security-frozen-check.sh` 执行真实冻结依赖/无 SNAPSHOT/二进制 SHA-256 门禁；`verification/lgpl/SHA256SUMS` 锁定 LGPL zip；`verification/logs` 由 519 文件/12 MB 清理为 16 文件/472 KB（含索引 README），原始日志由 CI artifact 上传；README 历史 2026-12-21 条目保持 220 项/71 类不回改，当前条目标注 r15 实测值 269/84；新增行为级线程探针测试（`PaidRtpRecoveryThreadAffinityTest`、`AdminCommandJournalTest`、`RedisFailClosedTest`、`AsyncWorldLookupProbeTest` 等）；`SpotPoolManager` 世界缓存由全局/启动期刷新，异步路径零 `Bukkit.getWorld`。
 
 ### 自动化门禁真实结果（全部由入库源码实际执行）
 
@@ -52,7 +52,14 @@
 - `PluginStartupLifecycleTest` 的 <=50ms 断言在经过一次同 JVM 预热后测量（实测 2ms）；未预热 JVM 首次装载类可能产生一次性数十毫秒类加载/JIT 开销，该开销不属于磁盘/数据库/经济阻塞，但会体现在生产冷启动绝对 wall time 中（实服矩阵启动正常，无插件异常/ThreadAccess）。
 - 真实客户端矩阵与跨服矩阵在共享图形/本机环境执行；本次未重跑 Velocity 三节点代理端到端、外部 MySQL/MariaDB 与真实领地插件集成，外部提供者兼容性由既有测试与历史实机记录覆盖，不作为本轮新证据。
 - OSV 扫描依赖外部网络；本轮一次通过，若网络异常会按 `security-scan.sh` 失败关闭而非跳过。
-- `verification/logs` 已按 P2-2 清理为当前轮摘要日志（468 KB/15 文件）；历史章节引用的旧日志不再随 main 入库，可按索引 README 的说明从历史提交或 CI artifact 追溯。
+- `verification/logs` 已按 P2-2 清理为当前轮摘要日志（472 KB/16 文件）；历史章节引用的旧日志不再随 main 入库，可按索引 README 的说明从历史提交或 CI artifact 追溯。
+
+### GitHub CI 与发布（2026-12-23 r15）
+
+- 代码提交 `7046452 fix: 完成 XrWarp 2.3.5 第二轮 100 分验收整改（P0-1/P0-2、P1-1~4、P2-1~5、P3-1~2）`；CI workflow 提交 `4668774 ci: 增加 Maven 3.10.0 矩阵、哈希校验与日志 artifact（P0-1/P2-2）`（本地 token 无 workflow scope，经已登录 GitHub 网页上传后 pull 合入）。
+- CI run `51240759448` **completed success**：JDK 17/21 × Maven wrapper-3.9.16/system-3.10.0 四矩阵全部 success，包含 LGPL SHA-256 校验、默认与 `-Psecurity` clean verify、Maven 3.10.0 日志无 `must be unique` 断言、artifact 上传。
+- tag `v2.3.5` 重新指向 `4668774eb8f6e3bce3db6b5fd5fc1fdebba3f27f`（旧 Release id 493231666 与旧 tag 已删除后重建）；Release run `51241370594` **completed success**（JDK17/JDK21 security gate + Build and publish release），新 Release id **493980687**。
+- 发布资产已核对：`XrWarp-2.3.5.jar` 5,785,812 字节 SHA-256 `026151fd408eff0e16b0f7c7091bd4a9a0be46e623a30d319aeeab1a2c55395b`（与本地最终构建 JAR 字节一致）；`XrWarp-source-2.3.5.zip` 6,912,172 字节 SHA-256 `69f860f75ee004e8e54ba70e11c496fc81bb28ead6bfc1078f721f3de680becc`；`SHA256SUMS.txt` SHA-256 `9b42f66078ae24e38dae6fe61fd034dfb8132e5ae11e51277e852629de3dc2b9`。记录见 `verification/logs/r15-github-actions-release.txt`。
 
 ## 0.0.0 2.3.5 仓库 100 分验收整改（P0/P1/P2/P3，2026-12-23）
 
