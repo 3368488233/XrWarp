@@ -65,7 +65,7 @@ XrWarp 是面向 Paper / Folia 的进服落点与随机传送插件：首次进�
 
 ## 构建
 
-要求：JDK 17 或 JDK 21；支持 Maven 3.9.x（含 3.9.16 验收基线）与 Maven 3.10.x（含 3.10.0 及以上稳定版）直接执行 `mvn -B clean verify`。仓库提供 Maven Wrapper `./mvnw`，**锁定 Maven 3.9.16**：仅当系统 mvn 版本精确等于 3.9.16 时复用，否则按 `.mvn/wrapper/maven-wrapper.properties` 下载官方发行包并校验 SHA-512 与 SHA-256 后解压使用，同时强制使用 `.mvn/settings.xml` 空镜像配置。默认产出 `target/XrWarp-2.3.5.jar`（Java 17 字节码，约 5.7 MB）。
+要求：JDK 17 或 JDK 21；支持 Maven 3.9.x（含 3.9.16 验收基线）与 Maven 3.10.x（含 3.10.0 及以上稳定版）直接执行 `mvn -B clean verify`。仓库提供 Maven Wrapper `./mvnw`，**锁定 Maven 3.9.16**：仅当系统 mvn 版本精确等于 3.9.16 时复用，否则按 `.mvn/wrapper/maven-wrapper.properties` 下载官方发行包（Maven Central 429 时退避重试，仍失败则按序尝试 Apache 官方 `archive.apache.org`/`dlcdn.apache.org` 镜像，任何来源下载后都校验 SHA-512 与 SHA-256 才解压）并强制使用 `.mvn/settings.xml` 空镜像配置。默认产出 `target/XrWarp-2.3.5.jar`（Java 17 字节码，约 5.7 MB）。
 
 > **镜像约束**：`pom.xml` 通过本地 `file://${project.basedir}/third_party/maven-repo`（仓库 id `xrwarp-pinned`）解析固定 Paper API。若在 `~/.m2/settings.xml` 使用 `<mirrorOf>*</mirrorOf>`，必须排除 `xrwarp-pinned`（例如 `<mirrorOf>*,!xrwarp-pinned</mirrorOf>`），否则全局镜像会拦截该本地仓库并导致构建失败；`./mvnw` 已自动改用无镜像的 `.mvn/settings.xml` 规避此问题。
 

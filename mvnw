@@ -84,8 +84,42 @@ else
       *.tar.gz) ARCHIVE="$TMPDIR_DL/maven.tar.gz" ;;
       *) echo "ERROR: 不支持的 Maven 归档格式：$URL" >&2; exit 1 ;;
     esac
-    echo "Downloading Maven $MAVEN_VERSION from $URL" >&2
-    curl -fsSL --retry 3 --retry-delay 2 -o "$ARCHIVE" "$URL"
+    download_file() {
+      local url="$1" output="$2"
+      curl -fsSL --connect-timeout 20 --max-time 240 -o "$output" "$url"
+    }
+    download_with_retry() {
+      local url="$1" output="$2" attempt delay=4
+      for attempt in 1 2 3; do
+        if download_file "$url" "$output"; then return 0; fi
+        if [ "$attempt" -lt 3 ]; then
+          echo "WARNING: Maven 下载失败（可能为 HTTP 429/网络抖动），${delay} 秒后重试：$url" >&2
+          sleep "$delay"
+          delay=$((delay * 2))
+        fi
+      done
+      return 1
+    }
+    FILE="$(basename "${URL%%\?*}")"
+    DOWNLOADED=0
+    CANDIDATES="$URL"
+    case "$URL" in
+      *.zip) ;;
+      *.tar.gz) ;;
+      *) echo "ERROR: 不支持的 Maven 归档格式：$URL" >&2; exit 1 ;;
+    esac
+    APACHE_ARCHIVE_URL="https://archive.apache.org/dist/maven/maven-3/$MAVEN_VERSION/binaries/$FILE"
+    APACHE_CDN_URL="https://dlcdn.apache.org/maven/maven-3/$MAVEN_VERSION/binaries/$FILE"
+    for CANDIDATE in "$URL" "$APACHE_ARCHIVE_URL" "$APACHE_CDN_URL"; do
+      [ -n "$CANDIDATE" ] || continue
+      echo "Downloading Maven $MAVEN_VERSION from $CANDIDATE" >&2
+      if download_with_retry "$CANDIDATE" "$ARCHIVE"; then
+        DOWNLOADED=1
+        break
+      fi
+      echo "WARNING: Maven 下载地址失败，尝试下一官方地址：$CANDIDATE" >&2
+    done
+    [ "$DOWNLOADED" = "1" ] || { echo "ERROR: 所有官方 Maven 下载地址均失败：$URL" >&2; exit 1; }
     verify_archive "$ARCHIVE"
     mkdir -p "$TMPDIR_DL/extract"
     case "$URL" in
