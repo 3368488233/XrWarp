@@ -1,3 +1,5 @@
-779e52948d2ee9b9d18d950cd523e440be6827171adc84ff9f081836331bb4f3  third_party/maven-repo/io/papermc/paper/paper-api/1.20.4-R0.1-pinned176/paper-api-1.20.4-R0.1-pinned176.jar
-1e2c006933df7f688133140f05dec5ae7d28e64d761d9aadcf92d616b849bda2  third_party/maven-repo/io/papermc/paper/paper-api/1.20.6-R0.1-pinned127/paper-api-1.20.6-R0.1-pinned127.jar
-66a5a9a09770630179baaaa583464b2118d385a06b96c768db66f02429e6c38f  verification/lgpl/mariadb-java-client-3.5.11-sources.relocated.zip
+third_party/maven-repo/io/papermc/paper/paper-api/1.20.4-R0.1-pinned176/paper-api-1.20.4-R0.1-pinned176.jar
+third_party/maven-repo/io/papermc/paper/paper-api/1.20.6-R0.1-pinned127/paper-api-1.20.6-R0.1-pinned127.jar
+verification/lgpl/mariadb-java-client-3.5.11-sources.relocated.zip
+verification/mcdata/bot-protocol-26.3-26.4-overlay.tar.gz
+verification/mcdata/minecraft-data-pc-26.3-26.4.tar.gz

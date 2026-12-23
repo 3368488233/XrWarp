@@ -32,6 +32,18 @@ fi
 if [ -z "$NODE_BIN" ] || [ ! -x "$NODE_BIN" ]; then echo "找不到 node（CI 需要安装 mineflayer）" >&2; exit 2; fi
 NODE_MODULES="${XRS_BOT_MODULES:-/home/user/tools/bot/node_modules}"
 if [ ! -d "$NODE_MODULES/mineflayer" ]; then echo "缺少 mineflayer：${NODE_MODULES}/mineflayer（可用 XRS_BOT_MODULES 指定）" >&2; exit 2; fi
+# 仓库内固定 SHA-256 的 Minecraft 26.3/26.4 协议数据（minecraft-data 3.119.0 发布包尚未包含该两版；
+# 内容与原版 26.1 基线 + 真实服务端协议差异，CI 每次运行前按校验和验证并叠加到机器人依赖目录）。
+MCDATA_ARCHIVE="$ROOT/verification/mcdata/minecraft-data-pc-26.3-26.4.tar.gz"
+MCDATA_SUMS="$ROOT/verification/mcdata/SHA256SUMS"
+if [ ! -f "$MCDATA_ARCHIVE" ] || [ ! -f "$MCDATA_SUMS" ]; then echo "缺少固定 Minecraft 协议数据包或 SHA256SUMS" >&2; exit 2; fi
+(cd "$ROOT" && sha256sum -c verification/mcdata/SHA256SUMS >/dev/null) || { echo "Minecraft 协议数据包 SHA-256 校验失败" >&2; exit 2; }
+MCDATA_PKG_DIR="$NODE_MODULES/minecraft-data"
+if [ ! -d "$MCDATA_PKG_DIR/minecraft-data/data/pc" ]; then echo "缺少 minecraft-data 包目录：${MCDATA_PKG_DIR}" >&2; exit 2; fi
+tar -xzf "$MCDATA_ARCHIVE" -C "$MCDATA_PKG_DIR"
+PROTO_OVERLAY="$ROOT/verification/mcdata/bot-protocol-26.3-26.4-overlay.tar.gz"
+if [ ! -f "$PROTO_OVERLAY" ]; then echo "缺少固定机器人协议适配层：${PROTO_OVERLAY}" >&2; exit 2; fi
+tar -xzf "$PROTO_OVERLAY" -C "$NODE_MODULES"
 
 WORK_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/xrwarp-ci-matrix.XXXXXX")"
 CACHE_DIR="${XRS_CI_MATRIX_CACHE:-${TMPDIR:-/tmp}/xrwarp-ci-matrix-cache}"
@@ -255,10 +267,20 @@ PROPS
   fi
   echo "[${label}] PASS 插件加载/启用：$(grep -m1 'Enabling XrWarp' "$server_log")" | tee -a "$SUMMARY"
 
+  echo "[${label}] 机器人环境：$("$NODE_BIN" -v 2>&1) / ${NODE_MODULES}" | tee -a "$SUMMARY"
+  if ! "$NODE_BIN" -e 'const p=process.argv[1]; const mc=require(p+"/minecraft-data"); const mf=require(p+"/mineflayer"); console.log("mineflayer", require(p+"/mineflayer/package.json").version, "mcdata26.4", !!mc("26.4"), "mcdata26.3", !!mc("26.3")); if(!mc("26.4")||!mc("26.3")) process.exit(3)' "$NODE_MODULES" > "$work/bot-preflight.log" 2>&1; then
+    echo "[${label}] FAIL 机器人依赖预检失败" | tee -a "$SUMMARY"
+    tail -40 "$work/bot-preflight.log" >&2 || true
+    return 1
+  fi
+
   "$NODE_BIN" "$ROOT/verification/matrix-smoke-bot.js" "$port" "$player" "$mc_version" "$bot_log" "$cmd_file" "$stop_file" "$NODE_MODULES" > "$work/bot-stdout.log" 2>&1 &
   BOT_PID=$!
   if ! wait_file_grep "$bot_log" ' READY$' 60 0; then
     echo "[${label}] FAIL 机器人 60 秒内未就绪" | tee -a "$SUMMARY"
+    echo "[${label}] bot-stdout.log:" >&2
+    tail -40 "$work/bot-stdout.log" >&2 || true
+    echo "[${label}] bot.log:" >&2
     tail -40 "$bot_log" >&2 || true
     return 1
   fi

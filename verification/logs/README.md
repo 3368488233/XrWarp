@@ -8,11 +8,11 @@
 - `r16-m310-jdk17-verify.log`：Maven 3.10.0 + JDK17 同一命令，283 tests，BUILD SUCCESS。
 - `r16-m3916-jdk21-verify.log`：Maven 3.9.16 + JDK21 `mvn -B -s .mvn/settings.xml clean verify`，283 tests，BUILD SUCCESS。
 - `r16-mvnw-jdk21-verify.log`、`r16-mvnw-version.log`、`r16-mvnw-download-test.log`：`./mvnw -B clean verify` 锁定并实际运行 Maven 3.9.16 的版本输出、缓存复用与干净 HOME 下载后 SHA-512/SHA-256 校验解压实测，283 tests。
-- `r16-m310-jdk21-security-verify.log`：`mvn -B -s .mvn/settings.xml -Psecurity clean verify`，额外执行 `security-frozen-check.sh`，输出“SECURITY 严格档附加门禁通过：运行时依赖 4 项与 dependency-lock 冻结一致，0 个 SNAPSHOT，5 个入库二进制 SHA-256 校验通过”，SpotBugs Medium 0，283 tests，BUILD SUCCESS。
+- `r16-m310-jdk21-security-verify.log`：`mvn -B -s .mvn/settings.xml -Psecurity clean verify`，额外执行 `security-frozen-check.sh`，输出“SECURITY 严格档附加门禁通过：运行时依赖 4 项与 dependency-lock 冻结一致，0 个 SNAPSHOT，7 个入库二进制 SHA-256 校验通过（含 2 个协议数据归档）”，SpotBugs Medium 0，283 tests，BUILD SUCCESS。
 - `r16-effective-pom.txt`：`mvn help:effective-pom` 过滤结果，`exec-maven-plugin` 唯一声明（1 次）并含 `verify-shaded-license`、`osv-vulnerability-scan`、`security-frozen-dependencies` 三个 execution。
 - `r16-license-verify.log`：`bash verification/verify-license.sh target/XrWarp-2.3.5.jar` 输出 LICENSE 校验通过（NOTICE 版本 2.3.5 与 pom 一致）。
 - `r16-osv.log`：`bash verification/security-scan.sh target/runtime-dependencies.txt` 输出 OSV 依赖漏洞扫描通过（4 个依赖 0 漏洞）。
-- `r16-lgpl-sha256.log`、`r16-tracked-binaries.txt`：LGPL 重定位源码包 SHA-256 锁定校验与入库二进制清单（3 个二进制：2 个固定 Paper API JAR + 1 个 LGPL relocated 源码 zip）。
+- `r16-lgpl-sha256.log`、`r16-mcdata-sha256.log`、`r16-tracked-binaries.txt`：LGPL 重定位源码包与 2 个固定协议数据归档（`verification/mcdata/SHA256SUMS`）SHA-256 校验，以及入库二进制清单（5 个二进制：2 个固定 Paper API JAR + 1 个 LGPL relocated 源码 zip + 2 个协议数据 tar.gz）。
 - `r16-doc-paths.log`：`bash verification/check-doc-paths.sh` 输出“无失效相对路径：README.md、VERIFICATION.md”；README/VERIFICATION 所有仓库相对路径与 `git show` 历史引用均校验通过。
 - `r16-ci-server-matrix.log`：官方固定 SHA-256 的 Paper 26.4-71 与 Folia 26.3-31 真实服务端无头矩阵全 PASS（真实 Paper API 签名断言、插件加载、机器人首登提示与 JOIN 坐标、未授权 OP `/xrwarpadmin` 与 `/xrwarp send` 拒绝、`/xrwarp` 命令可见、RTP 坐标变化、RCON `xrwarpadmin status`、控制台 `xrwarpadmin reload`、授权后 `/xrwarp send` 提交）。
 - `r16-cross-server-matrix.log`：三节点跨服协议 + 真实 Redis 7.2.5 矩阵 PASS（含弱密钥 fail-closed、HMAC/时间窗/nonce/伪造/过期/重放拒绝、真实 Redis `RedisBusRealServerTest` 2 tests）。

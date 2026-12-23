@@ -2,7 +2,7 @@
 # security 严格档附加门禁：
 #   1) 运行时依赖树必须与 verification/dependency-lock.properties 冻结清单一致；
 #   2) pom.xml 与运行时/测试依赖中禁止任何 SNAPSHOT；
-#   3) 入库固定 Paper API JAR 与 LGPL 重定位源码包必须通过 SHA-256 校验。
+#   3) 入库固定 Paper API JAR、LGPL 重定位源码包与机器人协议数据归档必须通过 SHA-256 校验。
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
@@ -92,6 +92,25 @@ for line in lgpl_sums.read_text(encoding="utf-8").splitlines():
         print(f"security 门禁失败：{rel.strip()} SHA-256 不匹配：期望 {expected} 实际 {actual}", file=sys.stderr)
         sys.exit(1)
     checked += 1
+mcdata_sums = root / "verification/mcdata/SHA256SUMS"
+if not mcdata_sums.is_file():
+    print("security 门禁失败：缺少 verification/mcdata/SHA256SUMS", file=sys.stderr)
+    sys.exit(1)
+mcdata_checked = 0
+for line in mcdata_sums.read_text(encoding="utf-8").splitlines():
+    if not line.strip():
+        continue
+    expected, rel = line.split(None, 1)
+    target = root / rel.strip()
+    if not target.is_file():
+        print(f"security 门禁失败：缺少协议数据归档 {rel.strip()}", file=sys.stderr)
+        sys.exit(1)
+    actual = hashlib.sha256(target.read_bytes()).hexdigest()
+    if actual != expected:
+        print(f"security 门禁失败：{rel.strip()} SHA-256 不匹配：期望 {expected} 实际 {actual}", file=sys.stderr)
+        sys.exit(1)
+    checked += 1
+    mcdata_checked += 1
 print(f"SECURITY 严格档附加门禁通过：运行时依赖 {len(runtime)} 项与 dependency-lock 冻结一致，"
-      f"0 个 SNAPSHOT，{checked} 个入库二进制 SHA-256 校验通过")
+      f"0 个 SNAPSHOT，{checked} 个入库二进制 SHA-256 校验通过（含 {mcdata_checked} 个协议数据归档）")
 PY
