@@ -56,10 +56,10 @@
 
 ### GitHub CI 与发布（2026-12-23 r15）
 
-- 代码提交 `7046452 fix: 完成 XrWarp 2.3.5 第二轮 100 分验收整改（P0-1/P0-2、P1-1~4、P2-1~5、P3-1~2）`；CI workflow 提交 `4668774 ci: 增加 Maven 3.10.0 矩阵、哈希校验与日志 artifact（P0-1/P2-2）`（本地 token 无 workflow scope，经已登录 GitHub 网页上传后 pull 合入）。
-- CI run `51240759448` **completed success**：JDK 17/21 × Maven wrapper-3.9.16/system-3.10.0 四矩阵全部 success，包含 LGPL SHA-256 校验、默认与 `-Psecurity` clean verify、Maven 3.10.0 日志无 `must be unique` 断言、artifact 上传。
-- tag `v2.3.5` 重新指向 `4668774eb8f6e3bce3db6b5fd5fc1fdebba3f27f`（旧 Release id 493231666 与旧 tag 已删除后重建）；Release run `51241370594` **completed success**（JDK17/JDK21 security gate + Build and publish release），新 Release id **493980687**。
-- 发布资产已核对：`XrWarp-2.3.5.jar` 5,785,812 字节 SHA-256 `026151fd408eff0e16b0f7c7091bd4a9a0be46e623a30d319aeeab1a2c55395b`（与本地最终构建 JAR 字节一致）；`XrWarp-source-2.3.5.zip` 6,912,172 字节 SHA-256 `69f860f75ee004e8e54ba70e11c496fc81bb28ead6bfc1078f721f3de680becc`；`SHA256SUMS.txt` SHA-256 `9b42f66078ae24e38dae6fe61fd034dfb8132e5ae11e51277e852629de3dc2b9`。记录见 `verification/logs/r15-github-actions-release.txt`。
+- 代码提交 `7046452 fix: 完成 XrWarp 2.3.5 第二轮 100 分验收整改（P0-1/P0-2、P1-1~4、P2-1~5、P3-1~2）`；CI workflow 提交 `4668774 ci: 增加 Maven 3.10.0 矩阵、哈希校验与日志 artifact（P0-1/P2-2）`（本地 token 无 workflow scope，经已登录 GitHub 网页上传后 pull 合入）；文档记录提交 `0de26fa`；测试夹具隔离修复提交 `1963432 test: 隔离 PluginStartupLifecycleTest 预热夹具避免调度队列串扰`（修复预热夹具与主测试共享 `Bukkit.server`/scheduler 队列导致的 JDK21 CI 偶发失败，独立 warmServer/warmLogger/warmQueue 后 5/5 稳定通过）。
+- CI run `51245063274` **completed success**：JDK 17/21 × Maven wrapper-3.9.16/system-3.10.0 四矩阵全部 success，包含 LGPL SHA-256 校验、默认与 `-Psecurity` clean verify、Maven 3.10.0 日志无 `must be unique` 断言、artifact 上传（前一次 `0de26fa` 运行 `51241867106` 暴露测试夹具竞态并已由 `1963432` 修复）。
+- tag `v2.3.5` 重新指向 `1963432`（旧 Release id 493231666 与旧 tag 已删除后重建）；Release run `51245650197` **completed success**（JDK17/JDK21 security gate + Build and publish release），新 Release id **494003653**。
+- 发布资产已核对：`XrWarp-2.3.5.jar` 5,785,812 字节 SHA-256 `026151fd408eff0e16b0f7c7091bd4a9a0be46e623a30d319aeeab1a2c55395b`（与本地最终构建 JAR 字节一致）；`XrWarp-source-2.3.5.zip` 6,915,033 字节 SHA-256 `391c3cd6af8c781b0c7fe67807751c76ef9bfe641ac9e1e460467f07d8dc1af3`；`SHA256SUMS.txt` SHA-256 `c15d1caf03eb105ee7a4f672eeacb2cf76d7b7fd6bc97b6f0f6e1e7331f7ebf5`。记录见 `verification/logs/r15-github-actions-release.txt`。
 
 ## 0.0.0 2.3.5 仓库 100 分验收整改（P0/P1/P2/P3，2026-12-23）
 

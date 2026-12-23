@@ -55,7 +55,7 @@
 
 ### GitHub 发布记录（2026-12-23 r15）
 
-代码提交 `7046452`（本轮 P0/P1/P2/P3 代码、测试、文档与 r15 摘要日志）与 CI workflow 提交 `4668774` 已推送至 `main`；CI run `51240759448` **completed success**（JDK17/21 × Maven wrapper-3.9.16/system-3.10.0 四矩阵全部 success）；旧 Release id 493231666 与旧 tag 已删除后重建，tag `v2.3.5` 指向 `4668774eb8f6e3bce3db6b5fd5fc1fdebba3f27f`，Release run `51241370594` **completed success**，新 Release id **493980687**；资产 `XrWarp-2.3.5.jar` 5,785,812 字节 SHA-256 `026151fd408eff0e16b0f7c7091bd4a9a0be46e623a30d319aeeab1a2c55395b`、`XrWarp-source-2.3.5.zip` 6,912,172 字节 SHA-256 `69f860f75ee004e8e54ba70e11c496fc81bb28ead6bfc1078f721f3de680becc`、`SHA256SUMS.txt` SHA-256 `9b42f66078ae24e38dae6fe61fd034dfb8132e5ae11e51277e852629de3dc2b9`，记录见 `verification/logs/r15-github-actions-release.txt`。
+代码提交 `7046452`（本轮 P0/P1/P2/P3 代码、测试、文档与 r15 摘要日志）、CI workflow 提交 `4668774`、文档记录提交 `0de26fa`、测试夹具隔离修复提交 `1963432` 已推送至 `main`；CI run `51245063274` **completed success**（JDK17/21 × Maven wrapper-3.9.16/system-3.10.0 四矩阵全部 success）；旧 Release id 493231666 与旧 tag 已删除后重建，tag `v2.3.5` 指向 `1963432`，Release run `51245650197` **completed success**，新 Release id **494003653**；资产 `XrWarp-2.3.5.jar` 5,785,812 字节 SHA-256 `026151fd408eff0e16b0f7c7091bd4a9a0be46e623a30d319aeeab1a2c55395b`、`XrWarp-source-2.3.5.zip` 6,915,033 字节 SHA-256 `391c3cd6af8c781b0c7fe67807751c76ef9bfe641ac9e1e460467f07d8dc1af3`、`SHA256SUMS.txt` SHA-256 `c15d1caf03eb105ee7a4f672eeacb2cf76d7b7fd6bc97b6f0f6e1e7331f7ebf5`，记录见 `verification/logs/r15-github-actions-release.txt`。
 
 ### 剩余风险
 

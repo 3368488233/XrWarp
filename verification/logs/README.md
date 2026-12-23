@@ -15,6 +15,6 @@
 - `r15-lgpl-sha256.log`、`r15-tracked-binaries.txt`：LGPL 重定位源码包 SHA-256 锁定校验与入库二进制清单。
 - `r15-server-matrix.log`：Paper 26.4 + Folia 26.3 真实服务端/客户端矩阵全 PASS 摘要（首登落点、命令可见性、RTP 坐标变化、2 秒延迟 RTP、未授权 OP send 拒绝与授权提交、admin status/reload、退服重进、首登 DONE=1/H2）。
 - `r15-cross-server-matrix.log`：三节点跨服协议 + 真实 Redis 7.2.5 矩阵 PASS（含错误口令、错误 ACL 用户名、越界 database、PUBLISH 拒绝与 fail-closed）。
-- `r15-github-actions-release.txt`：GitHub 提交 `7046452`/`4668774`、CI run `51240759448` 四矩阵 success、tag `v2.3.5`、Release run `51241370594` success、Release id `493980687` 与 JAR/source zip/SHA256SUMS 哈希记录。
+- `r15-github-actions-release.txt`：GitHub 提交 `7046452`/`4668774`/`0de26fa`/`1963432`、CI run `51245063274` 四矩阵 success、tag `v2.3.5`、Release run `51245650197` success、Release id `494003653` 与 JAR/source zip/SHA256SUMS 哈希记录。
 
 历史日志说明：2026-12-22 之前各轮的原始日志及 2026-12-23 上一轮 r14 日志的哈希/发布记录见对应历史提交与 Release；本轮未重新运行的可选 Velocity 代理端到端矩阵不冒充本轮结果，见 `VERIFICATION.md` 剩余风险。
