@@ -330,7 +330,15 @@ public final class PaidRtpRecoveryThreadAffinityTest {
                 quietDeadline = System.currentTimeMillis() + 80L;
                 continue;
             }
-            if (System.currentTimeMillis() > quietDeadline) break;
+            if (System.currentTimeMillis() > quietDeadline) {
+                // WAL 写入完成回调可能晚于 80ms 静默窗口才把退款任务排入调度队列；
+                // 先以 flush 作为栅栏并给回调入队留出时间，再确认无新任务后才结束。
+                journal.flush().get(5, TimeUnit.SECONDS);
+                Thread.sleep(5L);
+                if (scheduler.tasks.isEmpty()) break;
+                quietDeadline = System.currentTimeMillis() + 80L;
+                continue;
+            }
             Thread.sleep(2L);
         }
         journal.flush().get(5, TimeUnit.SECONDS);
