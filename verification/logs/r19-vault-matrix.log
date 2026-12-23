@@ -1,0 +1,36 @@
+# XrWarp 2.3.5 r19 真实第三方 Vault 提供者矩阵摘要（由 run-ci-claim-matrix.sh 默认 all 入口自动调用）
+# 复现命令：bash verification/run-ci-vault-matrix.sh（或 XRS_CLAIM_PROVIDERS=all bash verification/run-ci-claim-matrix.sh；可用 XRS_VAULT_MATRIX_CASES 指定子集）
+# 环境：Paper 26.4-71 + Vault 1.7.3（SHA-512 aa02af3c…6647）+ EssentialsX 2.22.1（SHA-512 fcba6507…d829）+ 第三方 PluginClassLoader 提供者 depend:[Vault,XrWarp]
+# XrWarp JAR SHA-256：e0e1aaae03f58d2f9cb179f739acadf2a70c7d06043b73f66fad975f2af58e17
+复用已校验：Paper 26.4-71
+复用已校验：Vault 1.7.3
+复用已校验：EssentialsX 2.22.1
+Note: /home/user/Doubao/chats/38453971317871106/XrWarp/verification/vault-matrix-plugin/src/vaultmatrix/VaultMatrixProviderPlugin.java uses or overrides a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+== [vault:essentials] 启动 Paper 26.4 + Vault 1.7.3 + EssentialsX 2.22.1 ==
+[vault:essentials] eco give: $1,000 added to ClaimBot account. New balance: $1,000
+[vault:essentials] balance before: Balance of ClaimBot: $1000
+[vault:essentials] PASS 真实 EssentialsX + Vault 提供者已加载并完成余额发放
+[vault:essentials] balance after: Balance of ClaimBot: $900
+[vault:essentials] PASS 真实 EssentialsX 扣费 100 且 WAL 写入 SUCCESS（余额 1000 -> 900）
+[vault:essentials] PASS 余额 50 时 /xrwarp rtp 被拒绝且余额保持 50
+== [vault:spi-true-bool-charged-refund] 启动 Paper 26.4 + Vault 1.7.3 + 第三方 SPI 提供者（query=true） ==
+[vault:spi-true-bool-charged-refund] PASS 第三方 Vault 提供者独立类加载器加载成功且 instanceof WithdrawalQuery=true
+[vault:spi-true-bool-charged-refund] PASS 扣费后抛异常 -> XrWarp 记录 BEGIN 未决并提示操作编号（余额 900）
+[vault:spi-true-bool-charged-refund] PASS SPI 恢复闭环：query=true -> state=REFUNDED，余额=1000.0
+== [vault:spi-notcharged-enum-failed] 启动 Paper 26.4 + Vault 1.7.3 + 第三方 SPI 提供者（query=not_charged） ==
+[vault:spi-notcharged-enum-failed] PASS 第三方 Vault 提供者独立类加载器加载成功且 instanceof WithdrawalQuery=true
+[vault:spi-notcharged-enum-failed] PASS 扣费后抛异常 -> XrWarp 记录 BEGIN 未决并提示操作编号（余额 900）
+[vault:spi-notcharged-enum-failed] PASS SPI 恢复闭环：query=not_charged -> state=FAILED，余额=900.0
+== [vault:spi-unknown-retain-pending] 启动 Paper 26.4 + Vault 1.7.3 + 第三方 SPI 提供者（query=unknown） ==
+[vault:spi-unknown-retain-pending] PASS 第三方 Vault 提供者独立类加载器加载成功且 instanceof WithdrawalQuery=true
+[vault:spi-unknown-retain-pending] PASS 扣费后抛异常 -> XrWarp 记录 BEGIN 未决并提示操作编号（余额 900）
+[vault:spi-unknown-retain-pending] PASS SPI 恢复闭环：query=unknown -> state=BEGIN，余额=900.0
+真实第三方 Vault 提供者矩阵 PASS（cases=essentials spi-true spi-notcharged spi-unknown）；日志目录：/tmp/r19-claim-full-final/vault-matrix
+# 关键落盘证据摘录（spi-true 重启恢复）：
+# events: WITHDRAW_THROW_CHARGED balance=900.0 -> ENABLED ... spi=true balance=900.0 -> QUERY credential=freeze:... mode=true result=java.lang.Boolean:true -> DEPOSIT_OK player=ClaimBot amount=100.0 balance=1000.0
+# journal: BEGIN（无凭据） -> BEGIN（verificationRaw=java.lang.Boolean:true, provider=vaultmatrix.VaultMatrixProviderPlugin$MatrixEconomy） -> PAID -> REFUNDING -> REFUNDED（deposit 凭据）
+# balance.txt: 1000.0
+# spi-notcharged 关键证据：QUERY ... mode=not_charged result=...WithdrawalVerification:NOT_CHARGED；state=FAILED；余额保持 900.0，无 DEPOSIT_OK
+# spi-unknown 关键证据：QUERY ... mode=unknown result=null；journal 保持 BEGIN（verificationRaw=null）；余额保持 900.0，无 DEPOSIT_OK
+# essentials 关键证据：eco give 1000 -> rtp 后 balance=900，journal SUCCESS；eco set 50 -> rtp 提示余额不足且 balance 保持 50

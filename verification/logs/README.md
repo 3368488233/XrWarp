@@ -1,6 +1,23 @@
-# 验证日志归档说明（r18）
+# 验证日志归档说明（r19）
 
 自 2026-12-23 第二轮仓库 100 分整改（r15）起，本目录只保留**可由入库源码与声明命令复现的摘要级门禁/矩阵记录**（结论、测试数、门禁结果、时间与产物哈希）；r17 按 P3-4 进一步把 r15/r16 的 10 个约 83 KB 完整构建日志压缩为摘要级记录，目录体积约 248 KB（<500 KB）。更早的 `r14-*`、`r13-*`、`r12-*` 等旧日志及服务端逐会话原始日志已从 main 移除，需要追溯时使用 `git show <历史提交>:verification/logs/...`；每轮 CI 的完整构建、surefire/JaCoCo、真实服务端/机器人、存储冒烟与领地矩阵日志通过 `.github/workflows/ci.yml` 与 `release.yml` 的 artifact 上传，不入库原始大日志。
+
+## 本轮门禁与矩阵日志（2026-12-23 r19）
+
+- `r19-m310-jdk21-verify.log`：Maven 3.10.0 + JDK21 `mvn -B -s .mvn/settings.xml clean verify`，303 tests / 0 failures / 0 errors / 0 skipped，JaCoCo 全门槛、SpotBugs 0、OSV 4 依赖 0 漏洞、LICENSE 通过、BUILD SUCCESS。
+- `r19-m310-jdk17-verify.log`：Maven 3.10.0 + JDK17 同一命令，303 tests，BUILD SUCCESS。
+- `r19-m3916-jdk21-verify.log`：Maven 3.9.16 + JDK21 同一命令，303 tests，BUILD SUCCESS；`r19-effective-pom.txt`：`exec-maven-plugin` 唯一声明 1 次，executions 为 `verify-shaded-license, osv-vulnerability-scan, security-frozen-dependencies`。
+- `r19-mvnw-jdk21-verify.log`：`./mvnw -B clean verify` 实际运行 Maven 3.9.16，303 tests，BUILD SUCCESS。
+- `r19-m310-jdk21-security-verify.log`：`-Psecurity clean verify`，输出“SECURITY 严格档附加门禁通过：运行时依赖 4 项与 dependency-lock 冻结一致，0 个 SNAPSHOT，7 个入库二进制 SHA-256 校验通过（含 2 个协议数据归档）”，`BugInstance size is 0`，303 tests，BUILD SUCCESS。
+- `r19-license-verify.log`、`r19-osv.log`、`r19-lgpl-sha256.log`、`r19-mcdata-sha256.log`、`r19-tracked-binaries.txt`：LICENSE 校验通过（NOTICE 2.3.5 与 pom 一致）；OSV 4 个运行时依赖 0 漏洞；LGPL 重定位源码 zip `OK`；`build-mcdata.sh` 重建 2 个固定协议归档均 `OK`；入库二进制清单 5 项。
+- `r19-doc-paths.log`：`bash verification/check-doc-paths.sh` 输出“无失效相对路径：README.md、VERIFICATION.md”。
+- `r19-storage-smoke.log`：本地真实 MySQL 8.4.7（3306）与 MariaDB 11.4.14（3308，tar.gz SHA-256 `6fa13ea1…a0d`，`SELECT VERSION()`=`11.4.14-MariaDB`）存储冒烟均 `Tests run: 1, Failures: 0, Errors: 0, Skipped: 0`、`BUILD SUCCESS`、`XRW2-EVIDENCE real-db: backend=mysql/mariadb schema=OK migration_revision=OK first_join=PENDING+DONE cross_server_audit=SUCCESS`。
+- `r19-claim-matrix.log`：`XRS_CLAIM_PROVIDERS=all` 真实 Paper 26.4-71 六插件矩阵 PASS：WorldGuard 7.0.22（+WorldEdit 7.4.7-beta-01）、Towny 0.103.2.0、GriefPrevention 16.18.8、Residence 6.0.4.2（+CMILib 1.6.1.5）、RedProtect 8.1.4、Lands 9.3.0（本地已授权 JAR，固定 SHA-512 校验）；每项均真实加载、provider 可用、领地覆盖 `/xrwarp rtp` 拒绝且坐标不变、删领地后 RTP 成功改变落点（距离 9.49–20.52 格）；公开 CI 无 Lands 授权 JAR 时显式 `SKIP provider=lands reason=licensed_jar_unavailable` 并写 `skipped.txt`/summary，不冒充执行。
+- `r19-vault-matrix.log`：真实 Paper 26.4-71 + Vault 1.7.3 + EssentialsX 2.22.1 与独立 PluginClassLoader 第三方 SPI 提供者四场景 PASS：essentials（扣费 1000→900 + 余额 50 拒绝）、spi-true（`Boolean.TRUE` + `boolean-means: charged` → 凭据 `java.lang.Boolean:true` 落 WAL → `REFUNDED` 余额恢复 1000 + `DEPOSIT_OK`）、spi-notcharged（`NOT_CHARGED`→`FAILED`、余额 900、不退款）、spi-unknown（`UNKNOWN` 保留 `BEGIN` 未决、余额 900、不存款）；该矩阵由 `run-ci-claim-matrix.sh` 默认 all 入口自动调用。
+- `r19-jitpack-consumer.log`：JitPack 公共构建配置 `jitpack.yml`（JDK17，`./mvnw -B -DskipTests -Dexec.skip=true install` 发布原始 POM，公共坐标 `com.github.3368488233:XrWarp:v2.3.5`）验证记录：提交坐标构建成功、原始 POM 的 `paper-api` 为 `provided`、JAR 可下载、干净本地 Maven 仓库外部消费者工程引用 `provided` 依赖并编译 `WithdrawalQuery` 实现 `BUILD SUCCESS`。
+- `r19-github-actions-ci.txt`：最终 GitHub Actions CI 运行记录（真实 run id、commit、作业/artifact 核验，push 后补记）。
+- `r19-github-actions-release.txt`：最终 tag `v2.3.5` Release 运行、三资产下载校验与 JitPack `v2.3.5` 坐标复验记录（push/发布后补记）。
+- 最终可复现 JAR：`target/XrWarp-2.3.5.jar`，5,823,499 字节，SHA-256 `e0e1aaae03f58d2f9cb179f739acadf2a70c7d06043b73f66fad975f2af58e17`。
 
 ## 本轮门禁与矩阵日志（2026-12-23 r18）
 

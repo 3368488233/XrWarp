@@ -4,6 +4,76 @@
 
 整改提交：首轮 `6e72d6cea7c5664f8c52237de40955dce22cf190`；真机复验追加修复 `30e3357`（Redis 订阅空闲读超时、跨服审计终态回写、MySQL/领地/真实代理证据）；发布门禁修复 `7b016d02e5793a612c86e47121ad467045d0f2b0`（`verify-license.sh` 在 `pipefail` 下 `grep -q` 管道 SIGPIPE 偶发失败）；tag `v2.3.1` 指向 `7b016d0`；最终 Release id `486741870`、run `50110763627` 与下载校验记录见第 8 节，原始日志见 `verification/logs/github-actions-release-20261218.txt`。 2.3.2 发布后的 CI 加固通过用户已登录的 GitHub 网页会话落地到 main：`05e289e`（`release.yml`）与 `d665f37`（`ci.yml`），加固 CI run `50203440732` 在 JDK17/21 实际执行 `mvn -B -Psecurity verify` 成功；首轮 `v2.3.2` tag 与 Release id `487265375` 为历史记录；2026-12-18 第二轮 P2/P3 整改后已按发布流程重建 tag 并重发 Release。
 
+## 0.0.0-r19（2026-12-23，r19 剩余边界收敛整改）
+
+对象：`https://github.com/3368488233/XrWarp` 默认分支 `main`，基线 `5f1e5c6db3801afb18b272836b0e5e374ea370c2`（r18 文档提交，版本保持 `2.3.5`）。本轮一次性消除 r18 如实列出的剩余边界：WAL 调用方硬上界、六领地真实矩阵、第三方 Vault 提供者真实矩阵、SPI 公共 Maven 仓库、本地 MariaDB 11.4 实测；未删除/跳过测试，未降低安全标准，公共 API/配置键/命令/权限向后兼容。
+
+### 1. 变更摘要
+
+- **WAL 磁盘 `fsync` 调用方硬上界**：`PaidRtpJournal` 新增 `DEFAULT_WRITE_TIMEOUT_MILLIS = 5000`、第 8 参包级超时构造（旧构造保留）、`writeTimeouts`/`lastWriteTimeoutAt`/`writeTimeoutCount()`/`lastWriteTimeoutAt()`；`enqueueAppend`/`flush`/`compact` 统一通过 `CompletableFuture.orTimeout` 有界完成；超时调用 `onWriteTimeout` 置 `available=false` 进入 fail-closed、首次中文 `SEVERE` 告警（含“超时”“fail-closed”）与后续计数 WARNING，`compactionStatusLine()` 追加超时次数/最近超时时间/上界；之后所有收费状态写入口立即失败且不改内存状态，超时 writer 任务不再触发压缩副作用。`PaidRtpJournalRetentionTest` 扩至 8 项（新增 `stalledWalWriteTimesOutAtHardBoundAndFailsClosed`）。JVM 无法强杀内核 `fsync` 线程（daemon），但调用方业务 Future 有界且后续写入失败关闭。
+- **六个领地插件真实矩阵**：`verification/run-ci-claim-matrix.sh` 支持 `XRS_CLAIM_PROVIDERS=all` 覆盖 WorldGuard 7.0.22（+WorldEdit 7.4.7-beta-01）、Towny 0.103.2.0、GriefPrevention 16.18.8、Residence 6.0.4.2（+CMILib 1.6.1.5）、RedProtect 8.1.4 与 Lands 9.3.0；固定全部公开插件下载 SHA-512/SHA-256，Lands 用本地授权 JAR 并固定 SHA-512 校验，公开 CI 无授权时明确 `SKIP provider=lands reason=licensed_jar_unavailable` 写 `skipped.txt`/summary；`MatrixGrantPlugin` 新增 Towny/GP/Residence/RedProtect/Lands 真实创建/删除与 RedProtect 异步建区轮询；`XRS_CLAIM_LIBRARIES_SEED` 支持复用本地依赖缓存。
+- **第三方 Vault 提供者真实矩阵与晚注册修复**：新增 `verification/vault-matrix-plugin/`（独立插件类加载器、`depend: [Vault, XrWarp]`、`AbstractEconomy` + `WithdrawalQuery`）、`verification/build-vault-matrix-plugin.sh`、`verification/run-ci-vault-matrix.sh`；真实 Paper 26.4-71 + Vault 1.7.3 + EssentialsX 2.22.1 固定校验，四场景 essentials / spi-true / spi-notcharged / spi-unknown 全部 PASS；修复矩阵发现的真实缺陷：`depend: [XrWarp]` 提供者晚于 XrWarp 注册 Vault 经济服务时未检测；`XrWarpPlugin` 监听 `ServiceRegisterEvent` 并在 `completeStartup` 重试 `economy.reload()`。`run-ci-claim-matrix.sh` 默认 all 入口自动执行 Vault 矩阵，CI/Release 现有 `claim-matrix` 作业无需改 workflow 即覆盖。
+- **SPI 公共 Maven 仓库（JitPack）**：新增根 `jitpack.yml`（JDK17，`./mvnw -B -DskipTests -Dexec.skip=true install` 发布原始 POM；避免默认 verify 的镜像 python3 版本问题与 package 导致 JitPack 扁平化 POM 问题）；公共坐标 `com.github.3368488233:XrWarp:v2.3.5`，仓库 `https://jitpack.io`；外部消费者干净本地仓库 `provided` 依赖编译通过；同步 `WithdrawalQuery` javadoc、`config.yml` 注释与 README。
+- **本地 MariaDB 11.4 实测**：MariaDB 11.4.14 官方包（SHA-256 `6fa13ea11d07a53ae4795c8c3736dc5aa99c2ef22ece754cff07363dc1faba0d` 与官方 REST 校验一致），本地 3308 实例 `SELECT VERSION()`=`11.4.14-MariaDB`；`run-ci-storage-smoke.sh` 对 MySQL 8.4.7（3306）与 MariaDB 11.4.14（3308）均 PASS。
+- **文档/日志同步**：`README.md`、`VERIFICATION.md`、`REMEDIATION_REPORT.md`、`CHANGELOG.md`、`verification/logs/README.md` 与 `verification/logs/r19-*`。
+
+### 2. 修改文件列表
+
+生产代码与配置：
+- `src/main/java/com/xrwarp/module/PaidRtpJournal.java`：5000ms 调用方硬超时、fail-closed、超时统计/状态行。
+- `src/main/java/com/xrwarp/XrWarpPlugin.java`：`registerLateEconomyReloadListener()` 监听 `ServiceRegisterEvent`，`completeStartup` 再探测经济服务。
+- `src/main/java/com/xrwarp/economy/WithdrawalQuery.java`：公共 JitPack 坐标、类加载器与晚注册说明。
+- `src/main/resources/config.yml`：SPI 坐标/晚注册/失败关闭中文注释同步。
+
+测试：
+- `src/test/java/com/xrwarp/module/PaidRtpJournalRetentionTest.java`：新增磁盘挂死超时 fail-closed 回归（8 项）。
+
+构建/验证脚本与矩阵插件：
+- `jitpack.yml`（新增）：JitPack JDK17 + 原 POM install。
+- `verification/matrix-test-plugin/src/matrix/MatrixGrantPlugin.java`：Towny/GP/Residence/RedProtect/Lands 创建删除、RedProtect 异步建区轮询。
+- `verification/run-ci-claim-matrix.sh`：多 provider（默认 all）、固定校验、Lands 授权/显式 SKIP、Vault 矩阵集成。
+- `verification/vault-matrix-plugin/plugin.yml`、`verification/vault-matrix-plugin/src/vaultmatrix/VaultMatrixProviderPlugin.java`（新增）。
+- `verification/build-vault-matrix-plugin.sh`、`verification/run-ci-vault-matrix.sh`（新增，chmod +x）。
+
+文档/摘要日志：
+- `README.md`、`VERIFICATION.md`、`REMEDIATION_REPORT.md`、`CHANGELOG.md`、`verification/logs/README.md` 及 `verification/logs/r19-*`。
+
+### 3. 构建 / 测试 / 静态检查 / 安全扫描结果摘要
+
+- **Maven 3.10.0 + JDK21** `mvn -B -s .mvn/settings.xml clean verify`：`303 tests / 0 failures / 0 errors / 0 skipped`；JaCoCo 全门槛通过；SpotBugs 0；OSV 4 个运行时依赖 0 漏洞；LICENSE 通过；`BUILD SUCCESS`；可复现 JAR 5,823,499 字节 SHA-256 `e0e1aaae03f58d2f9cb179f739acadf2a70c7d06043b73f66fad975f2af58e17`（`verification/logs/r19-m310-jdk21-verify.log`）。
+- **Maven 3.10.0 + JDK17** 同命令：303 tests，BUILD SUCCESS，JAR 哈希一致（`verification/logs/r19-m310-jdk17-verify.log`）。
+- **Maven 3.9.16 + JDK21** 同命令：303 tests，BUILD SUCCESS，JAR 哈希一致（`verification/logs/r19-m3916-jdk21-verify.log`）。
+- **`./mvnw`（锁定 Maven 3.9.16）+ JDK21** `./mvnw -B clean verify`：303 tests，BUILD SUCCESS，JAR 哈希一致（`verification/logs/r19-mvnw-jdk21-verify.log`）。
+- **`-Psecurity` Maven 3.10.0 + JDK21**：303 tests；`SECURITY 严格档附加门禁通过：运行时依赖 4 项与 dependency-lock 冻结一致，0 个 SNAPSHOT，7 个入库二进制 SHA-256 校验通过（含 2 个协议数据归档）`；SpotBugs 0（晚注册监听改用具名 `EconomyServiceRegisterListener` 消除匿名类 UMAC 误报）；BUILD SUCCESS（`verification/logs/r19-m310-jdk21-security-verify.log`）。
+- **生效 POM/安全摘要**：`exec-maven-plugin` 唯一声明 1 次，executions 为 `verify-shaded-license, osv-vulnerability-scan, security-frozen-dependencies`（`verification/logs/r19-effective-pom.txt`）；`r19-license-verify.log`、`r19-osv.log`、`r19-lgpl-sha256.log`、`r19-mcdata-sha256.log`、`r19-tracked-binaries.txt`（5 项入库二进制）、`r19-doc-paths.log`（无失效相对路径，已校验 228 个引用）。
+- **真实矩阵/外部存储/JitPack**：六领地插件矩阵 PASS（`verification/logs/r19-claim-matrix.log`）；第三方 Vault 四场景矩阵 PASS（`verification/logs/r19-vault-matrix.log`）；MySQL 8.4.7 + MariaDB 11.4.14 存储冒烟 PASS（`verification/logs/r19-storage-smoke.log`）；JitPack 公共坐标外部消费者编译 PASS（`verification/logs/r19-jitpack-consumer.log`）。
+- **CI/Release**：本轮 push 后真实 GitHub Actions 运行、tag/Release 与三资产校验记录见 `verification/logs/r19-github-actions-ci.txt`、`verification/logs/r19-github-actions-release.txt`。
+
+### 4. 兼容矩阵结果
+
+- **本地真实领地六插件矩阵（Paper 26.4-71）**：WorldGuard 7.0.22（+WorldEdit 7.4.7-beta-01）、Towny 0.103.2.0、GriefPrevention 16.18.8、Residence 6.0.4.2（+CMILib 1.6.1.5）、RedProtect 8.1.4、Lands 9.3.0（本地已授权 JAR）全部 **PASS**；每项均真实加载、provider 可用、领地内 `/xrwarp rtp` 拒绝且坐标不变、删领地后 RTP 成功且坐标变化（`verification/logs/r19-claim-matrix.log`）。
+- **第三方 Vault 提供者真实矩阵（Paper 26.4-71 + Vault 1.7.3）**：EssentialsX 2.22.1 扣费/余额不足 PASS；第三方 PluginClassLoader SPI 提供者 `spi-true`（`Boolean.TRUE`+`charged`→凭据留痕→`REFUNDED` 余额恢复）、`spi-notcharged`（`NOT_CHARGED`→`FAILED` 不退款）、`spi-unknown`（保留 `BEGIN` 未决不存款）全部 **PASS**（`verification/logs/r19-vault-matrix.log`）。
+- **SPI 公共 Maven 坐标**：`com.github.3368488233:XrWarp:v2.3.5` @ `https://jitpack.io`；JitPack 原始 POM 下载与外部消费者编译 `BUILD SUCCESS`（`verification/logs/r19-jitpack-consumer.log`；最终 tag 记录见发布日志）。
+- **外部数据库**：MySQL 8.4.7（本地 3306）与 MariaDB 11.4.14（本地 3308）`MySqlRealServerTest` 1 test ×2 PASS，`schema=OK migration_revision=OK first_join=PENDING+DONE cross_server_audit=SUCCESS`（`verification/logs/r19-storage-smoke.log`）；CI `storage-smoke` 仍以官方 `mysql:8.4` / `mariadb:11.4` service 真实执行。
+- **WAL 硬超时**：`PaidRtpJournalRetentionTest` 8 项（含 `stalledWalWriteTimesOutAtHardBoundAndFailsClosed`）全绿；`clean verify` 303 tests 全绿（`verification/logs/r19-m310-jdk21-verify.log`）。
+
+### 5. 剩余风险与未验证边界
+
+- **Lands 9.3.0 公共 CI 分发**：付费商业授权 JAR 不能随公开仓库/公共 CI 分发，公开 CI 对其明确 SKIP 并写 `skipped.txt`/summary，不冒充执行；本地合法授权 JAR 已实跑 PASS，自托管 CI 可通过 `XRS_LANDS_JAR` 纳入。该校验边界由第三方许可决定，不是代码未实现。
+- **内核 `fsync` 线程**：JVM 不能强行取消已阻塞于 OS 内核的 `fsync` 线程；r19 对调用方全部业务 Future 提供 5000ms 硬超时并 fail-closed 拒绝后续写入，daemon 线程不阻止 JVM/关服，超时可观测。
+- **JitPack 外部服务**：公共坐标依赖 JitPack 构建/缓存服务；如上游不可用可按 README 使用 Release JAR 本地 `install-file`，类与坐标版本一致；最终 tag 构建记录见 `verification/logs/r19-github-actions-release.txt`。
+
+### 6. 回滚方案
+
+- **WAL 硬超时代码/测试组**：`git revert` 本组提交将恢复 r18 无调用方硬超时的 `PaidRtpJournal` 与 7 项 `PaidRtpJournalRetentionTest`；回滚不会破坏旧 WAL 文件格式（新增字段仅在内存与状态行），但会失去 5000ms fail-closed 保护，执行前需确认无未决收费记录并人工核验。
+- **矩阵脚本/插件组**：`verification/run-ci-claim-matrix.sh`、`MatrixGrantPlugin.java`、`verification/vault-matrix-plugin/`、`verification/build-vault-matrix-plugin.sh`、`verification/run-ci-vault-matrix.sh` 可整体回退，回退后 CI `claim-matrix` 退回仅 WorldGuard 冒烟（workflow 文件未改），不影响生产插件运行；该组为测试/证据脚本，可独立回滚。
+- **JitPack/文档/日志组**：`jitpack.yml` 与文档/日志可独立回退，不影响运行时 JAR 字节码；回退后公共坐标不再由仓库配置维护。
+- 生产核心 `XrWarpPlugin` 晚注册监听可独立回退（仅影响 `depend: [XrWarp]` 第三方 Vault 提供者自动识别，可退回文档手工 `/xrwarpadmin reload` 路径）。
+
+### 7. 满分验收清单 20 项证据
+
+逐项命令、日志路径与通过结论见 `VERIFICATION.md` 第 0.0.0-r19 节“满分验收清单 20 项逐项证据（r19）”；20 项均给出可复现命令/日志，其中第 18 项 Lands 公开 CI 分发因商业许可不可达已如实列明阻塞原因与本地授权实跑证据，未宣称公共 CI 已执行；其余项全部 PASS。
+
 ## 0.0.0-r18（2026-12-23，r18 100 分整改：P2-1、P2-2、P3-1~4）
 
 ### 1. 变更摘要（按问题编号）

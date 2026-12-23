@@ -23,6 +23,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 import java.util.logging.Handler;
@@ -261,6 +262,72 @@ public final class PaidRtpJournalRetentionTest {
             assertTrue(journal.compactionHealth().lastSuccessAt() > 0L,
                     "压缩成功时间应可观测以便计算延迟上界");
             journal.setCompactionHook(null);
+        }
+    }
+
+    @Test
+    void stalledWalWriteTimesOutAtHardBoundAndFailsClosed() throws Exception {
+        Path file = tempDir.resolve("paid-write-timeout.tsv");
+        List<String> logs = new CopyOnWriteArrayList<>();
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        try (PaidRtpJournal journal = new PaidRtpJournal(file,
+                capturingLogger("WriteTimeoutLogger", logs),
+                100, TimeUnit.DAYS.toMillis(7), 1_000_000, 30L, 30L, 200L)) {
+            String pendingId = "op-pending-timeout";
+            journal.begin(operation(pendingId, 1, System.currentTimeMillis()))
+                    .get(5, TimeUnit.SECONDS);
+            journal.flush().get(5, TimeUnit.SECONDS);
+            journal.setCompactionHook(path -> {
+                entered.countDown();
+                try {
+                    if (!release.await(5, TimeUnit.SECONDS)) {
+                        throw new IllegalStateException("等待释放超时压缩钩子失败");
+                    }
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException("压缩钩子被中断", e);
+                }
+            });
+            CompletableFuture<Void> compaction = journal.compact();
+            assertTrue(entered.await(5, TimeUnit.SECONDS), "压缩任务应进入阻塞钩子");
+            long started = System.nanoTime();
+            try {
+                ExecutionException error = assertThrows(ExecutionException.class,
+                        () -> journal.markPaid(pendingId).get(3, TimeUnit.SECONDS));
+                assertTrue(error.getCause() instanceof TimeoutException,
+                        "磁盘操作阻塞时调用方应收到超时异常，实际 " + error.getCause());
+                long elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started);
+                assertTrue(elapsedMs >= 150L && elapsedMs < 2000L,
+                        "调用方可见超时应接近声明的 200ms 硬上界，实际 " + elapsedMs + "ms");
+                assertFalse(journal.available(), "写入超时后日志必须 fail-closed");
+                assertTrue(journal.writeTimeoutCount() >= 2L, "压缩与排队追加超时都必须被记录");
+                assertTrue(journal.lastWriteTimeoutAt() > 0L, "必须记录最近超时时间");
+                String status = journal.compactionStatusLine();
+                assertTrue(status.contains("写入超时=")
+                                && !status.contains("写入超时=0")
+                                && status.contains("写入超时可接受上界=200ms")
+                                && status.contains("最近写入超时时间=")
+                                && !status.contains("最近写入超时时间=无"),
+                        "管理状态必须暴露超时计数/时间/硬上界：" + status);
+                assertTrue(logs.stream().anyMatch(line -> line.startsWith("SEVERE")
+                                && line.contains("超时") && line.contains("fail-closed")),
+                        "首次写入超时必须输出 SEVERE fail-closed 告警：" + logs);
+                PaidRtpJournal.State beforeRejected = journal.operation(pendingId).state();
+                long rejectedStart = System.nanoTime();
+                ExecutionException rejected = assertThrows(ExecutionException.class,
+                        () -> journal.markFailed(pendingId).get(2, TimeUnit.SECONDS));
+                assertTrue(rejected.getCause() instanceof IOException
+                                && String.valueOf(rejected.getCause().getMessage()).contains("fail-closed"),
+                        "超时后后续写入必须立即被拒绝：" + rejected.getCause());
+                long rejectedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - rejectedStart);
+                assertTrue(rejectedMs < 500L, "拒绝后续写入不应等待磁盘：" + rejectedMs + "ms");
+                assertEquals(beforeRejected, journal.operation(pendingId).state(),
+                        "被 fail-closed 拒绝的写入不得改变内存状态");
+                assertThrows(ExecutionException.class, () -> compaction.get(3, TimeUnit.SECONDS));
+            } finally {
+                release.countDown();
+            }
         }
     }
 

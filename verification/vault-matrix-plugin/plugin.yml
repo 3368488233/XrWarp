@@ -1,0 +1,7 @@
+name: VaultMatrixProvider
+version: 1.0.0
+main: vaultmatrix.VaultMatrixProviderPlugin
+api-version: '1.20'
+depend: [Vault, XrWarp]
+author: XrWarp
+description: 仅用于真实服务端矩阵的 Vault 经济提供者（实现 WithdrawalQuery SPI 与可控异常模式）。

@@ -90,6 +90,7 @@ public final class MatrixGrantPlugin extends JavaPlugin implements Listener {
         pollGrant();
         pollTeleport();
         pollRegion();
+        pollClaim();
     }
 
     private void pollGrant() {
@@ -173,6 +174,209 @@ public final class MatrixGrantPlugin extends JavaPlugin implements Listener {
             getLogger().warning("region marker failed: " + e);
         }
     }
+    /** claim.txt: CREATE/REMOVE|provider|world|id|player —— 通过真实插件命令/API 创建或删除测试领地。 */
+    private void pollClaim() {
+        File marker = new File(getDataFolder(), "claim.txt");
+        if (!marker.isFile()) return;
+        String line;
+        try {
+            line = Files.readString(marker.toPath(), StandardCharsets.UTF_8).trim();
+            //noinspection ResultOfMethodCallIgnored
+            marker.delete();
+            String[] parts = line.split("\\|");
+            if (parts.length != 5) { getLogger().warning("bad claim marker: " + line); return; }
+            String action = parts[0].trim().toUpperCase(java.util.Locale.ROOT);
+            String provider = parts[1].trim().toLowerCase(java.util.Locale.ROOT);
+            String worldName = parts[2].trim();
+            String id = parts[3].trim();
+            String playerName = parts[4].trim();
+            Player player = Bukkit.getPlayerExact(playerName);
+            org.bukkit.World world = Bukkit.getWorld(worldName);
+            if (player == null || world == null) {
+                getLogger().warning("claim marker target missing player=" + playerName + " world=" + worldName);
+                return;
+            }
+            if ("REMOVE".equals(action)) removeClaim(provider, world, id, player);
+            else if ("CREATE".equals(action)) createClaim(provider, world, id, player);
+            else getLogger().warning("unknown claim action: " + action);
+        } catch (Exception e) {
+            getLogger().warning("claim marker failed: " + e);
+        }
+    }
+
+    private void createClaim(String provider, org.bukkit.World world, String id, Player player) {
+        try {
+            switch (provider) {
+                case "worldguard" -> {
+                    getLogger().info("CLAIM_CREATED worldguard " + id + " (use region.txt for bounds)");
+                }
+                case "lands" -> {
+                    boolean ok = player.performCommand("lands create " + id);
+                    if (!ok) { getLogger().warning("CLAIM_FAILED lands " + id + " create=false"); return; }
+                    claimExtraChunks(player, provider, id, "lands claim");
+                }
+                case "towny" -> {
+                    boolean ok = player.performCommand("town new " + id);
+                    if (!ok) { getLogger().warning("CLAIM_FAILED towny " + id + " new=false"); return; }
+                    claimExtraChunks(player, provider, id, "town claim");
+                }
+                case "griefprevention" -> {
+                    boolean ok = player.performCommand("claim 100");
+                    getLogger().info("CLAIM_CREATED griefprevention " + id + " ok=" + ok);
+                }
+                case "residence" -> {
+                    boolean sel = player.performCommand("res select 100 70 100");
+                    getLogger().info("CLAIM_SELECTED residence " + id + " ok=" + sel);
+                    Bukkit.getScheduler().runTaskLater(this, () -> {
+                        boolean ok = player.performCommand("resadmin create " + id);
+                        getLogger().info("CLAIM_CREATED residence " + id + " ok=" + ok);
+                    }, 10L);
+                }
+                case "redprotect" -> {
+                    // 真实命令创建（与历史手工闭环一致）：pos1/pos2 按玩家当前位置选定，再 /rp claim 持久化。
+                    player.teleport(new Location(world, -149.5, -60.0, -149.5));
+                    Bukkit.getScheduler().runTaskLater(this, () -> {
+                        player.performCommand("rp pos1");
+                        player.teleport(new Location(world, 150.5, 72.0, 150.5));
+                        Bukkit.getScheduler().runTaskLater(this, () -> {
+                            player.performCommand("rp pos2");
+                            player.teleport(new Location(world, -7.5, -60.0, -7.5));
+                            Bukkit.getScheduler().runTaskLater(this, () -> {
+                                boolean ok = player.performCommand("rp claim " + id);
+                                if (!ok) { getLogger().warning("CLAIM_FAILED redprotect " + id + " claim=false"); return; }
+                                org.bukkit.plugin.Plugin rp = Bukkit.getPluginManager().getPlugin("RedProtect");
+                                final int[] tries = {0};
+                                final org.bukkit.scheduler.BukkitTask[] checker = new org.bukkit.scheduler.BukkitTask[1];
+                                checker[0] = Bukkit.getScheduler().runTaskTimer(this, () -> {
+                                    try {
+                                        Object api = rp.getClass().getMethod("getAPI").invoke(rp);
+                                        Object region = api.getClass().getMethod("getRegion", String.class, org.bukkit.World.class)
+                                                .invoke(api, id, world);
+                                        if (region != null) {
+                                            getLogger().info("CLAIM_CREATED redprotect " + id + " verified=true");
+                                            checker[0].cancel();
+                                        } else if (++tries[0] >= 120) {
+                                            getLogger().warning("CLAIM_FAILED redprotect " + id + " async-timeout");
+                                            checker[0].cancel();
+                                        }
+                                    } catch (Exception e) {
+                                        getLogger().warning("CLAIM_FAILED redprotect " + id + " check " + e);
+                                        checker[0].cancel();
+                                    }
+                                }, 10L, 10L);
+                            }, 10L);
+                        }, 10L);
+                    }, 10L);
+                }
+                default -> getLogger().warning("CLAIM_FAILED unknown provider " + provider);
+            }
+        } catch (Exception e) {
+            getLogger().warning("CLAIM_FAILED " + provider + " " + id + " " + e);
+        }
+    }
+
+    /** 覆盖搜索区 -8..8 跨越的 4 个区块：初始区块已由 create/new 声明，再逐块相邻声明其余 3 块。 */
+    private void claimExtraChunks(Player player, String provider, String id, String command) {
+        int[][] centers = {{8, -8}, {8, 8}, {-8, 8}};
+        final int[] index = {0};
+        final Runnable[] step = new Runnable[1];
+        step[0] = () -> {
+            if (index[0] >= centers.length) {
+                getLogger().info("CLAIM_CREATED " + provider + " " + id + " chunks=4");
+                return;
+            }
+            int[] c = centers[index[0]++];
+            Location target = new Location(player.getWorld(), c[0] + 0.5, player.getLocation().getY(), c[1] + 0.5);
+            player.teleport(target);
+            Bukkit.getScheduler().runTaskLater(this, () -> {
+                boolean ok = player.performCommand(command);
+                getLogger().info("CLAIM_CHUNK " + provider + " " + c[0] + "," + c[1] + " ok=" + ok);
+                if (!ok) getLogger().warning("CLAIM_FAILED " + provider + " " + id + " chunk=" + c[0] + "," + c[1]);
+                step[0].run();
+            }, 10L);
+        };
+        step[0].run();
+    }
+
+    private void removeClaim(String provider, org.bukkit.World world, String id, Player player) {
+        try {
+            switch (provider) {
+                case "lands" -> {
+                    org.bukkit.plugin.Plugin lands = Bukkit.getPluginManager().getPlugin("Lands");
+                    if (lands == null) throw new IllegalStateException("Lands 未加载");
+                    ClassLoader cl = lands.getClass().getClassLoader();
+                    Class<?> integration = Class.forName("me.angeschossen.lands.api.LandsIntegration", true, cl);
+                    Object api = integration.getMethod("of", org.bukkit.plugin.Plugin.class).invoke(null, this);
+                    Object land = api.getClass().getMethod("getLandByName", String.class).invoke(api, id);
+                    if (land == null) throw new IllegalStateException("Lands 领地不存在：" + id);
+                    Object landPlayer = api.getClass().getMethod("getLandPlayer", java.util.UUID.class)
+                            .invoke(api, player.getUniqueId());
+                    Object future = land.getClass().getMethod("delete",
+                            Class.forName("me.angeschossen.lands.api.player.LandPlayer", true, cl))
+                            .invoke(land, landPlayer);
+                    ((java.util.concurrent.CompletableFuture<?>) future).whenComplete((v, err) -> {
+                        if (err != null) getLogger().warning("CLAIM_FAILED lands " + id + " delete " + err);
+                        else getLogger().info("CLAIM_REMOVED lands " + id);
+                    });
+                    getLogger().info("CLAIM_REMOVE_REQUESTED lands " + id);
+                }
+                case "towny" -> {
+                    org.bukkit.plugin.Plugin towny = Bukkit.getPluginManager().getPlugin("Towny");
+                    if (towny == null) throw new IllegalStateException("Towny 未加载");
+                    ClassLoader cl = towny.getClass().getClassLoader();
+                    Class<?> apiClass = Class.forName("com.palmergames.bukkit.towny.TownyAPI", true, cl);
+                    Object api = apiClass.getMethod("getInstance").invoke(null);
+                    Object town = apiClass.getMethod("getTown", String.class).invoke(api, id);
+                    if (town == null) throw new IllegalStateException("Towny 城镇不存在：" + id);
+                    Class<?> universeClass = Class.forName("com.palmergames.bukkit.towny.TownyUniverse", true, cl);
+                    Object universe = universeClass.getMethod("getInstance").invoke(null);
+                    Object dataSource = universeClass.getMethod("getDataSource").invoke(universe);
+                    Class<?> townClass = Class.forName("com.palmergames.bukkit.towny.object.Town", true, cl);
+                    try {
+                        dataSource.getClass().getMethod("removeTown", townClass, boolean.class)
+                                .invoke(dataSource, town, false);
+                    } catch (NoSuchMethodException fallback) {
+                        dataSource.getClass().getMethod("deleteTown", townClass).invoke(dataSource, town);
+                    }
+                    getLogger().info("CLAIM_REMOVED towny " + id);
+                }
+                case "griefprevention" -> {
+                    org.bukkit.plugin.Plugin gp = Bukkit.getPluginManager().getPlugin("GriefPrevention");
+                    if (gp == null) throw new IllegalStateException("GriefPrevention 未加载");
+                    Object dataStore;
+                    try {
+                        dataStore = gp.getClass().getMethod("getDataStore").invoke(gp);
+                    } catch (NoSuchMethodException missing) {
+                        java.lang.reflect.Field field = gp.getClass().getField("dataStore");
+                        dataStore = field.get(gp);
+                    }
+                    dataStore.getClass().getMethod("deleteClaimsForPlayer", java.util.UUID.class, boolean.class)
+                            .invoke(dataStore, player.getUniqueId(), true);
+                    getLogger().info("CLAIM_REMOVED griefprevention " + id);
+                }
+                case "residence" -> {
+                    boolean ok = player.performCommand("res remove " + id);
+                    if (!ok) { getLogger().warning("CLAIM_FAILED residence " + id + " remove=false"); return; }
+                    Bukkit.getScheduler().runTaskLater(this, () -> {
+                        boolean confirm = player.performCommand("res confirm");
+                        getLogger().info("CLAIM_REMOVED residence " + id + " confirm=" + confirm);
+                    }, 20L);
+                }
+                case "redprotect" -> {
+                    boolean ok = player.performCommand("rp delete " + id);
+                    if (!ok) { getLogger().warning("CLAIM_FAILED redprotect " + id + " delete=false"); return; }
+                    Bukkit.getScheduler().runTaskLater(this, () -> {
+                        boolean confirm = player.performCommand("rp yes");
+                        getLogger().info("CLAIM_REMOVED redprotect " + id + " confirm=" + confirm);
+                    }, 20L);
+                }
+                default -> getLogger().warning("CLAIM_FAILED unknown provider " + provider);
+            }
+        } catch (Exception e) {
+            getLogger().warning("CLAIM_FAILED " + provider + " " + id + " remove " + e);
+        }
+    }
+
     /** tp.txt: player|world|x|y|z —— 通过 Bukkit/Paper teleportAsync 真实跨世界传送，触发标准玩家事件。 */
     private void pollTeleport() {
         File marker = new File(getDataFolder(), "tp.txt");

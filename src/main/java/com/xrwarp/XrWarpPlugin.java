@@ -158,6 +158,7 @@ public final class XrWarpPlugin extends JavaPlugin {
         config = XrConfig.deferred(this);
         // 服务器线程只做轻量服务定位；经济余额/退款调用全部留给启动 IO 线程。
         economy = new EconomyBridge(this);
+        registerLateEconomyReloadListener();
         try {
             cmiInstalledAtEnable = getServer() != null && getServer().getPluginManager() != null
                     && getServer().getPluginManager().getPlugin("CMI") != null;
@@ -175,6 +176,35 @@ public final class XrWarpPlugin extends JavaPlugin {
             ioExecutor.execute(this::bootstrapConfigAsync);
         } catch (RejectedExecutionException e) {
             handleStartupFailure(e);
+        }
+    }
+
+    /** 第三方 Vault 提供者可能 depend XrWarp 而在其后启用；服务注册时重试一次经济定位。 */
+    private void registerLateEconomyReloadListener() {
+        try {
+            getServer().getPluginManager().registerEvents(
+                    new EconomyServiceRegisterListener(economy), this);
+        } catch (Throwable listenerError) {
+            com.xrwarp.util.CatchLog.suppressed("XrWarpPlugin", "注册经济服务定位监听", listenerError);
+        }
+    }
+
+    /** Bukkit 通过反射调用 @EventHandler；使用具名监听器避免匿名类不可调用静态检查误报。 */
+    private static final class EconomyServiceRegisterListener implements org.bukkit.event.Listener {
+        private final EconomyBridge economy;
+
+        private EconomyServiceRegisterListener(EconomyBridge economy) {
+            this.economy = economy;
+        }
+
+        @org.bukkit.event.EventHandler
+        public void onServiceRegister(org.bukkit.event.server.ServiceRegisterEvent event) {
+            try {
+                if (economy != null && !economy.hasEconomy()) economy.reload();
+            } catch (Throwable reloadError) {
+                com.xrwarp.util.CatchLog.suppressed("XrWarpPlugin",
+                        "经济服务注册后重试定位", reloadError);
+            }
         }
     }
 
@@ -296,6 +326,7 @@ public final class XrWarpPlugin extends JavaPlugin {
         try {
             config.applySnapshot(snapshot);
             if (economy != null) {
+                economy.reload();
                 economy.configureWithdrawalQuery(config.withdrawalQueryEnabled(),
                         config.withdrawalQueryBooleanMeansCharged()
                                 ? com.xrwarp.economy.EconomyBridge.BooleanMeaning.CHARGED

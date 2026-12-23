@@ -1,0 +1,2 @@
+exec-maven-plugin declarations: 1
+executions: verify-shaded-license, osv-vulnerability-scan, security-frozen-dependencies

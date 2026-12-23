@@ -1,0 +1,55 @@
+# XrWarp 2.3.5 r19 真实领地插件矩阵摘要（默认 all 入口，含五个公开插件 + 本地授权 Lands 9.3.0 + 自动串联 Vault 矩阵）
+# 复现命令：XRS_CLAIM_PROVIDERS=all XRS_CLAIM_LIBRARIES_SEED=<libraries> XRS_LANDS_JAR=<authorized Lands-9.3.0.jar> XRS_XRWARP_JAR=<XrWarp-2.3.5.jar> bash verification/run-ci-claim-matrix.sh
+# 环境：Paper 26.4-71；WorldGuard 7.0.22+WorldEdit 7.4.7-beta-01；Towny 0.103.2.0；GriefPrevention 16.18.8；Residence 6.0.4.2+CMILib 1.6.1.5；RedProtect 8.1.4；Lands 9.3.0（授权本地 JAR，SHA-512 bde7ee19…f4684a）；Vault 1.7.3；EssentialsX 2.22.1
+# XrWarp JAR SHA-256：e0e1aaae03f58d2f9cb179f739acadf2a70c7d06043b73f66fad975f2af58e17
+# 说明：公开 CI 不携带 Lands 授权 JAR 时脚本输出 SKIP provider=lands reason=licensed_jar_unavailable 写入 skipped.txt/summary，不阻断公开五插件及 Vault 矩阵。
+== [claim:worldguard] 启动真实 Paper 26.4 + WorldGuard 矩阵 ==
+[claim:worldguard] PASS 真实 Paper 26.4 + WorldGuard + XrWarp 插件加载
+[claim:worldguard] PASS 机器人进服并定位到测试区块 ClaimBot (-8,-60,-8)
+[claim:worldguard] PASS 真实 WorldGuard provider 可用：§7- lands 可用=false 连续异常=0 §7- towny 可用=false 连续异常=0 §7- worldguard 可用=true 连续异常=0 §7- griefprevention 可用=false 连续异常=0 §7- residence 可用=false 连续异常=0 §7- redprotect 可用=false 连续异常=0
+[claim:worldguard] PASS 真实 WorldGuard 领地已创建（xrwarp_claim_zone）
+[claim:worldguard] PASS 领地覆盖时 /xrwarp rtp 被真实 WorldGuard 拒绝且未传送（坐标 -7.50 -60.00 -7.50）
+[claim:worldguard] PASS 真实 WorldGuard 领地已删除
+[claim:worldguard] PASS 删除领地后 /xrwarp rtp 正常传送并改变落点：before=[-7.50 -60.00 -7.50] after=[4.50 -60.00 7.50]
+== [claim:towny] 启动真实 Paper 26.4 + Towny 矩阵 ==
+[claim:towny] PASS 真实 Paper 26.4 + Towny + XrWarp 插件加载
+[claim:towny] PASS 机器人进服并定位到测试区块 ClaimBot (-8,-60,-8)
+[claim:towny] PASS 真实 Towny provider 可用：§7- lands 可用=false 连续异常=0 §7- towny 可用=true 连续异常=0 §7- worldguard 可用=false 连续异常=0 §7- griefprevention 可用=false 连续异常=0 §7- residence 可用=false 连续异常=0 §7- redprotect 可用=false 连续异常=0
+[claim:towny] PASS 真实 Towny 领地已创建（TestTown）
+[claim:towny] PASS 领地覆盖时 /xrwarp rtp 被真实 Towny 拒绝且未传送（坐标 -7.50 -60.00 8.50）
+[claim:towny] PASS 真实 Towny 领地已删除
+[claim:towny] PASS 删除领地后 /xrwarp rtp 正常传送并改变落点：before=[-7.50 -60.00 8.50] after=[6.50 -60.00 1.50]
+== [claim:griefprevention] 启动真实 Paper 26.4 + GriefPrevention 矩阵 ==
+[claim:griefprevention] PASS 真实 Paper 26.4 + GriefPrevention + XrWarp 插件加载
+[claim:griefprevention] PASS 机器人进服并定位到测试区块 ClaimBot (-8,-60,-8)
+[claim:griefprevention] PASS 真实 GriefPrevention provider 可用：§7- lands 可用=false 连续异常=0 §7- towny 可用=false 连续异常=0 §7- worldguard 可用=false 连续异常=0 §7- griefprevention 可用=true 连续异常=0 §7- residence 可用=false 连续异常=0 §7- redprotect 可用=false 连续异常=0
+[claim:griefprevention] adjustbonusclaimblocks+golden_shovel:  Gave 1 [Golden Shovel] to ClaimBot
+[claim:griefprevention] PASS 真实 GriefPrevention 领地已创建（TestClaim）
+[claim:griefprevention] PASS 领地覆盖时 /xrwarp rtp 被真实 GriefPrevention 拒绝且未传送（坐标 -7.50 -60.00 -7.50）
+[claim:griefprevention] PASS 真实 GriefPrevention 领地已删除
+[claim:griefprevention] PASS 删除领地后 /xrwarp rtp 正常传送并改变落点：before=[-7.50 -60.00 -7.50] after=[7.50 -60.00 6.50]
+== [claim:residence] 启动真实 Paper 26.4 + Residence 矩阵 ==
+[claim:residence] PASS 真实 Paper 26.4 + Residence + XrWarp 插件加载
+[claim:residence] PASS 机器人进服并定位到测试区块 ClaimBot (-8,-60,-8)
+[claim:residence] PASS 真实 Residence provider 可用：§7- lands 可用=false 连续异常=0 §7- towny 可用=false 连续异常=0 §7- worldguard 可用=false 连续异常=0 §7- griefprevention 可用=false 连续异常=0 §7- residence 可用=true 连续异常=0 §7- redprotect 可用=false 连续异常=0
+[claim:residence] PASS 真实 Residence 领地已创建（ResBig）
+[claim:residence] PASS 领地覆盖时 /xrwarp rtp 被真实 Residence 拒绝且未传送（坐标 -7.50 -60.00 -7.50）
+[claim:residence] PASS 真实 Residence 领地已删除
+[claim:residence] PASS 删除领地后 /xrwarp rtp 正常传送并改变落点：before=[-7.50 -60.00 -7.50] after=[6.50 -60.00 -7.50]
+== [claim:redprotect] 启动真实 Paper 26.4 + RedProtect 矩阵 ==
+[claim:redprotect] PASS 真实 Paper 26.4 + RedProtect + XrWarp 插件加载
+[claim:redprotect] PASS 机器人进服并定位到测试区块 ClaimBot (-8,-60,-8)
+[claim:redprotect] PASS 真实 RedProtect provider 可用：§7- lands 可用=false 连续异常=0 §7- towny 可用=false 连续异常=0 §7- worldguard 可用=false 连续异常=0 §7- griefprevention 可用=false 连续异常=0 §7- residence 可用=false 连续异常=0 §7- redprotect 可用=true 连续异常=0
+[claim:redprotect] PASS 真实 RedProtect 领地已创建（RPRegionBig）
+[claim:redprotect] PASS 领地覆盖时 /xrwarp rtp 被真实 RedProtect 拒绝且未传送（坐标 -7.50 -60.00 -7.50）
+[claim:redprotect] PASS 真实 RedProtect 领地已删除
+[claim:redprotect] PASS 删除领地后 /xrwarp rtp 正常传送并改变落点：before=[-7.50 -60.00 -7.50] after=[1.50 -60.00 -4.50]
+== [claim:lands] 启动真实 Paper 26.4 + Lands 矩阵 ==
+[claim:lands] PASS 真实 Paper 26.4 + Lands + XrWarp 插件加载
+[claim:lands] PASS 机器人进服并定位到测试区块 ClaimBot (-8,-60,-8)
+[claim:lands] PASS 真实 Lands provider 可用：§7- lands 可用=true 连续异常=0 §7- towny 可用=false 连续异常=0 §7- worldguard 可用=false 连续异常=0 §7- griefprevention 可用=false 连续异常=0 §7- residence 可用=false 连续异常=0 §7- redprotect 可用=false 连续异常=0
+[claim:lands] PASS 真实 Lands 领地已创建（TestLand）
+[claim:lands] PASS 领地覆盖时 /xrwarp rtp 被真实 Lands 拒绝且未传送（坐标 -7.50 -60.00 8.50）
+[claim:lands] PASS 真实 Lands 领地已删除
+[claim:lands] PASS 删除领地后 /xrwarp rtp 正常传送并改变落点：before=[-7.50 -60.00 8.50] after=[4.50 -60.00 -2.50]
+真实领地插件查询矩阵 PASS（providers=worldguard towny griefprevention residence redprotect lands）；日志目录：/tmp/r19-claim-full-final

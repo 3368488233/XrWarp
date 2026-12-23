@@ -1,0 +1,50 @@
+== r19 SPI 公共 JitPack Maven 仓库与外部消费者编译证据 ==
+仓库配置文件：jitpack.yml（jdk: [openjdk17]；install: ./mvnw -B -DskipTests -Dexec.skip=true install）
+首次 JitPack 默认 Maven 3.9.16/JDK17 执行 verify 时 OSV 脚本受构建镜像 python3 版本（不支持 f-string）失败（build.log 于提交 2dfdcc4）；改为单次安装并保留原始 POM 后成功。
+第二次（提交 ce39260）仅 package 时 JitPack 生成扁平 POM，将 Paper 传递依赖列为 compile 导致消费端解析 bungeecord-chat 失败；最终改为 install 并输出原始 POM。
+成功构建验证提交：95ac53ac06273ce2ecf3b05a79f5e1ce83453776
+build.log 尾部：
+Looking for pom.xml in build directory and ~/.m2
+Found artifact: com.xrwarp:XrWarp:2.3.5
+Reading ./third_party/maven-repo/io/papermc/paper/paper-api/1.20.4-R0.1-pinned176/paper-api-1.20.4-R0.1-pinned176.pom
+Found artifact: io.papermc.paper:paper-api:1.20.4-R0.1-pinned176
+Reading ./third_party/maven-repo/io/papermc/paper/paper-api/1.20.6-R0.1-pinned127/paper-api-1.20.6-R0.1-pinned127.pom
+Found artifact: io.papermc.paper:paper-api:1.20.6-R0.1-pinned127
+2026-12-23T14:59:31.688607566Z
+Exit code: 0
+Creating -sources.jar
+
+✅ Build artifacts:
+com.github.3368488233:XrWarp:95ac53ac06273ce2ecf3b05a79f5e1ce83453776
+
+Files:
+com/github/3368488233/XrWarp/95ac53ac06273ce2ecf3b05a79f5e1ce83453776
+com/github/3368488233/XrWarp/95ac53ac06273ce2ecf3b05a79f5e1ce83453776/XrWarp-95ac53ac06273ce2ecf3b05a79f5e1ce83453776-sources.jar
+com/github/3368488233/XrWarp/95ac53ac06273ce2ecf3b05a79f5e1ce83453776/XrWarp-95ac53ac06273ce2ecf3b05a79f5e1ce83453776.jar
+com/github/3368488233/XrWarp/95ac53ac06273ce2ecf3b05a79f5e1ce83453776/XrWarp-95ac53ac06273ce2ecf3b05a79f5e1ce83453776.pom
+com/github/3368488233/XrWarp/95ac53ac06273ce2ecf3b05a79f5e1ce83453776/XrWarp-95ac53ac06273ce2ecf3b05a79f5e1ce83453776.pom.md5
+com/github/3368488233/XrWarp/95ac53ac06273ce2ecf3b05a79f5e1ce83453776/XrWarp-95ac53ac06273ce2ecf3b05a79f5e1ce83453776.pom.sha1
+com/github/3368488233/XrWarp/95ac53ac06273ce2ecf3b05a79f5e1ce83453776/build.log
+
+POM HTTP 状态：200
+原始 POM 关键行：
+45-    <dependency>
+46-      <groupId>io.papermc.paper</groupId>
+47:      <artifactId>paper-api</artifactId>
+48-      <version>${paper.version}</version>
+49-      <scope>provided</scope>
+50-    </dependency>
+51-    <dependency>
+52-      <groupId>org.slf4j</groupId>
+53-      <artifactId>slf4j-api</artifactId>
+54-      <version>2.0.9</version>
+55-      <scope>provided</scope>
+JAR HTTP 状态：200
+JAR 大小：5826358，SHA-256：d1547eeee0f2ecf84dd7190e26b93badee2de0b3c2923194aff9a8e8198c8ef1
+外部消费者工程（/tmp/jitpack-consumer，干净本地仓库 /tmp/jitpack-consumer-repo2）：repository=https://jitpack.io；dependency=com.github.3368488233:XrWarp:95ac53ac06273ce2ecf3b05a79f5e1ce83453776 scope=provided；源码实现 com.xrwarp.economy.WithdrawalQuery
+消费者编译命令：mvn -B -o -Dmaven.repo.local=/tmp/jitpack-consumer-repo2 compile
+[INFO] Compiling 1 source file with javac [debug release 17] to target/classes
+[INFO] BUILD SUCCESS
+[INFO] Total time:  1.148 s
+产物：/tmp/jitpack-consumer/target/classes/demo/ConsumerProvider.class (550 字节)
+最终发布 tag v2.3.5 的 JitPack 构建与消费者验证记录见 r19-github-actions-release.txt / VERIFICATION.md 第 0.0.0-r19 节。

@@ -24,6 +24,8 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import java.util.logging.Logger;
 /**
@@ -109,6 +111,8 @@ public final class PaidRtpJournal implements AutoCloseable {
     public static final int COMPACTION_SEVERE_FAILURE_THRESHOLD = 3;
     /** 压缩期间未决状态追加落盘回归验证上界（注入 150ms 延迟；生产上界公式见 VERIFICATION.md P3-2）。 */
     public static final long COMPACTION_APPEND_TEST_BOUND_MILLIS = 3000L;
+    /** 单次 WAL 追加/压缩/刷盘的调用方可见硬超时上界，超时立即 fail-closed 暂停收费传送。 */
+    public static final long DEFAULT_WRITE_TIMEOUT_MILLIS = 5000L;
     private final Path file;
     private final Logger logger;
     private final ScheduledExecutorService writer;
@@ -121,12 +125,15 @@ public final class PaidRtpJournal implements AutoCloseable {
     private final long maintenanceIntervalMillis;
     private final long retryBaseMillis;
     private final long maxRetryBackoffMillis;
+    private final long writeTimeoutMillis;
+    private final AtomicLong writeTimeouts = new AtomicLong();
     private int terminalRecords;
     private int terminalWritesSinceCompact;
     private long retryBackoffMillis;
     private boolean retryScheduled;
     private boolean retryPending;
     private volatile boolean available = true;
+    private volatile long lastWriteTimeoutAt;
     private final CompactionMonitor compactionMonitor = new CompactionMonitor();
     /** 测试注入点：在原子替换前触发，用于验证压缩半途失败不会破坏旧文件与未决记录。 */
     private volatile Consumer<Path> compactionHook;
@@ -141,17 +148,25 @@ public final class PaidRtpJournal implements AutoCloseable {
     public PaidRtpJournal(Path file, Logger logger) {
         this(file, logger, MAX_TERMINAL_RECORDS, TERMINAL_RETENTION_MILLIS,
                 COMPACT_EVERY_TERMINAL_WRITES, MAINTENANCE_INTERVAL_MILLIS,
-                DEFAULT_RETRY_BASE_MILLIS);
+                DEFAULT_RETRY_BASE_MILLIS, DEFAULT_WRITE_TIMEOUT_MILLIS);
     }
     PaidRtpJournal(Path file, Logger logger, int maxTerminalRecords,
                    long terminalRetentionMillis, int compactEveryTerminalWrites) {
         this(file, logger, maxTerminalRecords, terminalRetentionMillis,
                 compactEveryTerminalWrites, MAINTENANCE_INTERVAL_MILLIS,
-                DEFAULT_RETRY_BASE_MILLIS);
+                DEFAULT_RETRY_BASE_MILLIS, DEFAULT_WRITE_TIMEOUT_MILLIS);
     }
     PaidRtpJournal(Path file, Logger logger, int maxTerminalRecords,
                    long terminalRetentionMillis, int compactEveryTerminalWrites,
                    long maintenanceIntervalMillis, long retryBaseMillis) {
+        this(file, logger, maxTerminalRecords, terminalRetentionMillis,
+                compactEveryTerminalWrites, maintenanceIntervalMillis,
+                retryBaseMillis, DEFAULT_WRITE_TIMEOUT_MILLIS);
+    }
+    PaidRtpJournal(Path file, Logger logger, int maxTerminalRecords,
+                   long terminalRetentionMillis, int compactEveryTerminalWrites,
+                   long maintenanceIntervalMillis, long retryBaseMillis,
+                   long writeTimeoutMillis) {
         this.file = file;
         this.logger = logger == null ? Logger.getLogger("XrWarp") : logger;
         this.persistent = file != null;
@@ -162,6 +177,7 @@ public final class PaidRtpJournal implements AutoCloseable {
         this.retryBaseMillis = Math.max(1L, retryBaseMillis);
         this.maxRetryBackoffMillis = Math.max(this.retryBaseMillis, MAX_RETRY_BACKOFF_MILLIS);
         this.retryBackoffMillis = this.retryBaseMillis;
+        this.writeTimeoutMillis = Math.max(1L, writeTimeoutMillis);
         if (persistent) {
             load();
             ScheduledThreadPoolExecutor scheduled = new ScheduledThreadPoolExecutor(1, runnable -> {
@@ -217,6 +233,7 @@ public final class PaidRtpJournal implements AutoCloseable {
     }
     /** 提交一条新的 BEGIN；同一 operationId 已存在时按幂等处理，不覆盖旧状态。 */
     public CompletableFuture<Void> begin(Operation operation) {
+        if (writeUnavailable()) return rejectedUnavailable();
         if (operation == null || operation.operationId() == null || operation.operationId().isBlank()
                 || operation.playerUuid() == null || !Double.isFinite(operation.amount())
                 || operation.amount() <= 0) {
@@ -270,6 +287,7 @@ public final class PaidRtpJournal implements AutoCloseable {
      * 并强制以 {@code manual:} 前缀保存核验说明作为持久化凭据。
      */
     public CompletableFuture<Void> resolveManually(String operationId, State target, String note) {
+        if (writeUnavailable()) return rejectedUnavailable();
         if (target == null || !target.terminal()) {
             return failed(new IllegalArgumentException("人工处理目标必须是终态"));
         }
@@ -297,6 +315,7 @@ public final class PaidRtpJournal implements AutoCloseable {
     /** 自动终结前持久化核验留痕（原始返回值/调用时间/提供者）；仅未决可用，留痕刷盘后才允许终结。 */
     public CompletableFuture<Void> recordVerificationEvidence(String operationId, String rawValue,
                                                               String provider, long checkedAt) {
+        if (writeUnavailable()) return rejectedUnavailable();
         if (operationId == null || operationId.isBlank()) {
             return failed(new IllegalArgumentException("operationId 不能为空"));
         }
@@ -319,6 +338,7 @@ public final class PaidRtpJournal implements AutoCloseable {
     /** 受控覆盖终态并写审计（操作者/时间/原状态/新状态/说明）；已 REFUNDED 禁止再次退款。 */
     public CompletableFuture<Operation> overrideTerminal(String operationId, State target,
                                                           String note, String operator) {
+        if (writeUnavailable()) return failedFuture(unavailableError());
         if (operationId == null || operationId.isBlank()) {
             return failedFuture(new IllegalArgumentException("operationId 不能为空"));
         }
@@ -360,6 +380,7 @@ public final class PaidRtpJournal implements AutoCloseable {
         return transition(operationId, next, null);
     }
     public CompletableFuture<Void> transition(String operationId, State next, String credential) {
+        if (writeUnavailable()) return rejectedUnavailable();
         if (operationId == null || next == null) {
             return failed(new IllegalArgumentException("非法状态变更"));
         }
@@ -480,11 +501,13 @@ public final class PaidRtpJournal implements AutoCloseable {
         if (!persistent || writer == null) {
             return CompletableFuture.completedFuture(null);
         }
+        if (writeUnavailable()) return rejectedUnavailable();
         CompletableFuture<Void> future = new CompletableFuture<>();
         try {
             writer.execute(() -> {
                 try {
                     appendDurable(operation);
+                    if (!future.complete(null)) return;
                     if (terminalWrite) {
                         terminalWritesSinceCompact++;
                         if (terminalWritesSinceCompact >= compactEveryTerminalWrites) {
@@ -497,36 +520,39 @@ public final class PaidRtpJournal implements AutoCloseable {
                             }
                         }
                     }
-                    future.complete(null);
                 } catch (Throwable t) {
                     logger.warning("收费 RTP 操作日志写入失败：" + operation.operationId()
                             + "：" + t.getMessage());
-                    future.completeExceptionally(t);
+                    if (!future.completeExceptionally(t)) {
+                        logger.fine("收费 RTP 操作日志写入在超时后完成失败清理：" + operation.operationId());
+                    }
                 }
             });
         } catch (RuntimeException e) {
             future.completeExceptionally(e);
         }
-        return future;
+        return bounded(future, "追加");
     }
     /** 等待已提交的日志写入全部刷盘；不会在实体线程调用，供测试与关服屏障使用。 */
     public CompletableFuture<Void> flush() {
         if (!persistent || writer == null) {
             return CompletableFuture.completedFuture(null);
         }
+        if (writeUnavailable()) return rejectedUnavailable();
         CompletableFuture<Void> marker = new CompletableFuture<>();
         try {
             writer.execute(() -> marker.complete(null));
         } catch (RuntimeException e) {
             marker.completeExceptionally(e);
         }
-        return marker;
+        return bounded(marker, "刷盘");
     }
     /** 在 IO 写线程原子压缩：只保留未决与窗口内终态；与追加严格串行，失败保留旧文件。 */
     public CompletableFuture<Void> compact() {
         if (!persistent || writer == null) {
             return CompletableFuture.completedFuture(null);
         }
+        if (writeUnavailable()) return rejectedUnavailable();
         CompletableFuture<Void> future = new CompletableFuture<>();
         try {
             writer.execute(() -> {
@@ -543,7 +569,7 @@ public final class PaidRtpJournal implements AutoCloseable {
         } catch (RuntimeException e) {
             future.completeExceptionally(e);
         }
-        return future;
+        return bounded(future, "压缩");
     }
     public List<Operation> operations() {
         synchronized (records) {
@@ -681,6 +707,39 @@ public final class PaidRtpJournal implements AutoCloseable {
             return false;
         }
     }
+    private boolean writeUnavailable() {
+        return persistent && !available;
+    }
+    private IOException unavailableError() {
+        return new IOException("收费 RTP 操作日志不可用（写入超时或初始化读取失败），已 fail-closed 暂停收费操作");
+    }
+    private CompletableFuture<Void> rejectedUnavailable() {
+        return failed(unavailableError());
+    }
+    /** 对调用方 future 施加硬超时；超时立即 fail-closed，后续写入不再进入磁盘队列。 */
+    private CompletableFuture<Void> bounded(CompletableFuture<Void> future, String operation) {
+        if (!persistent || writer == null) return future;
+        return future.orTimeout(writeTimeoutMillis, TimeUnit.MILLISECONDS)
+                .whenComplete((ignored, error) -> {
+                    if (error instanceof TimeoutException) onWriteTimeout(operation);
+                });
+    }
+    private void onWriteTimeout(String operation) {
+        long count = writeTimeouts.incrementAndGet();
+        lastWriteTimeoutAt = System.currentTimeMillis();
+        if (available) {
+            available = false;
+            logger.severe("收费 RTP 操作日志" + operation + "超时（硬上界 "
+                    + writeTimeoutMillis + "ms），已立即 fail-closed 暂停收费传送与所有后续写入；"
+                    + "请检查磁盘/文件系统并重启。超时次数=" + count);
+        } else {
+            logger.warning("收费 RTP 操作日志" + operation + "在已 fail-closed 状态下超时，次数=" + count);
+        }
+    }
+    /** 已观测到的 WAL 操作超时次数，供管理命令与测试观测。 */
+    public long writeTimeoutCount() { return writeTimeouts.get(); }
+    /** 最近一次 WAL 操作超时时间（毫秒时间戳，0 表示无）。 */
+    public long lastWriteTimeoutAt() { return lastWriteTimeoutAt; }
     private void recordCompactionFailure(Throwable failure) {
         compactionMonitor.recordFailure(failure, logger);
     }
@@ -693,7 +752,11 @@ public final class PaidRtpJournal implements AutoCloseable {
                                    String lastFailureMessage, boolean escalated) {}
     public CompactionHealth compactionHealth() { return compactionMonitor.health(); }
     /** 管理命令展示用的一行压缩健康状态。 */
-    public String compactionStatusLine() { return compactionMonitor.statusLine(); }
+    public String compactionStatusLine() {
+        return compactionMonitor.statusLine() + "，写入超时=" + writeTimeoutCount()
+                + "，最近写入超时时间=" + (lastWriteTimeoutAt > 0L ? lastWriteTimeoutAt : "无")
+                + "，写入超时可接受上界=" + writeTimeoutMillis + "ms";
+    }
 
     private static void flushBuffer(FileChannel channel, ByteBuffer buffer) throws IOException {
         buffer.flip();
