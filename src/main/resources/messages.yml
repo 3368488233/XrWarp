@@ -19,6 +19,7 @@ command:
   send-usage: "用法：/xrwarp send <玩家> <目标服>"
   reload-success: "配置、点池、领地 provider、跨服通道已重载；storage 段修改需要重启"
   player-only: "随机传送命令只能由玩家执行"
+  rate-limited: "命令过于频繁，请 {seconds} 秒后再试"
 
 admin:
   migrate-scanning: "&7正在后台扫描并迁移旧 H2 数据，请稍候…"
@@ -79,7 +80,7 @@ teleport:
   balance: "余额不足，需要 {cost} {currency}"
   economy-error: "经济服务异常，请稍后再试"
   paid-journal-write-failed: "收费记录写入失败，传送未开始"
-  withdraw-unknown: "扣费状态未确认，费用将在核对后自动退回"
+  withdraw-unknown: "扣费状态未确认，已记录为待核验（操作编号：{operationId}），请联系管理员执行 /xrwarpadmin journal 核验"
   withdraw-failed: "扣费失败，传送未开始"
   target-unavailable: "目标点暂不可用"
   start-failed-refunded: "传送启动失败，费用已退回"

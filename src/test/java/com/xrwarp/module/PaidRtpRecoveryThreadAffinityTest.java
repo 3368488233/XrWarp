@@ -170,6 +170,56 @@ public final class PaidRtpRecoveryThreadAffinityTest {
     }
 
     @Test
+    void foliaOfflineRefundKeepsPendingUntilPlayerOnlineThenRefundsOnEntityThread() throws Exception {
+        Harness h = new Harness();
+        FoliaStepScheduler scheduler = new FoliaStepScheduler();
+        try {
+            UUID playerId = h.player.uuid;
+            String opId = "op-folia-offline-retain";
+            PaidRtpJournal journal = PaidRtpJournal.inMemory();
+            journal.begin(op(playerId, opId, 40, 80, 40));
+            journal.markPaid(opId, "withdraw:folia-offline");
+            h.state.balance = 90.0;
+            h.player.online = false;
+            List<String> logs = new CopyOnWriteArrayList<>();
+            Logger logger = quietLogger("FoliaOfflineLogger");
+            logger.setLevel(Level.ALL);
+            logger.addHandler(new Handler() {
+                @Override public void publish(LogRecord record) {
+                    logs.add(record.getLevel() + " " + record.getMessage());
+                }
+                @Override public void flush() { }
+                @Override public void close() { }
+            });
+            TeleportService service = new TeleportService(h.config, scheduler, h.bridge,
+                    new CombatTracker(0), null, journal, logger, Runnable::run);
+            try {
+                settle(scheduler, journal);
+                assertEquals(PaidRtpJournal.State.PAID, journal.operation(opId).state(),
+                        "Folia 下玩家离线必须在实体线程之外保留未决，不得落全局线程调用 Vault");
+                assertEquals(90.0, h.state.balance, 1e-9);
+                assertEquals(0, h.state.deposits.get(), "Folia 离线不得退款");
+                assertTrue(logs.stream().anyMatch(line -> line.contains("玩家离线")
+                                && line.contains("保留未决")),
+                        "Folia 离线保留未决必须输出明确说明，日志：" + logs);
+                assertTrue(h.state.vaultThreads.stream().noneMatch("XrWarp-IO-Test"::equals),
+                        "不得在 IO 线程调用 Vault");
+                h.player.online = true;
+                service.recoverPendingPaidOperations();
+                settle(scheduler, journal);
+                assertEquals(PaidRtpJournal.State.REFUNDED, journal.operation(opId).state(),
+                        "玩家上线后应在实体线程完成退款");
+                assertEquals(100.0, h.state.balance, 1e-9);
+                assertEquals(1, h.state.deposits.get());
+            } finally {
+                service.shutdown();
+            }
+        } finally {
+            h.close();
+        }
+    }
+
+    @Test
     void recoveryRetriesWithBoundedExponentialBackoff() throws Exception {
         Harness h = new Harness();
         try {
@@ -342,7 +392,7 @@ public final class PaidRtpRecoveryThreadAffinityTest {
         @Override public void shutdown() { }
     }
 
-    private static final class StepScheduler implements SchedulerAdapter {
+    private static class StepScheduler implements SchedulerAdapter {
         final ConcurrentLinkedQueue<Runnable> tasks = new ConcurrentLinkedQueue<>();
         @Override public void runGlobal(Runnable r) { tasks.add(r); }
         @Override public void runAtEntity(Player p, Runnable r) { tasks.add(r); }
@@ -353,6 +403,10 @@ public final class PaidRtpRecoveryThreadAffinityTest {
         @Override public Runnable runTimer(Runnable r, long d, long p) { return () -> { }; }
         @Override public boolean isFolia() { return false; }
         @Override public void shutdown() { tasks.clear(); }
+    }
+
+    private static final class FoliaStepScheduler extends StepScheduler {
+        @Override public boolean isFolia() { return true; }
     }
 
     private static final class TaskScheduler implements SchedulerAdapter {

@@ -10,7 +10,13 @@ import com.xrwarp.util.CatchLog;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HexFormat;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.locks.ReentrantLock;
 
@@ -30,25 +36,75 @@ public final class EconomyBridge {
     private Method transactionIdMethod;
     private Method responseBalanceMethod;
     private Class<?> transactionResponseClass;
+    private Method withdrawalQueryMethod;
+    private boolean withdrawalQueryResolved;
     private boolean warned;
     /**
-     * 按 UUID 条带化的账户锁：同一玩家的扣费、余额查询与退款必须串行，避免第三方
-     * Vault 提供者非线程安全或玩家数据文件竞态。固定 64 把锁，内存占用恒定且无清理泄漏。
+     * 实例级按 UUID 细粒度锁：同一 UUID 的扣费、余额查询、退款与交易核验必须串行，
+     * 不同 UUID 互不阻塞。锁只属于当前 EconomyBridge 实例，不使用跨实例静态锁状态；
+     * 空闲条目按最近使用时间淘汰并设置硬上限，避免长期运行或热重载泄漏。
      */
-    private static final int ACCOUNT_LOCK_STRIPES = 64;
-    private static final ReentrantLock[] ACCOUNT_LOCKS = createAccountLocks();
+    static final int MAX_ACCOUNT_LOCKS = 1024;
+    private static final UUID ZERO_UUID = new UUID(0L, 0L);
+    private final Object accountLocksMonitor = new Object();
+    private final Map<UUID, AccountLock> accountLocks = new HashMap<>();
 
-    private static ReentrantLock[] createAccountLocks() {
-        ReentrantLock[] locks = new ReentrantLock[ACCOUNT_LOCK_STRIPES];
-        for (int i = 0; i < locks.length; i++) locks[i] = new ReentrantLock();
-        return locks;
+    private static final class AccountLock {
+        final ReentrantLock lock = new ReentrantLock();
+        int users;
+        long lastUsedNanos;
+
+        AccountLock(long lastUsedNanos) {
+            this.lastUsedNanos = lastUsedNanos;
+        }
     }
 
-    private static ReentrantLock accountLock(OfflinePlayer player) {
-        if (player == null) return ACCOUNT_LOCKS[0];
-        UUID id = player.getUniqueId();
-        int hash = id == null ? 0 : id.hashCode();
-        return ACCOUNT_LOCKS[(hash & 0x7fffffff) % ACCOUNT_LOCK_STRIPES];
+    private AccountLock acquireAccountLock(OfflinePlayer player) {
+        UUID id = player == null || player.getUniqueId() == null
+                ? ZERO_UUID : player.getUniqueId();
+        synchronized (accountLocksMonitor) {
+            AccountLock entry = accountLocks.get(id);
+            if (entry == null) {
+                if (accountLocks.size() >= MAX_ACCOUNT_LOCKS) {
+                    pruneAccountLocksLocked(MAX_ACCOUNT_LOCKS - 1);
+                }
+                entry = new AccountLock(System.nanoTime());
+                accountLocks.put(id, entry);
+            }
+            entry.users++;
+            entry.lastUsedNanos = System.nanoTime();
+            return entry;
+        }
+    }
+
+    private void releaseAccountLock(AccountLock entry) {
+        synchronized (accountLocksMonitor) {
+            entry.users = Math.max(0, entry.users - 1);
+            entry.lastUsedNanos = System.nanoTime();
+            if (accountLocks.size() > MAX_ACCOUNT_LOCKS) {
+                pruneAccountLocksLocked(MAX_ACCOUNT_LOCKS);
+            }
+        }
+    }
+
+    private void pruneAccountLocksLocked(int targetSize) {
+        if (accountLocks.size() <= targetSize) return;
+        List<Map.Entry<UUID, AccountLock>> idle = new ArrayList<>();
+        for (Map.Entry<UUID, AccountLock> entry : accountLocks.entrySet()) {
+            if (entry.getValue().users == 0) idle.add(entry);
+        }
+        idle.sort(Comparator.comparingLong(item -> item.getValue().lastUsedNanos));
+        for (Map.Entry<UUID, AccountLock> entry : idle) {
+            if (accountLocks.size() <= targetSize) break;
+            accountLocks.remove(entry.getKey());
+        }
+    }
+
+    /** 当前实例跟踪的账户锁数量，受 {@link #MAX_ACCOUNT_LOCKS} 限制；仅供诊断与测试。 */
+    int trackedAccountLocks() {
+        synchronized (accountLocksMonitor) {
+            return accountLocks.size();
+        }
     }
 
     public EconomyBridge(Plugin plugin) {
@@ -75,6 +131,8 @@ public final class EconomyBridge {
             Class<?> responseClass = Class.forName("net.milkbowl.vault.economy.EconomyResponse",
                     true, vaultLoader);
             transactionSuccessMethod = responseClass.getMethod("transactionSuccess");
+            withdrawalQueryMethod = null;
+            withdrawalQueryResolved = false;
         } catch (Throwable t) {
             economy = null;
             plugin.getLogger().warning("未检测到可用经济服务（Vault），收费入口将被拒绝：" + t.getMessage());
@@ -105,8 +163,8 @@ public final class EconomyBridge {
      */
     public Double queryBalance(OfflinePlayer player) {
         if (economy == null || player == null) return null;
-        ReentrantLock lock = accountLock(player);
-        lock.lock();
+        AccountLock entry = acquireAccountLock(player);
+        entry.lock.lock();
         try {
             Object res = getBalanceMethod.invoke(economy, player);
             if (!(res instanceof Number n)) return null;
@@ -115,7 +173,8 @@ public final class EconomyBridge {
         } catch (Throwable t) {
             return null;
         } finally {
-            lock.unlock();
+            entry.lock.unlock();
+            releaseAccountLock(entry);
         }
     }
 
@@ -140,8 +199,8 @@ public final class EconomyBridge {
     public Receipt depositReceipt(OfflinePlayer player, double amount, String operationId) {
         if (amount <= 0) return new Receipt(true, "zero:" + cleanToken(operationId), false);
         if (economy == null || depositMethod == null || player == null) return Receipt.failure();
-        ReentrantLock lock = accountLock(player);
-        lock.lock();
+        AccountLock entry = acquireAccountLock(player);
+        entry.lock.lock();
         try {
             Object res = depositMethod.invoke(economy, player, amount);
             boolean ok = transactionSucceeded(res);
@@ -155,7 +214,8 @@ public final class EconomyBridge {
             plugin.getLogger().warning("退款失败：" + t.getMessage());
             return Receipt.failure();
         } finally {
-            lock.unlock();
+            entry.lock.unlock();
+            releaseAccountLock(entry);
         }
     }
 
@@ -176,8 +236,8 @@ public final class EconomyBridge {
      *
      * <p>只有经济提供者明确返回 {@code transactionSuccess=false} 才是 REJECTED；
      * 反射调用抛异常、响应为 null 或无法读取 transactionSuccess 时返回 UNKNOWN。
-     * 提供者可能在抛异常前已经实际扣款，调用方必须把 UNKNOWN 当作未决状态保留，
-     * 交给持久化日志按余额核对，不能直接判定失败。</p>
+     * 提供者可能在抛异常前已经实际扣款，调用方必须保留未决记录；只有通过提供者
+     * 可选交易查询接口核验扣费结果后才能自动退款或终结，否则保留等待人工核验。</p>
      */
     public WithdrawOutcome withdrawOutcome(Player player, double amount) {
         WithdrawOutcome outcome = withdrawReceipt(player, amount, "").outcome();
@@ -207,8 +267,8 @@ public final class EconomyBridge {
             // 预检之后提供者被卸载：无法证明没有发生扣款，按未知处理。
             return new WithdrawReceipt(WithdrawOutcome.UNKNOWN, "", false);
         }
-        ReentrantLock lock = accountLock(player);
-        lock.lock();
+        AccountLock entry = acquireAccountLock(player);
+        entry.lock.lock();
         try {
             Object response;
             try {
@@ -235,8 +295,76 @@ public final class EconomyBridge {
                 return new WithdrawReceipt(WithdrawOutcome.UNKNOWN, "", false);
             }
         } finally {
-            lock.unlock();
+            entry.lock.unlock();
+            releaseAccountLock(entry);
         }
+    }
+
+    /** 提供者交易查询结果：只有明确 CHARGED 才允许自动退款，明确 NOT_CHARGED 才允许标失败。 */
+    public enum WithdrawalVerification {
+        CHARGED,
+        NOT_CHARGED,
+        UNKNOWN
+    }
+
+    /**
+     * 通过提供者可选的交易查询扩展核验冻结凭据是否已扣款。
+     *
+     * <p>可选扩展方法为 {@code queryWithdrawal(String token)}（或 queryTransaction /
+     * getWithdrawalStatus），返回 Boolean 或明确文本 CHARGED/NOT_CHARGED。标准 Vault 不提供
+     * 该接口时返回 UNKNOWN，调用方必须保留未决记录等待人工核验，绝不凭余额推断。</p>
+     */
+    public WithdrawalVerification verifyWithdrawal(OfflinePlayer player, String token) {
+        if (economy == null || player == null || token == null || token.isBlank()) {
+            return WithdrawalVerification.UNKNOWN;
+        }
+        Method method = withdrawalQueryMethod();
+        if (method == null) return WithdrawalVerification.UNKNOWN;
+        AccountLock entry = acquireAccountLock(player);
+        entry.lock.lock();
+        try {
+            Object raw = method.invoke(economy, token);
+            return parseWithdrawalVerification(raw);
+        } catch (Throwable t) {
+            plugin.getLogger().warning("经济提供者交易查询失败，扣费结果保留未决：" + t.getMessage());
+            return WithdrawalVerification.UNKNOWN;
+        } finally {
+            entry.lock.unlock();
+            releaseAccountLock(entry);
+        }
+    }
+
+    private Method withdrawalQueryMethod() {
+        if (withdrawalQueryResolved) return withdrawalQueryMethod;
+        withdrawalQueryResolved = true;
+        for (String name : new String[]{"queryWithdrawal", "getWithdrawalStatus", "queryTransaction"}) {
+            try {
+                withdrawalQueryMethod = economy.getClass().getMethod(name, String.class);
+                return withdrawalQueryMethod;
+            } catch (NoSuchMethodException ignored) {
+                // 尝试下一个可选查询方法名
+            }
+        }
+        return null;
+    }
+
+    private static WithdrawalVerification parseWithdrawalVerification(Object raw) {
+        if (raw instanceof Boolean value) {
+            return value ? WithdrawalVerification.CHARGED : WithdrawalVerification.NOT_CHARGED;
+        }
+        if (raw == null) return WithdrawalVerification.UNKNOWN;
+        String value = String.valueOf(raw).trim().toLowerCase(Locale.ROOT);
+        if (value.equals("false") || value.contains("not_charged")
+                || value.contains("not charged") || value.contains("not_found")
+                || value.contains("not found") || value.equals("unpaid")
+                || value.equals("none") || value.equals("failed") || value.equals("fail")) {
+            return WithdrawalVerification.NOT_CHARGED;
+        }
+        if (value.equals("true") || value.contains("charged") || value.equals("paid")
+                || value.equals("success") || value.equals("ok")) {
+            return WithdrawalVerification.CHARGED;
+        }
+        return WithdrawalVerification.UNKNOWN;
     }
 
     /** 读取提供者返回的交易号（Vault 标准无此字段，支持扩展实现的可选方法）。 */

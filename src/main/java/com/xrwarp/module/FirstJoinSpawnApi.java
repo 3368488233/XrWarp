@@ -47,6 +47,12 @@ final class FirstJoinSpawnApi {
                     + unavailable.getMessage(), unavailable);
             return null;
         }
+        return bind(eventClass, connectionClass, profileClass, logger);
+    }
+
+    /** 独立签名绑定入口：类已加载但方法缺失/返回类型不符时输出 WARNING 并显式降级。 */
+    static FirstJoinSpawnApi bind(Class<?> eventClass, Class<?> connectionClass,
+                                  Class<?> profileClass, Logger logger) {
         try {
             return new FirstJoinSpawnApi(
                     eventClass.getMethod("isNewPlayer"),

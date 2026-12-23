@@ -53,6 +53,10 @@ final class StartupEventBuffer implements Listener {
     record PlayerEvents(UUID playerId, List<BufferedEvent> events) {
     }
 
+    record AsyncSpawnMethods(Class<? extends Event> eventClass, Method isNewPlayer,
+                             Method getConnection, Method getProfile, Method getId) {
+    }
+
     private final XrWarpPlugin plugin;
     private final LinkedHashMap<UUID, ArrayDeque<BufferedEvent>> pending = new LinkedHashMap<>();
     /** 仅在队列已清空且启动完成时置 true；此后事件在回调线程实时直通。 */
@@ -109,19 +113,33 @@ final class StartupEventBuffer implements Listener {
                     + unavailable.getMessage(), unavailable);
             return false;
         }
+        AsyncSpawnMethods methods = bindAsyncSpawn(eventClass, connectionClass, profileClass,
+                logger());
+        if (methods == null) return false;
+        asyncIsNewPlayer = methods.isNewPlayer();
+        asyncGetConnection = methods.getConnection();
+        connectionGetProfile = methods.getProfile();
+        profileGetId = methods.getId();
+        manager.registerEvent(methods.eventClass(), this, EventPriority.MONITOR,
+                (listener, event) -> captureAsyncSpawn(event), plugin);
+        return true;
+    }
+
+    /** 独立签名绑定入口：失败输出 WARNING 并返回 null，由调用方显式降级旧版出生事件。 */
+    @SuppressWarnings("unchecked")
+    static AsyncSpawnMethods bindAsyncSpawn(Class<?> eventClass, Class<?> connectionClass,
+                                            Class<?> profileClass, Logger logger) {
         try {
-            asyncIsNewPlayer = eventClass.getMethod("isNewPlayer");
-            asyncGetConnection = eventClass.getMethod("getConnection");
-            connectionGetProfile = connectionClass.getMethod("getProfile");
-            profileGetId = profileClass.getMethod("getId");
-            manager.registerEvent(eventClass, this, EventPriority.MONITOR,
-                    (listener, event) -> captureAsyncSpawn(event), plugin);
-            return true;
+            return new AsyncSpawnMethods((Class<? extends Event>) eventClass,
+                    eventClass.getMethod("isNewPlayer"),
+                    eventClass.getMethod("getConnection"),
+                    connectionClass.getMethod("getProfile"),
+                    profileClass.getMethod("getId"));
         } catch (Throwable bindingFailure) {
-            logger().log(Level.WARNING, "启动缓冲：Paper 异步出生事件类存在但绑定失败，"
+            logger.log(Level.WARNING, "启动缓冲：Paper 异步出生事件类存在但绑定失败，"
                     + "显式降级旧版出生事件（首次落点改由旧版 SpawnLocation 事件处理）："
                     + bindingFailure.getMessage(), bindingFailure);
-            return false;
+            return null;
         }
     }
 

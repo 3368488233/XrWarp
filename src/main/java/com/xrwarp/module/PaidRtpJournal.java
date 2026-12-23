@@ -1,15 +1,20 @@
 package com.xrwarp.module;
 
+import java.io.BufferedReader;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -17,6 +22,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import java.util.logging.Logger;
 
 /**
@@ -27,7 +33,9 @@ import java.util.logging.Logger;
  * 写入终态。日志使用追加写并 {@code force(true)}，进程被强杀后重启可从文件恢复未决记录。</p>
  *
  * <p>所有磁盘写入都在专用单线程执行器完成，调用线程（实体/区域线程）只做内存状态推进与
- * 提交异步任务，不等待文件 IO。终态不可回退；同一 operationId 重复提交不会重复扣费或退款。</p>
+ * 提交异步任务，不等待文件 IO。终态不可回退；同一 operationId 重复提交不会重复扣费或退款。
+ * 内存索引硬上限为 {@value #MAX_TERMINAL_RECORDS} 条终态记录，超过后淘汰最旧终态，
+ * 未决记录永不淘汰；TSV 在 IO 线程通过临时文件 + 原子替换压缩，只保留未决与保留窗口内终态。</p>
  */
 public final class PaidRtpJournal implements AutoCloseable {
 
@@ -69,6 +77,12 @@ public final class PaidRtpJournal implements AutoCloseable {
         }
     }
 
+    /** 内存索引保留的终态记录硬上限；未决记录不占用该配额且永不淘汰。 */
+    public static final int MAX_TERMINAL_RECORDS = 4096;
+    /** 终态记录保留窗口：超过 7 天的终态在压缩时移除。 */
+    public static final long TERMINAL_RETENTION_MILLIS = TimeUnit.DAYS.toMillis(7);
+    private static final int COMPACT_EVERY_TERMINAL_WRITES = MAX_TERMINAL_RECORDS;
+
     private static final int FIELDS = 12;
     private static final int LEGACY_FIELDS = 11;
     private static final String HEADER =
@@ -79,8 +93,21 @@ public final class PaidRtpJournal implements AutoCloseable {
     private final Logger logger;
     private final ExecutorService writer;
     private final Map<String, Operation> records = new LinkedHashMap<>();
+    private final LinkedHashSet<String> terminalOrder = new LinkedHashSet<>();
     private final boolean persistent;
+    private final int maxTerminalRecords;
+    private final long terminalRetentionMillis;
+    private final int compactEveryTerminalWrites;
+    private int terminalRecords;
+    private int terminalWritesSinceCompact;
     private volatile boolean available = true;
+    /** 测试注入点：在原子替换前触发，用于验证压缩半途失败不会破坏旧文件与未决记录。 */
+    private volatile Consumer<Path> compactionHook;
+
+    /** 包级测试入口：注入压缩前钩子（生产代码不调用）。 */
+    void setCompactionHook(Consumer<Path> hook) {
+        this.compactionHook = hook;
+    }
 
     /** 内存日志：供旧构造函数与单元测试使用，不产生真实文件。 */
     public static PaidRtpJournal inMemory() {
@@ -88,9 +115,18 @@ public final class PaidRtpJournal implements AutoCloseable {
     }
 
     public PaidRtpJournal(Path file, Logger logger) {
+        this(file, logger, MAX_TERMINAL_RECORDS, TERMINAL_RETENTION_MILLIS,
+                COMPACT_EVERY_TERMINAL_WRITES);
+    }
+
+    PaidRtpJournal(Path file, Logger logger, int maxTerminalRecords,
+                   long terminalRetentionMillis, int compactEveryTerminalWrites) {
         this.file = file;
         this.logger = logger == null ? Logger.getLogger("XrWarp") : logger;
         this.persistent = file != null;
+        this.maxTerminalRecords = Math.max(1, maxTerminalRecords);
+        this.terminalRetentionMillis = Math.max(0L, terminalRetentionMillis);
+        this.compactEveryTerminalWrites = Math.max(1, compactEveryTerminalWrites);
         if (persistent) {
             load();
             this.writer = Executors.newSingleThreadExecutor(runnable -> {
@@ -130,6 +166,20 @@ public final class PaidRtpJournal implements AutoCloseable {
         return file;
     }
 
+    /** 当前内存中保留的记录数（未决 + 窗口内终态），供诊断与有界性测试。 */
+    public int retainedRecordCount() {
+        synchronized (records) {
+            return records.size();
+        }
+    }
+
+    /** 当前内存中保留的终态记录数，不会超过 {@link #MAX_TERMINAL_RECORDS}。 */
+    public int retainedTerminalCount() {
+        synchronized (records) {
+            return terminalRecords;
+        }
+    }
+
     /** 提交一条新的 BEGIN；同一 operationId 已存在时按幂等处理，不覆盖旧状态。 */
     public CompletableFuture<Void> begin(Operation operation) {
         if (operation == null || operation.operationId() == null || operation.operationId().isBlank()
@@ -141,14 +191,14 @@ public final class PaidRtpJournal implements AutoCloseable {
                 clean(operation.playerName()), operation.amount(), operation.balanceBefore(),
                 clean(operation.world()), operation.x(), operation.y(), operation.z(),
                 State.BEGIN, operation.updatedAt() > 0 ? operation.updatedAt()
-                : System.currentTimeMillis());
+                : System.currentTimeMillis(), clean(operation.credential()));
         synchronized (records) {
             Operation existing = records.get(normalized.operationId());
             if (existing != null) {
                 return CompletableFuture.completedFuture(null);
             }
             records.put(normalized.operationId(), normalized);
-            return enqueueAppend(normalized);
+            return enqueueAppend(normalized, false);
         }
     }
 
@@ -183,6 +233,11 @@ public final class PaidRtpJournal implements AutoCloseable {
         return transition(operationId, State.FAILED);
     }
 
+    /** 核验未扣款时记录核验凭据并终结为 FAILED。 */
+    public CompletableFuture<Void> markFailed(String operationId, String credential) {
+        return transition(operationId, State.FAILED, credential);
+    }
+
     /**
      * 管理员人工核验后终结未决记录：允许从任意非终态写入指定终态，
      * 并强制以 {@code manual:} 前缀保存核验说明作为持久化凭据。
@@ -205,9 +260,11 @@ public final class PaidRtpJournal implements AutoCloseable {
             }
             Operation updated = current.withStateAndCredential(target, System.currentTimeMillis(), credential);
             records.put(operationId, updated);
+            addTerminalLocked(operationId);
+            pruneMemoryLocked();
             logger.info("收费 RTP 记录经人工核验终结：" + operationId + " "
                     + current.state() + " -> " + target + " 说明=" + clean(note));
-            return enqueueAppend(updated);
+            return enqueueAppend(updated, true);
         }
     }
 
@@ -241,7 +298,11 @@ public final class PaidRtpJournal implements AutoCloseable {
                     ? current.withStateAndCredential(next, current.updatedAt(), credential)
                     : current.withStateAndCredential(next, System.currentTimeMillis(), credential);
             records.put(operationId, updated);
-            return enqueueAppend(updated);
+            if (!current.state().terminal() && next.terminal()) {
+                addTerminalLocked(operationId);
+                pruneMemoryLocked();
+            }
+            return enqueueAppend(updated, next.terminal());
         }
     }
 
@@ -255,7 +316,31 @@ public final class PaidRtpJournal implements AutoCloseable {
         };
     }
 
-    private CompletableFuture<Void> enqueueAppend(Operation operation) {
+    private void addTerminalLocked(String operationId) {
+        if (terminalOrder.add(operationId)) terminalRecords++;
+    }
+
+    private void pruneMemoryLocked() {
+        long cutoff = System.currentTimeMillis() - terminalRetentionMillis;
+        Iterator<String> iterator = terminalOrder.iterator();
+        while (iterator.hasNext()) {
+            String id = iterator.next();
+            Operation operation = records.get(id);
+            if (operation == null) {
+                iterator.remove();
+                terminalRecords = Math.max(0, terminalRecords - 1);
+                continue;
+            }
+            boolean stale = terminalRetentionMillis >= 0
+                    && operation.updatedAt() < cutoff;
+            if (terminalRecords <= maxTerminalRecords && !stale) break;
+            iterator.remove();
+            records.remove(id);
+            terminalRecords = Math.max(0, terminalRecords - 1);
+        }
+    }
+
+    private CompletableFuture<Void> enqueueAppend(Operation operation, boolean terminalWrite) {
         if (!persistent || writer == null) {
             return CompletableFuture.completedFuture(null);
         }
@@ -264,6 +349,12 @@ public final class PaidRtpJournal implements AutoCloseable {
             writer.execute(() -> {
                 try {
                     appendDurable(operation);
+                    if (terminalWrite) {
+                        terminalWritesSinceCompact++;
+                        if (terminalWritesSinceCompact >= compactEveryTerminalWrites) {
+                            if (compactBlocking()) terminalWritesSinceCompact = 0;
+                        }
+                    }
                     future.complete(null);
                 } catch (Throwable t) {
                     logger.warning("收费 RTP 操作日志写入失败：" + operation.operationId()
@@ -291,6 +382,30 @@ public final class PaidRtpJournal implements AutoCloseable {
         return marker;
     }
 
+    /**
+     * 在专用 IO 写线程执行压缩：写临时文件并原子替换，只保留未决与保留窗口内终态。
+     * 压缩与追加按单线程队列严格串行；失败时保留旧文件并输出 WARNING。
+     */
+    public CompletableFuture<Void> compact() {
+        if (!persistent || writer == null) {
+            return CompletableFuture.completedFuture(null);
+        }
+        CompletableFuture<Void> future = new CompletableFuture<>();
+        try {
+            writer.execute(() -> {
+                if (compactBlocking()) {
+                    terminalWritesSinceCompact = 0;
+                    future.complete(null);
+                } else {
+                    future.completeExceptionally(new IOException("收费 RTP 操作日志压缩失败，旧文件已保留"));
+                }
+            });
+        } catch (RuntimeException e) {
+            future.completeExceptionally(e);
+        }
+        return future;
+    }
+
     public List<Operation> operations() {
         synchronized (records) {
             return Collections.unmodifiableList(new ArrayList<>(records.values()));
@@ -314,21 +429,53 @@ public final class PaidRtpJournal implements AutoCloseable {
     }
 
     private void load() {
-        records.clear();
+        synchronized (records) {
+            records.clear();
+            terminalOrder.clear();
+            terminalRecords = 0;
+        }
         if (file == null || !Files.isRegularFile(file)) return;
-        try {
-            for (String line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
+        boolean compactNeeded = false;
+        try (BufferedReader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
+            String line;
+            while ((line = reader.readLine()) != null) {
                 if (line.isBlank() || line.startsWith("#")) continue;
                 Operation operation = parse(line);
                 if (operation == null) {
                     logger.warning("收费 RTP 操作日志存在损坏行，已忽略");
                     continue;
                 }
-                records.put(operation.operationId(), operation);
+                synchronized (records) {
+                    Operation previous = records.put(operation.operationId(), operation);
+                    if (previous != null && previous.state().terminal()) {
+                        if (terminalOrder.remove(operation.operationId())) {
+                            terminalRecords = Math.max(0, terminalRecords - 1);
+                        }
+                    }
+                    if (operation.state().terminal()) addTerminalLocked(operation.operationId());
+                    else if (previous != null && previous.state().terminal()) {
+                        terminalOrder.remove(operation.operationId());
+                    }
+                }
             }
         } catch (IOException e) {
             available = false;
             logger.severe("收费 RTP 操作日志读取失败，收费传送将拒绝启动：" + e.getMessage());
+            return;
+        }
+        synchronized (records) {
+            if (terminalRecords > maxTerminalRecords) compactNeeded = true;
+            long cutoff = System.currentTimeMillis() - terminalRetentionMillis;
+            for (Operation operation : records.values()) {
+                if (operation.state().terminal() && operation.updatedAt() < cutoff) {
+                    compactNeeded = true;
+                    break;
+                }
+            }
+            pruneMemoryLocked();
+        }
+        if (compactNeeded && !compactBlocking()) {
+            logger.warning("收费 RTP 操作日志启动压缩未完成，保留原文件并继续运行");
         }
     }
 
@@ -339,14 +486,75 @@ public final class PaidRtpJournal implements AutoCloseable {
         try (FileChannel channel = FileChannel.open(file, StandardOpenOption.CREATE,
                 StandardOpenOption.WRITE, StandardOpenOption.APPEND)) {
             if (channel.size() == 0) {
-                byte[] header = (HEADER + "\n").getBytes(StandardCharsets.UTF_8);
-                ByteBuffer buffer = ByteBuffer.wrap(header);
-                while (buffer.hasRemaining()) channel.write(buffer);
+                writeFully(channel, (HEADER + "\n").getBytes(StandardCharsets.UTF_8));
             }
-            ByteBuffer buffer = ByteBuffer.wrap(bytes);
-            while (buffer.hasRemaining()) channel.write(buffer);
+            writeFully(channel, bytes);
             channel.force(true);
         }
+    }
+
+    /** 压缩实现必须由 writer 单线程或构造期 IO 线程调用；失败只告警并保留旧文件。 */
+    private boolean compactBlocking() {
+        if (!persistent || file == null) return true;
+        Path temp = null;
+        try {
+            List<Operation> snapshot;
+            synchronized (records) {
+                pruneMemoryLocked();
+                snapshot = new ArrayList<>(records.values());
+            }
+            Path parent = file.getParent();
+            if (parent != null) Files.createDirectories(parent);
+            temp = file.resolveSibling(file.getFileName() + ".tmp-" + System.nanoTime());
+            try (FileChannel channel = FileChannel.open(temp, StandardOpenOption.CREATE_NEW,
+                    StandardOpenOption.WRITE)) {
+                writeFully(channel, (HEADER + "\n").getBytes(StandardCharsets.UTF_8));
+                ByteBuffer buffer = ByteBuffer.allocate(64 * 1024);
+                for (Operation operation : snapshot) {
+                    byte[] line = (encode(operation) + "\n").getBytes(StandardCharsets.UTF_8);
+                    if (line.length > buffer.capacity()) {
+                        writeFully(channel, line);
+                        continue;
+                    }
+                    if (buffer.remaining() < line.length) flushBuffer(channel, buffer);
+                    buffer.put(line);
+                }
+                flushBuffer(channel, buffer);
+                channel.force(true);
+            }
+            Consumer<Path> hook = compactionHook;
+            if (hook != null) hook.accept(temp);
+            Path moving = temp;
+            try {
+                Files.move(moving, file, StandardCopyOption.ATOMIC_MOVE,
+                        StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException unsupported) {
+                Files.move(moving, file, StandardCopyOption.REPLACE_EXISTING);
+            }
+            temp = null;
+            return true;
+        } catch (Throwable failure) {
+            logger.warning("收费 RTP 操作日志压缩失败，保留旧文件并继续追加：" + failure.getMessage());
+            if (temp != null) {
+                try {
+                    Files.deleteIfExists(temp);
+                } catch (IOException ignored) {
+                    logger.fine("清理压缩临时文件失败：" + temp);
+                }
+            }
+            return false;
+        }
+    }
+
+    private static void flushBuffer(FileChannel channel, ByteBuffer buffer) throws IOException {
+        buffer.flip();
+        while (buffer.hasRemaining()) channel.write(buffer);
+        buffer.clear();
+    }
+
+    private static void writeFully(FileChannel channel, byte[] bytes) throws IOException {
+        ByteBuffer buffer = ByteBuffer.wrap(bytes);
+        while (buffer.hasRemaining()) channel.write(buffer);
     }
 
     private static String encode(Operation op) {
@@ -417,5 +625,4 @@ public final class PaidRtpJournal implements AutoCloseable {
             Thread.currentThread().interrupt();
             writer.shutdownNow();
         }
-    }
-}
+    }}

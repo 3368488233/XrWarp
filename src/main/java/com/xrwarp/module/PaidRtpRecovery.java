@@ -102,11 +102,7 @@ public final class PaidRtpRecovery {
     private void processOperation(OpContext context, Executor ioExecutor) {
         PaidRtpJournal.Operation operation = context.operation;
         switch (operation.state()) {
-            case BEGIN -> {
-                warnRetain(operation, "BEGIN 缺少扣费回执，不按余额推断，保留未决等待人工核验"
-                        + "（/xrwarpadmin journal）");
-                context.finish(true);
-            }
+            case BEGIN -> handleBegin(operation, context, ioExecutor);
             case REFUNDING -> {
                 warnRetain(operation, "REFUNDING 缺少退款回执，为避免重复退款保留未决等待人工核验"
                         + "（/xrwarpadmin journal）");
@@ -126,6 +122,136 @@ public final class PaidRtpRecovery {
             }
             default -> context.finish(false);
         }
+    }
+
+    /**
+     * BEGIN 未决恢复：只有扣费前已写入的冻结凭据且经济提供者支持交易查询时才自动处置。
+     * 核验为 CHARGED 才补写 PAID/退款，NOT_CHARGED 才标 FAILED，其余一律保留等待人工核验。
+     */
+    private void handleBegin(PaidRtpJournal.Operation operation, OpContext context,
+                             Executor ioExecutor) {
+        String token = operation.credential();
+        if (token == null || token.isBlank() || !token.startsWith("freeze:")) {
+            warnRetain(operation, "BEGIN 缺少可核验冻结凭据，保留未决等待人工核验"
+                    + "（/xrwarpadmin journal list）");
+            context.finish(true);
+            return;
+        }
+        if (!economy.hasEconomy()) {
+            warnRetain(operation, "BEGIN 冻结凭据待核验但经济服务未启用，保留未决：" + token);
+            context.finish(true);
+            return;
+        }
+        dispatchBeginVerification(operation, context, ioExecutor);
+    }
+
+    /** 核验调用必须回到主线程/玩家实体线程；Folia 玩家离线时保留未决，绝不落全局线程调经济。 */
+    private void dispatchBeginVerification(PaidRtpJournal.Operation operation, OpContext context,
+                                           Executor ioExecutor) {
+        Runnable verify = () -> verifyBeginOnServerThread(operation, context, ioExecutor);
+        Runnable onGlobal = () -> {
+            Player online;
+            try {
+                online = Bukkit.getPlayer(operation.playerUuid());
+            } catch (Throwable t) {
+                online = null;
+            }
+            if (online != null && online.isOnline()) {
+                try {
+                    scheduler.runAtEntity(online, verify);
+                    return;
+                } catch (Throwable scheduleError) {
+                    com.xrwarp.util.CatchLog.suppressed("PaidRtpRecovery",
+                            "实体核验调度回退全局", scheduleError);
+                }
+            }
+            if (scheduler.isFolia()) {
+                warnRetain(operation, "Folia 下玩家离线无法在实体线程核验冻结凭据，保留未决等待上线");
+                context.finish(true);
+                return;
+            }
+            verify.run();
+        };
+        try {
+            scheduler.runGlobal(onGlobal);
+        } catch (Throwable scheduleError) {
+            warnRetain(operation, "无法调度到全局线程核验扣费凭据，保留未决："
+                    + scheduleError.getMessage());
+            context.finish(true);
+        }
+    }
+
+    private void verifyBeginOnServerThread(PaidRtpJournal.Operation operation, OpContext context,
+                                           Executor ioExecutor) {
+        OfflinePlayer account;
+        try {
+            Player online = Bukkit.getPlayer(operation.playerUuid());
+            account = online != null && online.isOnline()
+                    ? online : Bukkit.getOfflinePlayer(operation.playerUuid());
+        } catch (Throwable t) {
+            account = null;
+        }
+        if (account == null) {
+            warnRetain(operation, "无法解析玩家账户核验扣费凭据，保留未决：" + operation.operationId());
+            context.finish(true);
+            return;
+        }
+        EconomyBridge.WithdrawalVerification verification;
+        try {
+            verification = economy.verifyWithdrawal(account, operation.credential());
+        } catch (Throwable t) {
+            verification = EconomyBridge.WithdrawalVerification.UNKNOWN;
+        }
+        if (verification == EconomyBridge.WithdrawalVerification.NOT_CHARGED) {
+            dispatchIo(ioExecutor, () -> {
+                if (journal.operation(operation.operationId()) == null) {
+                    context.finish(true);
+                    return;
+                }
+                journal.markFailed(operation.operationId(), "verify:not-charged:"
+                                + operation.credential())
+                        .whenComplete((ignored, error) -> {
+                            if (error != null) {
+                                warnRetain(operation, "冻结凭据核验未扣款但 FAILED 落盘失败，保留未决："
+                                        + error.getMessage());
+                                context.finish(true);
+                            } else {
+                                logger.info("收费 RTP 恢复：冻结凭据核验未扣款，自动标记 FAILED："
+                                        + operation.operationId());
+                                context.finish(false);
+                            }
+                        });
+            }, context);
+            return;
+        }
+        if (verification != EconomyBridge.WithdrawalVerification.CHARGED) {
+            warnRetain(operation, "冻结凭据无法通过提供者交易查询核验扣费结果，保留未决等待人工核验"
+                    + "（/xrwarpadmin journal list）");
+            context.finish(true);
+            return;
+        }
+        dispatchIo(ioExecutor, () -> {
+            if (journal.operation(operation.operationId()) == null) {
+                context.finish(true);
+                return;
+            }
+            journal.markPaid(operation.operationId(), "verify:charged:" + operation.credential())
+                    .whenComplete((ignored, error) -> {
+                        if (error != null) {
+                            warnRetain(operation, "冻结凭据核验已扣款但补写 PAID 失败，保留未决："
+                                    + error.getMessage());
+                            context.finish(true);
+                            return;
+                        }
+                        PaidRtpJournal.Operation updated =
+                                journal.operation(operation.operationId());
+                        if (updated == null) {
+                            context.finish(true);
+                            return;
+                        }
+                        persistRefundingThenRefund(updated, context, ioExecutor);
+                    });
+        }, context);
     }
 
     /** 先到全局线程查在线玩家，再切到目标玩家实体线程执行落点核对（Folia 安全）。 */
@@ -252,6 +378,13 @@ public final class PaidRtpRecovery {
                 } catch (Throwable scheduleError) {
                     com.xrwarp.util.CatchLog.suppressed("PaidRtpRecovery", "实体退款调度回退全局", scheduleError);
                 }
+            }
+            if (scheduler.isFolia()) {
+                // Folia 没有主线程可安全调用第三方经济提供者；离线时保留未决，待上线后在实体线程退款。
+                warnRetain(operation, "Folia 下玩家离线无法在实体线程安全调用经济提供者退款，"
+                        + "保留未决等待上线（/xrwarpadmin journal list）");
+                context.finish(true);
+                return;
             }
             refund.run();
         };

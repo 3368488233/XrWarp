@@ -20,6 +20,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -93,6 +94,45 @@ public final class XrWarpCommandTest {
             assertTrue(offCommand.run(online.proxy(), new String[]{"rtp", "world"}));
             assertTrue(online.messages.get(0).contains("随机传送模块已关闭"));
             assertTrue(playerMessages.isEmpty());
+            cross.shutdown();
+        } finally {
+            restore.run();
+        }
+    }
+
+    @Test
+    void playerCommandRateLimitBlocksBurstAndResetsAfterWindow() {
+        Fakes.FakeWorld world = Fakes.world("world");
+        Map<String, org.bukkit.World> worlds = new HashMap<>();
+        worlds.put("world", world.proxy());
+        Fakes.FakePlayer online = new Fakes.FakePlayer(UUID.randomUUID(), "Burst",
+                world.proxy(), 0, 64, 0, 0, 0);
+        Map<UUID, Player> players = new HashMap<>();
+        players.put(online.uuid, online.proxy());
+        Runnable restore = Fakes.installServer(worlds, players);
+        try {
+            Plugin plugin = Fakes.plugin(Fakes.tempFolder(), TestSupport.defaultYaml());
+            XrConfig config = new XrConfig(plugin);
+            Fakes.SyncScheduler scheduler = new Fakes.SyncScheduler();
+            CrossServerService cross = new CrossServerService(plugin, scheduler, config, null,
+                    plugin.getLogger());
+            cross.start();
+            RtpModule rtp = new RtpModule(config, new ClaimRegistry(plugin), null, scheduler,
+                    null, null, null);
+            AtomicLong now = new AtomicLong(10_000L);
+            XrWarpCommand command = new XrWarpCommand(rtp, cross, 2, 1_000L, now::get);
+            online.messages.clear();
+            assertTrue(command.run(online.proxy(), new String[]{"nope"}));
+            assertTrue(command.run(online.proxy(), new String[]{"nope"}));
+            assertTrue(command.run(online.proxy(), new String[]{"nope"}),
+                    "超过窗口上限的命令仍返回已处理（仅提示限流）");
+            assertEquals(3, online.messages.size());
+            assertTrue(online.messages.get(2).contains("命令过于频繁"),
+                    "第三次命令必须被每玩家速率限制拦截：" + online.messages);
+            now.addAndGet(1_000L);
+            command.run(online.proxy(), new String[]{"nope"});
+            assertTrue(online.messages.get(3).contains("未知子命令"),
+                    "窗口到期后必须恢复命令执行：" + online.messages);
             cross.shutdown();
         } finally {
             restore.run();

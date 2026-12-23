@@ -263,8 +263,7 @@ public final class TeleportService {
                 refundPaidOperation(player, operationId, cost,
                         () -> finishSettlement(player, uuid, token, notified, onFailure));
             } else if (operationId != null && withdrawUnknown.get()) {
-                // 扣费结果未知（提供者可能在抛异常前已扣款）：保留 BEGIN 未决记录，
-                // 由启动恢复按余额核对后退款或标记失败，绝不能在这里写 FAILED。
+                // 扣费结果未知：保留带冻结凭据的 BEGIN，由恢复经提供者交易查询核验或人工核验处置。
                 logger.warning("收费 RTP 扣费结果未知，保留未决记录等待恢复核对：" + operationId);
                 resetRecoveryBackoff();
                 scheduleRecoveryRetry();
@@ -297,7 +296,7 @@ public final class TeleportService {
             final PaidRtpJournal.Operation begin = new PaidRtpJournal.Operation(
                     operationId, uuid, player.getName(), cost, balanceBefore,
                     target.getWorld().getName(), target.getX(), target.getY(), target.getZ(),
-                    PaidRtpJournal.State.BEGIN, System.currentTimeMillis());
+                    PaidRtpJournal.State.BEGIN, System.currentTimeMillis(), "freeze:" + operationId);
             paidJournal.begin(begin).whenComplete((ignored, error) -> {
                 if (error != null) {
                     if (player.isOnline()) {
@@ -337,11 +336,12 @@ public final class TeleportService {
             outcome = EconomyBridge.WithdrawOutcome.UNKNOWN;
         }
         if (outcome == EconomyBridge.WithdrawOutcome.UNKNOWN) {
-            // 提供者可能在抛出异常前已实际扣款：保留 BEGIN，交给恢复按余额核对，
-            // 不能把“未知”写成终态 FAILED 导致玩家被扣的钱永远不退。
+            // 未核验前不得写终态 FAILED；保留冻结凭据供恢复核验，无法核验时交管理员 journal 终结。
             withdrawUnknown.set(true);
             if (player.isOnline()) {
-                Messages.notifyError(player, "teleport.withdraw-unknown", "扣费状态未确认，费用将在核对后自动退回");
+                Messages.notifyError(player, "teleport.withdraw-unknown",
+                        "扣费状态未确认，已记录为待核验（操作编号：{operationId}），请联系管理员执行 /xrwarpadmin journal 核验",
+                        "operationId", operationId);
             }
             failed.run();
             return;

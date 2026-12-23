@@ -30,6 +30,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -39,15 +40,20 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * P1-01 回归：Vault 扣费抛异常时不得当成“确定未扣款”。
+ * P1-1 回归：Vault 扣费抛异常时不得当成“确定未扣款”，也不得凭余额推断。
  *
- * <p>经济提供者可能在抛异常前已经真实扣款，此时必须保留 BEGIN 未决记录交给启动恢复，
- * 由余额比对决定补退款还是标记失败；只有提供者明确返回 transactionSuccess=false
- * 才允许直接终态 FAILED。</p>
+ * <p>扣费前写入带 freeze 凭据的 BEGIN；只有提供者可选交易查询明确返回已扣款才自动退款，
+ * 明确返回未扣款才标记 FAILED，其余情况保留未决并提示操作编号与 journal 入口。
+ * 只有提供者明确返回 transactionSuccess=false 才允许直接终态 FAILED。</p>
  */
 public final class PaidRtpWithdrawUnknownTest {
 
     private static final Logger LOG = Logger.getLogger("PaidRtpWithdrawUnknownTest");
+
+    /** 测试用经济提供者可选交易查询扩展（真实实现可同步支持同名方法）。 */
+    public interface ProviderTransactionQuery {
+        String queryWithdrawal(String token);
+    }
 
     @BeforeAll
     static void bootstrap() {
@@ -79,7 +85,7 @@ public final class PaidRtpWithdrawUnknownTest {
             Process p2 = f.process(file, true);
             p2.journal.flush().get(5, TimeUnit.SECONDS);
             assertEquals(PaidRtpJournal.State.BEGIN, p2.state(),
-                    "缺少扣费凭据的 BEGIN 必须保留，不得按余额推断");
+                    "无法核验凭据的 BEGIN 必须保留，不得凭余额推断");
             assertEquals(90.0, f.state.balance, 1e-9, "不得自动退款或二次扣费");
             assertEquals(0, f.state.deposits.get());
 
@@ -114,13 +120,13 @@ public final class PaidRtpWithdrawUnknownTest {
             p1.journal.flush().get(5, TimeUnit.SECONDS);
             assertEquals(100.0, f.state.balance, 1e-9);
             assertEquals(PaidRtpJournal.State.BEGIN, p1.state(),
-                    "扣费结果未知时先保留未决，由恢复按余额判定");
+                    "扣费结果未知时先保留未决，交由可核验冻结凭据恢复");
             p1.crash();
 
             Process p2 = f.process(file, true);
             p2.journal.flush().get(5, TimeUnit.SECONDS);
             assertEquals(PaidRtpJournal.State.BEGIN, p2.state(),
-                    "余额推断不可靠，BEGIN 必须保留未决并告警");
+                    "缺少提供者查询能力时 BEGIN 必须保留未决并告警");
             assertEquals(0, f.state.deposits.get(), "未核验不得退款");
             assertEquals(100.0, f.state.balance, 1e-9);
             p2.crash();
@@ -183,7 +189,7 @@ public final class PaidRtpWithdrawUnknownTest {
             assertEquals(90.0, f.state.balance, 1e-9);
             noVault.crash();
 
-            // 经济恢复：缺乏扣费凭据的 BEGIN 仍保留，不按余额推断、不退款。
+            // 经济恢复：无查询扩展时 BEGIN 仍保留，不凭余额推断、不退款。
             Process restored = f.process(file, true);
             restored.journal.flush().get(5, TimeUnit.SECONDS);
             assertEquals(PaidRtpJournal.State.BEGIN, restored.state());
@@ -193,6 +199,116 @@ public final class PaidRtpWithdrawUnknownTest {
             restored.journal.flush().get(5, TimeUnit.SECONDS);
             assertEquals(0, f.state.deposits.get(), "恢复后仍不得凭空退款");
             restored.crash();
+        } finally {
+            f.close();
+        }
+    }
+
+    @Test
+    void unknownWithFreezeCredentialAndProviderQueryAutoRefundsAfterRestart() throws Exception {
+        Fixture f = new Fixture(100, true, true);
+        try {
+            Path file = Files.createTempDirectory("xrwarp-withdraw-query-charged")
+                    .resolve("paid.tsv");
+            Process p1 = f.process(file, true);
+            f.state.mode = WithdrawMode.THROW_AFTER_DEDUCT;
+            f.state.queryResult.set("CHARGED");
+            AtomicInteger failures = new AtomicInteger();
+            p1.service.teleport(f.player.proxy(), f.target(16, 80, 16), 10,
+                    () -> { }, failures::incrementAndGet);
+            waitFor(p1, () -> failures.get() == 1);
+            p1.journal.flush().get(5, TimeUnit.SECONDS);
+            List<PaidRtpJournal.Operation> pending = p1.journal.pending();
+            assertEquals(1, pending.size());
+            String opId = pending.get(0).operationId();
+            assertEquals("freeze:" + opId, pending.get(0).credential(),
+                    "扣费前必须先持久化可核验冻结凭据");
+            assertTrue(f.player.messages.stream().anyMatch(msg ->
+                            msg.contains(opId) && msg.contains("/xrwarpadmin journal")),
+                    "未知状态提示必须给出操作编号与 journal 查询入口：" + f.player.messages);
+            assertFalse(f.player.messages.stream().anyMatch(msg -> msg.contains("自动退回")),
+                    "提示不得承诺不存在的自动退款");
+            p1.crash();
+
+            f.state.mode = WithdrawMode.NORMAL;
+            Process p2 = f.process(file, true);
+            p2.service.recoverPendingPaidOperations();
+            p2.settle();
+            assertEquals(PaidRtpJournal.State.REFUNDED, p2.state(),
+                    "提供者交易查询明确已扣款时，恢复应自动退款并终结");
+            assertEquals(100.0, f.state.balance, 1e-9, "已扣款 10 必须自动退回");
+            assertEquals(1, f.state.deposits.get());
+            assertTrue(f.state.queries.get() >= 1, "必须通过提供者交易查询核验");
+            assertEquals("freeze:" + opId, f.state.lastQueryToken.get(),
+                    "核验必须使用扣费前持久化的冻结凭据");
+            p2.crash();
+        } finally {
+            f.close();
+        }
+    }
+
+    @Test
+    void unknownWithoutProviderQueryKeepsPendingAndMessageDoesNotPromiseAutoRefund() throws Exception {
+        Fixture f = new Fixture(100, true, false);
+        try {
+            Path file = Files.createTempDirectory("xrwarp-withdraw-no-query")
+                    .resolve("paid.tsv");
+            Process p1 = f.process(file, true);
+            f.state.mode = WithdrawMode.THROW_AFTER_DEDUCT;
+            AtomicInteger failures = new AtomicInteger();
+            p1.service.teleport(f.player.proxy(), f.target(17, 80, 17), 10,
+                    () -> { }, failures::incrementAndGet);
+            waitFor(p1, () -> failures.get() == 1);
+            p1.journal.flush().get(5, TimeUnit.SECONDS);
+            String opId = p1.journal.pending().get(0).operationId();
+            assertTrue(f.player.messages.stream().anyMatch(msg ->
+                            msg.contains(opId) && msg.contains("/xrwarpadmin journal")),
+                    "无查询能力时提示必须给操作编号与 journal 入口：" + f.player.messages);
+            assertFalse(f.player.messages.stream().anyMatch(msg -> msg.contains("自动退回")),
+                    "无查询能力时不得承诺自动退款");
+            p1.crash();
+
+            f.state.mode = WithdrawMode.NORMAL;
+            Process p2 = f.process(file, true);
+            p2.service.recoverPendingPaidOperations();
+            p2.settle();
+            assertEquals(PaidRtpJournal.State.BEGIN, p2.state(),
+                    "无提供者交易查询时必须保留未决等待人工核验");
+            assertEquals(90.0, f.state.balance, 1e-9);
+            assertEquals(0, f.state.deposits.get(), "未核验不得自动退款");
+            assertEquals(0, f.state.queries.get());
+            p2.crash();
+        } finally {
+            f.close();
+        }
+    }
+
+    @Test
+    void providerQueryNotChargedMarksFailedWithoutRefund() throws Exception {
+        Fixture f = new Fixture(100, true, true);
+        try {
+            Path file = Files.createTempDirectory("xrwarp-withdraw-query-unpaid")
+                    .resolve("paid.tsv");
+            Process p1 = f.process(file, true);
+            f.state.mode = WithdrawMode.THROW_BEFORE_DEDUCT;
+            f.state.queryResult.set("NOT_CHARGED");
+            AtomicInteger failures = new AtomicInteger();
+            p1.service.teleport(f.player.proxy(), f.target(18, 80, 18), 10,
+                    () -> { }, failures::incrementAndGet);
+            waitFor(p1, () -> failures.get() == 1);
+            p1.journal.flush().get(5, TimeUnit.SECONDS);
+            p1.crash();
+
+            f.state.mode = WithdrawMode.NORMAL;
+            Process p2 = f.process(file, true);
+            p2.service.recoverPendingPaidOperations();
+            p2.settle();
+            assertEquals(PaidRtpJournal.State.FAILED, p2.state(),
+                    "提供者明确核验未扣款才可自动标记 FAILED");
+            assertEquals(100.0, f.state.balance, 1e-9);
+            assertEquals(0, f.state.deposits.get());
+            assertTrue(f.state.queries.get() >= 1);
+            p2.crash();
         } finally {
             f.close();
         }
@@ -246,6 +362,9 @@ public final class PaidRtpWithdrawUnknownTest {
         WithdrawMode mode = WithdrawMode.NORMAL;
         final AtomicInteger withdraws = new AtomicInteger();
         final AtomicInteger deposits = new AtomicInteger();
+        final AtomicInteger queries = new AtomicInteger();
+        final AtomicReference<String> queryResult = new AtomicReference<>("UNKNOWN");
+        final AtomicReference<String> lastQueryToken = new AtomicReference<>();
     }
 
     private static final class Process {
@@ -308,9 +427,15 @@ public final class PaidRtpWithdrawUnknownTest {
         Economy economyProxy;
         ServicesManager services;
         Plugin vault;
+        final boolean queryEnabled;
 
         Fixture(double balance, boolean installed) {
+            this(balance, installed, false);
+        }
+
+        Fixture(double balance, boolean installed, boolean queryEnabled) {
             BukkitBootstrap.install();
+            this.queryEnabled = queryEnabled;
             state.balance = balance;
             player = new Fakes.FakePlayer(UUID.randomUUID(), "WithdrawUnknown", world.proxy(),
                     0.5, 80, 0.5, 0f, 0f);
@@ -329,8 +454,16 @@ public final class PaidRtpWithdrawUnknownTest {
                         case "isEnabled" -> state.installed;
                         default -> Fakes.defaultValue(method.getReturnType());
                     });
+            Class<?>[] interfaces = queryEnabled
+                    ? new Class<?>[]{Economy.class, ProviderTransactionQuery.class}
+                    : new Class<?>[]{Economy.class};
             economyProxy = (Economy) Proxy.newProxyInstance(Economy.class.getClassLoader(),
-                    new Class<?>[]{Economy.class}, (p, method, args) -> switch (method.getName()) {
+                    interfaces, (p, method, args) -> switch (method.getName()) {
+                        case "queryWithdrawal" -> {
+                            state.queries.incrementAndGet();
+                            state.lastQueryToken.set(String.valueOf(args[0]));
+                            yield state.queryResult.get();
+                        }
                         case "getBalance" -> state.balance;
                         case "withdrawPlayer" -> {
                             state.withdraws.incrementAndGet();

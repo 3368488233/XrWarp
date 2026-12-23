@@ -13,6 +13,9 @@ import org.bukkit.entity.Player;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.LongSupplier;
 
 /**
  * 玩家命令：
@@ -23,12 +26,36 @@ import java.util.Locale;
  */
 public final class XrWarpCommand implements CommandExecutor, TabCompleter {
 
+    /** 每玩家 10 秒窗口最多 10 次 /xrwarp 命令，防止刷屏与高频触发随机搜索/跨服请求。 */
+    static final int DEFAULT_MAX_COMMANDS_PER_WINDOW = 10;
+    static final long DEFAULT_COMMAND_WINDOW_MILLIS = 10_000L;
+    private static final int MAX_TRACKED_WINDOWS = 2048;
+
     private final RtpModule rtp;
     private final CrossServerService crossServer;
+    private final int maxCommandsPerWindow;
+    private final long windowMillis;
+    private final LongSupplier clock;
+    private final ConcurrentHashMap<UUID, CommandWindow> commandWindows = new ConcurrentHashMap<>();
+
+    private record CommandWindow(long windowStart, int count) {
+    }
+
+    private record RateCheck(boolean allowed, int retrySeconds) {
+    }
 
     public XrWarpCommand(RtpModule rtp, CrossServerService crossServer) {
+        this(rtp, crossServer, DEFAULT_MAX_COMMANDS_PER_WINDOW, DEFAULT_COMMAND_WINDOW_MILLIS,
+                System::currentTimeMillis);
+    }
+
+    XrWarpCommand(RtpModule rtp, CrossServerService crossServer, int maxCommandsPerWindow,
+                  long windowMillis, LongSupplier clock) {
         this.rtp = rtp;
         this.crossServer = crossServer;
+        this.maxCommandsPerWindow = Math.max(1, maxCommandsPerWindow);
+        this.windowMillis = Math.max(1L, windowMillis);
+        this.clock = clock == null ? System::currentTimeMillis : clock;
     }
 
     @Override
@@ -38,6 +65,15 @@ public final class XrWarpCommand implements CommandExecutor, TabCompleter {
 
     /** 供 Paper Brigadier 命令桥复用；不依赖 Bukkit 的 Command 对象。 */
     public boolean run(CommandSender sender, String[] args) {
+        if (sender instanceof Player player) {
+            RateCheck check = checkRateLimit(player);
+            if (!check.allowed()) {
+                Messages.notifyError(player, "command.rate-limited",
+                        "命令过于频繁，请 {seconds} 秒后再试",
+                        "seconds", check.retrySeconds());
+                return true;
+            }
+        }
         if (args.length == 0) {
             Messages.sendMsg(sender, "command.rtp-usage",
                     "&b/xrwarp rtp [世界] &7- 随机传送；&b/xrwarp send <玩家> <目标服> &7- 跨服传送");
@@ -107,6 +143,25 @@ public final class XrWarpCommand implements CommandExecutor, TabCompleter {
             return filter(names, args[1]);
         }
         return List.of();
+    }
+
+    private RateCheck checkRateLimit(Player player) {
+        long now = clock.getAsLong();
+        UUID id = player.getUniqueId();
+        CommandWindow window = commandWindows.compute(id, (key, current) -> {
+            if (current == null || now < current.windowStart()
+                    || now - current.windowStart() >= windowMillis) {
+                return new CommandWindow(now, 1);
+            }
+            return new CommandWindow(current.windowStart(), current.count() + 1);
+        });
+        if (commandWindows.size() > MAX_TRACKED_WINDOWS) {
+            commandWindows.entrySet().removeIf(entry ->
+                    now - entry.getValue().windowStart() >= windowMillis * 2L);
+        }
+        if (window.count() <= maxCommandsPerWindow) return new RateCheck(true, 0);
+        long remaining = Math.max(1L, window.windowStart() + windowMillis - now);
+        return new RateCheck(false, (int) Math.max(1L, (remaining + 999L) / 1000L));
     }
 
     private static boolean hasPermission(CommandSender sender, String permission) {
