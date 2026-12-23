@@ -209,7 +209,7 @@ public final class Messages {
 
     /** 供诊断/测试读取已加载的文案表。 */
     public static Map<String, String> templates() {
-        return templates;
+        return Map.copyOf(templates);
     }
 
     /** 把 messages.yml 的嵌套节点摊平成点路径（例如 rtp.no-permission）。 */

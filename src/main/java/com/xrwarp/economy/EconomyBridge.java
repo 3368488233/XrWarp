@@ -11,6 +11,8 @@ import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.HexFormat;
+import java.util.UUID;
+import java.util.concurrent.locks.ReentrantLock;
 
 /**
  * 经济桥：通过 Vault 注册的 Economy 服务扣费（CMI 等在装有 Vault 时会向 Vault 注册经济）。
@@ -29,6 +31,25 @@ public final class EconomyBridge {
     private Method responseBalanceMethod;
     private Class<?> transactionResponseClass;
     private boolean warned;
+    /**
+     * 按 UUID 条带化的账户锁：同一玩家的扣费、余额查询与退款必须串行，避免第三方
+     * Vault 提供者非线程安全或玩家数据文件竞态。固定 64 把锁，内存占用恒定且无清理泄漏。
+     */
+    private static final int ACCOUNT_LOCK_STRIPES = 64;
+    private static final ReentrantLock[] ACCOUNT_LOCKS = createAccountLocks();
+
+    private static ReentrantLock[] createAccountLocks() {
+        ReentrantLock[] locks = new ReentrantLock[ACCOUNT_LOCK_STRIPES];
+        for (int i = 0; i < locks.length; i++) locks[i] = new ReentrantLock();
+        return locks;
+    }
+
+    private static ReentrantLock accountLock(OfflinePlayer player) {
+        if (player == null) return ACCOUNT_LOCKS[0];
+        UUID id = player.getUniqueId();
+        int hash = id == null ? 0 : id.hashCode();
+        return ACCOUNT_LOCKS[(hash & 0x7fffffff) % ACCOUNT_LOCK_STRIPES];
+    }
 
     public EconomyBridge(Plugin plugin) {
         this.plugin = plugin;
@@ -84,6 +105,8 @@ public final class EconomyBridge {
      */
     public Double queryBalance(OfflinePlayer player) {
         if (economy == null || player == null) return null;
+        ReentrantLock lock = accountLock(player);
+        lock.lock();
         try {
             Object res = getBalanceMethod.invoke(economy, player);
             if (!(res instanceof Number n)) return null;
@@ -91,6 +114,8 @@ public final class EconomyBridge {
             return Double.isFinite(value) ? value : null;
         } catch (Throwable t) {
             return null;
+        } finally {
+            lock.unlock();
         }
     }
 
@@ -115,6 +140,8 @@ public final class EconomyBridge {
     public Receipt depositReceipt(OfflinePlayer player, double amount, String operationId) {
         if (amount <= 0) return new Receipt(true, "zero:" + cleanToken(operationId), false);
         if (economy == null || depositMethod == null || player == null) return Receipt.failure();
+        ReentrantLock lock = accountLock(player);
+        lock.lock();
         try {
             Object res = depositMethod.invoke(economy, player, amount);
             boolean ok = transactionSucceeded(res);
@@ -127,6 +154,8 @@ public final class EconomyBridge {
         } catch (Throwable t) {
             plugin.getLogger().warning("退款失败：" + t.getMessage());
             return Receipt.failure();
+        } finally {
+            lock.unlock();
         }
     }
 
@@ -178,29 +207,35 @@ public final class EconomyBridge {
             // 预检之后提供者被卸载：无法证明没有发生扣款，按未知处理。
             return new WithdrawReceipt(WithdrawOutcome.UNKNOWN, "", false);
         }
-        Object response;
+        ReentrantLock lock = accountLock(player);
+        lock.lock();
         try {
-            response = withdrawMethod.invoke(economy, player, amount);
-        } catch (Throwable t) {
-            plugin.getLogger().warning("扣费异常，扣费结果未知：" + t);
-            return new WithdrawReceipt(WithdrawOutcome.UNKNOWN, "", false);
-        }
-        if (response == null) {
-            plugin.getLogger().warning("扣费响应为空，扣费结果未知");
-            return new WithdrawReceipt(WithdrawOutcome.UNKNOWN, "", false);
-        }
-        try {
-            boolean ok = transactionSucceeded(response);
-            if (!ok) return new WithdrawReceipt(WithdrawOutcome.REJECTED, "", false);
-            String providerId = extractTransactionId(response);
-            String credential = providerId == null || providerId.isBlank()
-                    ? receiptDigest("withdraw", operationId, player, amount, response)
-                    : providerId;
-            return new WithdrawReceipt(WithdrawOutcome.SUCCESS, credential,
-                    providerId != null && !providerId.isBlank());
-        } catch (Throwable t) {
-            plugin.getLogger().warning("扣费响应无法解析，扣费结果未知：" + t);
-            return new WithdrawReceipt(WithdrawOutcome.UNKNOWN, "", false);
+            Object response;
+            try {
+                response = withdrawMethod.invoke(economy, player, amount);
+            } catch (Throwable t) {
+                plugin.getLogger().warning("扣费异常，扣费结果未知：" + t);
+                return new WithdrawReceipt(WithdrawOutcome.UNKNOWN, "", false);
+            }
+            if (response == null) {
+                plugin.getLogger().warning("扣费响应为空，扣费结果未知");
+                return new WithdrawReceipt(WithdrawOutcome.UNKNOWN, "", false);
+            }
+            try {
+                boolean ok = transactionSucceeded(response);
+                if (!ok) return new WithdrawReceipt(WithdrawOutcome.REJECTED, "", false);
+                String providerId = extractTransactionId(response);
+                String credential = providerId == null || providerId.isBlank()
+                        ? receiptDigest("withdraw", operationId, player, amount, response)
+                        : providerId;
+                return new WithdrawReceipt(WithdrawOutcome.SUCCESS, credential,
+                        providerId != null && !providerId.isBlank());
+            } catch (Throwable t) {
+                plugin.getLogger().warning("扣费响应无法解析，扣费结果未知：" + t);
+                return new WithdrawReceipt(WithdrawOutcome.UNKNOWN, "", false);
+            }
+        } finally {
+            lock.unlock();
         }
     }
 

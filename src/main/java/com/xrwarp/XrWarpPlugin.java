@@ -16,7 +16,6 @@ import com.xrwarp.config.XrConfig;
 import com.xrwarp.economy.EconomyBridge;
 import com.xrwarp.module.FirstJoinService;
 import com.xrwarp.module.PaidRtpJournal;
-import com.xrwarp.module.PaidRtpRecovery;
 import com.xrwarp.module.RtpModule;
 import com.xrwarp.module.TeleportCountdownService;
 import com.xrwarp.module.TeleportService;
@@ -114,7 +113,7 @@ public final class XrWarpPlugin extends JavaPlugin {
         return shutdownCoordinator;
     }
 
-    ConfigFilePreparer startupConfigPreparer;
+    ConfigFilePreparer startupConfigPreparer = null;
     /** 测试注入点：允许生命周期测试替换启动 IO 执行器；生产默认使用 XrWarp-IO。 */
     Supplier<ExecutorService> startupIoFactory = XrWarpPlugin::createIoExecutor;
     /** 服务器线程读取的 CMI 安装标记，供启动 IO 线程进行纯文件探测。 */
@@ -130,7 +129,13 @@ public final class XrWarpPlugin extends JavaPlugin {
     }
 
     /** 测试注入点：默认使用 Bukkit 档案查询（在 IO 线程执行），不可在命令主线程调用。 */
-    PlayerProfileLookup playerProfileLookup;
+    PlayerProfileLookup playerProfileLookup = null;
+    void setStartupConfigPreparer(ConfigFilePreparer preparer) {
+        this.startupConfigPreparer = preparer;
+    }
+    void setPlayerProfileLookup(PlayerProfileLookup lookup) {
+        this.playerProfileLookup = lookup;
+    }
     /** 档案解析超时（毫秒）；超时必须明确报错，不得静默成功。 */
     long profileLookupTimeoutMillis = 5_000L;
 
@@ -193,7 +198,8 @@ public final class XrWarpPlugin extends JavaPlugin {
                 closeQuietly(openedDatabase, getLogger());
                 return;
             }
-            // P0-1：所有启动文件/经济调用在进入主线程前完成。
+            // P0-1/P0-2：启动 IO 线程只做纯文件加载，绝不调用 Vault 经济 API；
+            // 未决收费记录恢复由 TeleportService 在主线程/实体线程调度核验与退款。
             AnimationRecovery preparedRecovery = AnimationRecovery.createOnIo(this, scheduler);
             PaidRtpJournal preparedJournal = PaidRtpJournal.openOnIo(
                     getDataFolder().toPath().resolve("paid-rtp-journal.tsv"), getLogger());
@@ -201,9 +207,6 @@ public final class XrWarpPlugin extends JavaPlugin {
                     this, cmiInstalledAtEnable);
             StartupIoPreparation ioPreparation = new StartupIoPreparation(
                     preparedRecovery, preparedJournal, cmiConflict);
-            if (!disabling.get()) {
-                PaidRtpRecovery.recoverPendingOnIo(economy, preparedJournal, getLogger());
-            }
             if (disabling.get()) {
                 ioPreparation.closeQuietly(getLogger());
                 StartupStorageLoader.closeQuietly(prepared.store(), prepared.worldVisitStore(), getLogger());
@@ -603,6 +606,16 @@ public final class XrWarpPlugin extends JavaPlugin {
     public ChunkLoadLimiter chunkLimiter() { return requireReady("chunkLimiter", chunkLimiter); }
     public SearchDiagnostics diagnostics() { return requireReady("diagnostics", diagnostics); }
     public SchedulerAdapter scheduler() { return requireReady("scheduler", scheduler); }
+
+    /** 收费 RTP 持久化日志；管理命令只读查询/人工终结使用。 */
+    public PaidRtpJournal paidRtpJournal() {
+        return paidJournal;
+    }
+
+    /** 收费 RTP 传送服务；管理命令与诊断使用。 */
+    public TeleportService teleportService() {
+        return teleport;
+    }
     public FirstJoinStore firstJoinStore() { return requireReady("firstJoinStore", firstJoinStore); }
     public WorldVisitStore worldVisitStore() { return requireReady("worldVisitStore", worldVisitStore); }
     public WorldFirstEntryService worldFirstEntry() { return requireReady("worldFirstEntry", worldFirstEntry); }

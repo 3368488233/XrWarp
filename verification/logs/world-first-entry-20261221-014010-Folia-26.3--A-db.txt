@@ -1,5 +1,0 @@
-world_name    | visit_state | x    | y  | z
-world         | DONE        | 2526 | 63 | 4912
-world_nether  | DONE        | 2716 | 86 | 3186
-world_the_end | DONE        | 668  | 63 | 850
-(3 rows, 17 ms)

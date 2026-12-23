@@ -1,8 +1,0 @@
->>> xrwarp send R23FinalFolia server-2
-
->>> xrwarp send R23FinalFolia forbidden
-§b[XrWarp] §r§c目标服不在 cross-server.allowed-servers 中
-
->>> xrwarp send R23FinalFolia server-1
-§b[XrWarp] §r§c目标服不能是本服
-

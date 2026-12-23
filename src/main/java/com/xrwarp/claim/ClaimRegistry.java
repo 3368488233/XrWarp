@@ -129,6 +129,20 @@ public final class ClaimRegistry {
         return Optional.empty();
     }
 
+    /**
+     * 按 provider id 做带线程归属断言的查询；异常直接抛出由调用方失败关闭。
+     * SafetyGate 的 WorldGuard 过滤必须走本入口，禁止绕过 requireOwnerThread。
+     */
+    public Optional<ClaimRef> claimAtProviderGuarded(String id, Location location) {
+        if (location == null || location.getWorld() == null) return Optional.empty();
+        requireOwnerThread(location);
+        if (id == null) return Optional.empty();
+        ClaimProvider provider = providerById.get(id);
+        if (provider == null) return Optional.empty();
+        consecutiveErrors.get(id).set(0);
+        return provider.claimAt(location);
+    }
+
     /** 全量查询：包含 WorldGuard 区域，任一 claim 即拒绝。 */
     public Optional<ClaimRef> claimAt(Location location) {
         if (location == null || location.getWorld() == null) return Optional.empty();

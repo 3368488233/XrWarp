@@ -29,6 +29,8 @@
         <!-- 真实 Redis 传输冒烟由 run-cross-server-matrix.sh 显式启用并注入端口；
              默认 verify 不纳入，避免出现 skipped 测试。显式运行时传 -Dxrwarp.real.redis.exclude=none。 -->
         <xrwarp.real.redis.exclude>**/RedisBusRealServerTest.java</xrwarp.real.redis.exclude>
+        <spotbugs.threshold>High</spotbugs.threshold>
+        <xrwarp.security.skip>true</xrwarp.security.skip>
     </properties>
 
     <profiles>
@@ -41,9 +43,14 @@
                 <paper.version>1.20.4-R0.1-pinned176</paper.version>
             </properties>
         </profile>
-        <!-- security 作为附加严格档保留（默认 verify 已包含 SpotBugs 与 OSV，不再依赖该 profile）。 -->
+        <!-- security 严格档：在默认 verify 的 SpotBugs High 之外，提高 SpotBugs 严格度到 Medium，
+             并追加依赖树冻结/禁止快照版本/LGPL 源码包哈希校验附加门禁。 -->
         <profile>
             <id>security</id>
+            <properties>
+                <spotbugs.threshold>Medium</spotbugs.threshold>
+                <xrwarp.security.skip>false</xrwarp.security.skip>
+            </properties>
         </profile>
     </profiles>
 
@@ -374,6 +381,32 @@
                             </arguments>
                         </configuration>
                     </execution>
+                    <execution>
+                        <id>osv-vulnerability-scan</id>
+                        <phase>verify</phase>
+                        <goals><goal>exec</goal></goals>
+                        <configuration>
+                            <executable>bash</executable>
+                            <workingDirectory>${project.basedir}</workingDirectory>
+                            <arguments>
+                                <argument>${project.basedir}/verification/security-scan.sh</argument>
+                                <argument>${project.build.directory}/runtime-dependencies.txt</argument>
+                            </arguments>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>security-frozen-dependencies</id>
+                        <phase>verify</phase>
+                        <goals><goal>exec</goal></goals>
+                        <configuration>
+                            <skip>${xrwarp.security.skip}</skip>
+                            <executable>bash</executable>
+                            <workingDirectory>${project.basedir}</workingDirectory>
+                            <arguments>
+                                <argument>${project.basedir}/verification/security-frozen-check.sh</argument>
+                            </arguments>
+                        </configuration>
+                    </execution>
                 </executions>
             </plugin>
 
@@ -475,63 +508,43 @@
                 </executions>
             </plugin>
 
-                    <plugin>
-                        <groupId>org.apache.maven.plugins</groupId>
-                        <artifactId>maven-dependency-plugin</artifactId>
-                        <version>3.6.1</version>
-                        <executions>
-                            <execution>
-                                <id>list-runtime-dependencies</id>
-                                <phase>generate-resources</phase>
-                                <goals><goal>list</goal></goals>
-                                <configuration>
-                                    <includeScope>runtime</includeScope>
-                                    <outputFile>${project.build.directory}/runtime-dependencies.txt</outputFile>
-                                </configuration>
-                            </execution>
-                        </executions>
-                    </plugin>
-                    <plugin>
-                        <groupId>com.github.spotbugs</groupId>
-                        <artifactId>spotbugs-maven-plugin</artifactId>
-                        <version>4.8.6.6</version>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <version>3.6.1</version>
+                <executions>
+                    <execution>
+                        <id>list-runtime-dependencies</id>
+                        <phase>generate-resources</phase>
+                        <goals><goal>list</goal></goals>
                         <configuration>
-                            <effort>Max</effort>
-                            <threshold>High</threshold>
-                            <!-- 仅过滤 Bukkit 句柄/旧兼容判空等低优先级样式告警，详见过滤文件注释；
-                                 安全/高危真实缺陷仍失败关闭。 -->
-                            <excludeFilterFile>${project.basedir}/verification/spotbugs-exclude.xml</excludeFilterFile>
-                            <failOnError>true</failOnError>
-                            <xmlOutput>true</xmlOutput>
+                            <includeScope>runtime</includeScope>
+                            <outputFile>${project.build.directory}/runtime-dependencies.txt</outputFile>
                         </configuration>
-                        <executions>
-                            <execution>
-                                <id>spotbugs-static-analysis</id>
-                                <phase>verify</phase>
-                                <goals><goal>check</goal></goals>
-                            </execution>
-                        </executions>
-                    </plugin>
-                    <plugin>
-                        <groupId>org.codehaus.mojo</groupId>
-                        <artifactId>exec-maven-plugin</artifactId>
-                        <version>3.1.1</version>
-                        <executions>
-                            <execution>
-                                <id>osv-vulnerability-scan</id>
-                                <phase>verify</phase>
-                                <goals><goal>exec</goal></goals>
-                                <configuration>
-                                    <executable>bash</executable>
-                                    <workingDirectory>${project.basedir}</workingDirectory>
-                                    <arguments>
-                                        <argument>${project.basedir}/verification/security-scan.sh</argument>
-                                        <argument>${project.build.directory}/runtime-dependencies.txt</argument>
-                                    </arguments>
-                                </configuration>
-                            </execution>
-                        </executions>
-                    </plugin>
-                        </plugins>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>com.github.spotbugs</groupId>
+                <artifactId>spotbugs-maven-plugin</artifactId>
+                <version>4.8.6.6</version>
+                <configuration>
+                    <effort>Max</effort>
+                    <threshold>${spotbugs.threshold}</threshold>
+                    <!-- 仅过滤 Bukkit 句柄/旧兼容判空等低优先级样式告警，详见过滤文件注释；
+                         安全/高危真实缺陷仍失败关闭。 -->
+                    <excludeFilterFile>${project.basedir}/verification/spotbugs-exclude.xml</excludeFilterFile>
+                    <failOnError>true</failOnError>
+                    <xmlOutput>true</xmlOutput>
+                </configuration>
+                <executions>
+                    <execution>
+                        <id>spotbugs-static-analysis</id>
+                        <phase>verify</phase>
+                        <goals><goal>check</goal></goals>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
     </build>
 </project>

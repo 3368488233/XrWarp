@@ -484,13 +484,12 @@ public final class SafetyGate {
     /** WorldGuard 区域过滤：blocked 必拒；block-all 模式下非白名单区域必拒。 */
     public boolean wgAllows(ClaimRegistry registry, Location loc) {
         try {
-            Optional<ClaimProvider> wg = registry.byId("worldguard");
-            if (wg.isEmpty()) return true;
-            Optional<ClaimRef> ref = wg.get().claimAt(loc);
+            // 必须走 ClaimRegistry 带线程归属断言的入口，防止异步线程绕过守卫直连 WorldGuard。
+            Optional<ClaimRef> ref = registry.claimAtProviderGuarded("worldguard", loc);
             if (ref.isEmpty()) return true;
             return wgAllowsChecked(ref.get());
         } catch (Throwable t) {
-            // 区域查询异常时失败关闭：宁可拒绝落点，也不把玩家送进未知区域。
+            // 线程归属断言失败或区域查询异常时失败关闭：宁可拒绝落点，也不把玩家送进未知区域。
             return false;
         }
     }

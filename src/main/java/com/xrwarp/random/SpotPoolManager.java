@@ -1,5 +1,4 @@
 package com.xrwarp.random;
-
 import com.xrwarp.claim.ClaimRegistry;
 import com.xrwarp.config.XrConfig;
 import com.xrwarp.model.ClaimRef;
@@ -11,7 +10,6 @@ import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.block.Biome;
 import org.bukkit.plugin.Plugin;
-
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -29,7 +27,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 import java.util.logging.Level;
-
 /**
  * 预检点池管理器：负责区域装配、后台补货、候选点校验、玩家间距与取点确认。
  *
@@ -45,7 +42,6 @@ import java.util.logging.Level;
  * 防止预检后领地发生变化。</p>
  */
 public final class SpotPoolManager implements PoolHost {
-
     private final Plugin plugin;
     private final XrConfig config;
     private final ClaimRegistry registry;
@@ -56,6 +52,8 @@ public final class SpotPoolManager implements PoolHost {
     final PoolHealthTracker health;
     private final Map<String, SpotPool> pools = new ConcurrentHashMap<>();
     private final Map<String, Deque<RecentSpot>> recent = new ConcurrentHashMap<>();
+    /** 世界名→World 映射只在全局线程/启动期刷新，异步路径禁止直接调用 Bukkit.getWorld。 */
+    private volatile Map<String, World> worldCache = Map.of();
     volatile Semaphore chunkLoads;
     private final SpotPoolCandidatePipeline pipeline;
     private final Map<UUID, Object> busy = new ConcurrentHashMap<>();
@@ -76,12 +74,10 @@ public final class SpotPoolManager implements PoolHost {
     private volatile long lastTickWarnAt;
     /** 补货线程复用的采样数组；generate 只会从主线程/周期任务调用，失败也不跨线程共享结果。 */
     private final ThreadLocal<int[]> sampleBuffer = ThreadLocal.withInitial(() -> new int[2]);
-
     public SpotPoolManager(Plugin plugin, XrConfig config, ClaimRegistry registry, SafetyGate safety,
                            SchedulerAdapter scheduler, BadSpotLedger ledger) {
         this(plugin, config, registry, safety, scheduler, ledger, null);
     }
-
     public SpotPoolManager(Plugin plugin, XrConfig config, ClaimRegistry registry, SafetyGate safety,
                            SchedulerAdapter scheduler, BadSpotLedger ledger, ChunkLoadLimiter limiter) {
         this.plugin = plugin;
@@ -95,23 +91,35 @@ public final class SpotPoolManager implements PoolHost {
         this.chunkLoads = new Semaphore(Math.max(1, config.pool().maxConcurrentLoads()), true);
         this.pipeline = new SpotPoolCandidatePipeline(this);
     }
-
-
     /** 供候选流水线读取当前配置快照；reload 后自动看到新配置。 */
     XrConfig config() {
         return config;
     }
-
     SafetyGate safety() {
         return safety;
     }
-
     ClaimRegistry registry() {
         return registry;
     }
-
     SchedulerAdapter scheduler() {
         return scheduler;
+    }
+    /** 启动期/全局线程缓存的 World 查找；异步线程只读本映射，不触碰 Bukkit.getWorld。 */
+    World cachedWorld(String worldName) {
+        if (worldName == null) return null;
+        return worldCache.get(worldName);
+    }
+
+    /** 仅允许在全局线程/启动期调用：刷新世界名到 World 的映射。 */
+    private void refreshWorldCache() {
+        List<RegionSpec> specs = new ArrayList<>(config.regions().values());
+        specs.addAll(config.worldFirstEntryRegions().values());
+        Map<String, World> resolved = new java.util.HashMap<>();
+        for (RegionSpec spec : specs) {
+            World world = Bukkit.getWorld(spec.world());
+            if (world != null) resolved.put(spec.world(), world);
+        }
+        worldCache = Map.copyOf(resolved);
     }
 
     BadSpotLedger ledger() {
@@ -152,6 +160,7 @@ public final class SpotPoolManager implements PoolHost {
         if (!config.pool().enabled()) {
             pools.clear();
             recent.clear();
+            worldCache = Map.of();
             plugin.getLogger().info("预检点池已关闭：RTP 与首次进服都改用实时搜索");
             return;
         }
@@ -189,6 +198,7 @@ public final class SpotPoolManager implements PoolHost {
             if (!config.pool().enabled()) {
                 pools.clear();
                 recent.clear();
+                worldCache = Map.of();
                 return;
             }
             if (!ledgerReady) loadLedgerAsync();
@@ -251,10 +261,11 @@ public final class SpotPoolManager implements PoolHost {
         pools.clear();
         recent.clear();
         health.reset();
+        refreshWorldCache();
         List<RegionSpec> specs = new ArrayList<>(config.regions().values());
         specs.addAll(config.worldFirstEntryRegions().values());
         for (RegionSpec spec : specs) {
-            if (Bukkit.getWorld(spec.world()) == null) {
+            if (cachedWorld(spec.world()) == null) {
                 plugin.getLogger().warning("预检区域 " + spec.id() + " 的世界 " + spec.world()
                         + " 未加载，暂时跳过");
                 continue;
@@ -280,6 +291,7 @@ public final class SpotPoolManager implements PoolHost {
             pools.clear();
             recent.clear();
             busy.clear();
+            worldCache = Map.of();
             if (ledgerReady) ledger.saveAsync();
         }
     }
@@ -351,6 +363,8 @@ public final class SpotPoolManager implements PoolHost {
     }
 
     private synchronized void tick() {
+        // 周期任务运行在全局线程：这里刷新世界缓存，异步流水线只读缓存。
+        refreshWorldCache();
         // 点池关闭/重建后没有区域时直接返回，避免空表周期任务继续占用主线程。
         if (closed || pools.isEmpty()) return;
         try {

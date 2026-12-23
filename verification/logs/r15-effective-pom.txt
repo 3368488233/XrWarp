@@ -1,0 +1,8 @@
+exec-maven-plugin declarations in mvn help:effective-pom: 1
+506:        <artifactId>exec-maven-plugin</artifactId>
+507-        <version>3.1.1</version>
+508-        <executions>
+509-          <execution>
+510:            <id>verify-shaded-license</id>
+525:            <id>osv-vulnerability-scan</id>
+540:            <id>security-frozen-dependencies</id>

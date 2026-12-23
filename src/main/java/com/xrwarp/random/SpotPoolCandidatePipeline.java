@@ -1,7 +1,6 @@
 package com.xrwarp.random;
 
 import com.xrwarp.model.ClaimRef;
-import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
 import org.bukkit.Location;
 import org.bukkit.World;
@@ -49,7 +48,8 @@ final class SpotPoolCandidatePipeline {
             return;
         }
         RegionSpec spec = pool.spec();
-        World world = Bukkit.getWorld(spec.world());
+        // 异步生成路径只读取启动期/全局线程维护的世界缓存，禁止调用 Bukkit.getWorld。
+        World world = manager.cachedWorld(spec.world());
         if (world == null) { pool.fail(SpotPool.Reason.OTHER); pool.finishAttempt(); return; }
         int[] point = manager.sampleBuffer();
         if (!spec.sampleInto(ThreadLocalRandom.current(), point)) {

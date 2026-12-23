@@ -30,6 +30,9 @@ grep -q "mariadb-java-client-3.5.11-sources.relocated.zip" "$TMP/lgpl-offer.txt"
 grep -q "build-relocatable-mariadb.sh" "$TMP/lgpl-offer.txt" || { echo "LGPL 可替换构建脚本说明缺失" >&2; exit 1; }
 grep -q "com.xrwarp.libs.mariadb" "$TMP/notices.txt" || { echo "NOTICE 缺少 MariaDB 重定位修改说明" >&2; exit 1; }
 test -f "$ROOT/verification/lgpl/mariadb-java-client-3.5.11-sources.relocated.zip" || { echo "缺少 LGPL 重定位源码包" >&2; exit 1; }
+test -f "$ROOT/verification/lgpl/SHA256SUMS" || { echo "缺少 LGPL 源码包 SHA-256 锁定文件" >&2; exit 1; }
+(cd "$ROOT" && sha256sum -c verification/lgpl/SHA256SUMS >/dev/null) || {
+  echo "LGPL 重定位源码包 SHA-256 校验失败" >&2; exit 1; }
 for coord in com.zaxxer:HikariCP:5.1.0 com.h2database:h2:2.3.232 com.mysql:mysql-connector-j:8.4.0 \
              com.google.protobuf:protobuf-java:3.25.1 org.mariadb.jdbc:mariadb-java-client:3.5.11; do
   grep -q "$coord" "$TMP/notices.txt" || { echo "NOTICE 缺少依赖：$coord" >&2; exit 1; }

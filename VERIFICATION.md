@@ -2,6 +2,58 @@
 
 本文件只记录有可复现命令与日志证据的结论，并明确区分**最终代码复跑**、**历史发布证据**与**未验证边界**。当前被测版本：XrWarp 2.3.5（`pom.xml` / `plugin.yml` 均为 2.3.5）。2.3.5 秒单位、四形状与默认方形 0..10000 验收见第 0.0 节，2.3.4 随机落点极速化验收见第 0.01 节，2.3.3 配置排版与单世界定价验收见第 0.1 节；历史 2.3.1/2.3.2 记录保留。2.3.2 Release 的 commit/tag/资产哈希与下载校验见第 0.5 节、`REMEDIATION_REPORT.md` 第 8 节与 `verification/logs/github-actions-release-2.3.2.txt`（以下 0.5/8 节发布记录为 main 文档补记，不写入 tag 内 source zip，避免自引用哈希）。所有日志位于 `verification/logs/`。
 
+## 0.0.0-r15 第二轮 2.3.5 仓库 100 分验收整改复验（2026-12-23 r15）
+
+本轮针对 `https://github.com/3368488233/XrWarp` `main` 基线（HEAD `b24dd7f`，上轮 r14 整改后仍存在 2 个 P0 阻断、4 个 P1、5 个 P2、2 个 P3）完成一次性整改。版本保持 2.3.5；公共 API、配置键、命令、权限节点与存储结构保持向后兼容；未删除任何现有测试，未跳过任何构建/测试/静态检查/安全扫描/许可证门禁；新增 13 项回归测试（4 个新测试类），默认套件由 256 增至 **269 tests / 84 个默认测试类**（另有 `RedisBusRealServerTest` 2 项由跨服矩阵显式启用）。
+
+### 关键整改复验范围
+
+- **P0-1**：`pom.xml` 唯一 `exec-maven-plugin`（合并原 361/517 两处声明，保留 `verify-shaded-license`、`osv-vulnerability-scan`，新增 `security-frozen-dependencies`），修正缩进与 `</plugins>`；`mvnw` 真正锁定 Maven 3.9.16（仅精确匹配版本时复用系统 mvn，否则按 `distributionUrl` 下载并校验 SHA-512/SHA-256 后解压），`.mvn/wrapper/maven-wrapper.properties` 增加校验和；CI 增加 Maven 3.10.0 矩阵与哈希校验、LGPL 校验与日志 artifact 上传。
+- **P0-2/P1-2**：`PaidRtpRecovery` 改为异步状态机：IO 只扫描/WAL 落盘；落点核对与 Vault 调用经 `scheduler.runGlobal`/`runAtEntity` 回主线程/实体线程，删除动态代理 `OfflinePlayer`，使用 `Bukkit.getOfflinePlayer(uuid)` + `EconomyBridge` 按 UUID 条带锁（64 把 `ReentrantLock`）；PAID 离线/异常保留未决，在线且命中补写 SUCCESS 不退款；`XrWarpPlugin` 启动 IO 不再直接调用恢复/经济 API。
+- **P1-1/P1-3/P1-4**：恢复重试接入真实调用链（200/400/800/1600/3200 ticks，上限 5 次，达上限 SEVERE 指向 journal 并停止）；新增 `/xrwarpadmin journal [list|resolve ...]`（权限/控制台/RCON/tab/参数校验，人工终结写 `manual:` 凭据）；`RedisBus` 校验 AUTH/SELECT/SUBSCRIBE/PUBLISH 应答，协议错误 fail-closed 输出 WARNING 并拒绝跨服发送；`SafetyGate.wgAllows` 经 `ClaimRegistry.claimAtProviderGuarded` 守卫，`WorldGuardProvider.claimAt` 入口断言线程归属。
+- **P2/P3**：`security` profile 通过 `verification/security-frozen-check.sh` 执行真实冻结依赖/无 SNAPSHOT/二进制 SHA-256 门禁；`verification/lgpl/SHA256SUMS` 锁定 LGPL zip；`verification/logs` 由 519 文件/12 MB 清理为 15 文件/468 KB（含索引 README），原始日志由 CI artifact 上传；README 历史 2026-12-21 条目保持 220 项/71 类不回改，当前条目标注 r15 实测值 269/84；新增行为级线程探针测试（`PaidRtpRecoveryThreadAffinityTest`、`AdminCommandJournalTest`、`RedisFailClosedTest`、`AsyncWorldLookupProbeTest` 等）；`SpotPoolManager` 世界缓存由全局/启动期刷新，异步路径零 `Bukkit.getWorld`。
+
+### 自动化门禁真实结果（全部由入库源码实际执行）
+
+| 命令 | 结果 | 日志（`verification/logs/`） |
+|---|---|---|
+| Maven 3.10.0 + JDK21 `mvn -B -s .mvn/settings.xml clean verify` | **BUILD SUCCESS**；**269 tests / 0 failures / 0 errors / 0 skipped**；JaCoCo 10 组门槛通过；SpotBugs 0；OSV 4 依赖 0 漏洞；许可证通过；无 `must be unique` | `r15-m310-jdk21-verify.log` |
+| Maven 3.10.0 + JDK17 `mvn -B -s .mvn/settings.xml clean verify` | **BUILD SUCCESS**；269 tests / 0/0/0；许可证通过；无 `must be unique` | `r15-m310-jdk17-verify.log` |
+| Maven 3.9.16 + JDK21 `mvn -B -s .mvn/settings.xml clean verify` | **BUILD SUCCESS**；269 tests / 0/0/0；许可证通过 | `r15-m3916-jdk21-verify.log` |
+| JDK21 `./mvnw -B clean verify`（锁定 Maven 3.9.16，实际版本见 `mvnw -v`） | **BUILD SUCCESS**；269 tests / 0/0/0；SpotBugs 0；OSV 0；许可证通过 | `r15-mvnw-jdk21-verify.log`、`r15-mvnw-version.log` |
+| JDK21 `mvn -B -Psecurity clean verify` | **BUILD SUCCESS**；269 tests；额外输出 `SECURITY 严格档附加门禁通过：运行时依赖 4 项与 dependency-lock 冻结一致，0 个 SNAPSHOT，5 个入库二进制 SHA-256 校验通过`；SpotBugs Medium 0；OSV 0；许可证通过 | `r15-m310-jdk21-security-verify.log` |
+| `mvn help:effective-pom` | `exec-maven-plugin` 声明计数 **1**，含 `verify-shaded-license`、`osv-vulnerability-scan`、`security-frozen-dependencies` 三个 execution | `r15-effective-pom.txt` |
+| `bash verification/verify-license.sh target/XrWarp-2.3.5.jar` | `LICENSE 校验通过：target/XrWarp-2.3.5.jar`（NOTICE 版本 2.3.5 与 pom 一致，LGPL 材料齐全） | `r15-license-verify.log` |
+| `bash verification/security-scan.sh target/runtime-dependencies.txt` | `OSV 依赖漏洞扫描通过：4 个运行时依赖，0 个已知漏洞` | `r15-osv.log` |
+| `sha256sum -c verification/lgpl/SHA256SUMS` | 1 项 OK（`verification/lgpl/mariadb-java-client-3.5.11-sources.relocated.zip`） | `r15-lgpl-sha256.log` |
+| 干净 HOME Wrapper 下载校验 | `./mvnw -v` 在无缓存 HOME 下载官方 Maven 3.9.16，校验 SHA-512 与 SHA-256 后解压运行成功，输出 `Apache Maven 3.9.16` | `r15-mvnw-download-test.log` |
+
+最终 JDK21 构建产物：`target/XrWarp-2.3.5.jar`，**5,785,812 字节**，SHA-256 `026151fd408eff0e16b0f7c7091bd4a9a0be46e623a30d319aeeab1a2c55395b`（JDK17 与 JDK21/不同 Maven 构建哈希一致；JAR 由最终 `./mvnw` JDK21 verify 产出）。
+
+### 行为级测试与静态守卫
+
+- **启动/关服主线程零 IO**：`PluginStartupLifecycleTest` 注入慢磁盘 latch（配置 IO 线程阻塞在 `XrWarp-IO`），预热后断言 `onEnable <= 50ms`（实测 2ms，prepared 阻塞超过 1s 不影响主线程）、`onDisable <= 50ms`、慢盘期间无半成品 `worlds.yml/messages.yml`、原始 `config.yml` 字节不变；`StartupMainThreadIoTest` 禁止 `completeStartup/initializeRuntime` 同步文件/经济调用并禁止 `PaidRtpRecovery.recoverPendingOnIo`。
+- **Vault 线程亲和与串行**：`PaidRtpRecoveryThreadAffinityTest` 5 项断言恢复退款只发生在主线程/实体线程、IO 线程零 Vault 调用、主线程单次回调 <=50ms、已成功落点补 SUCCESS 不退款、离线保留 PAID 不退款、退避序列 200/400/800/1600/3200 且 5 次封顶输出 SEVERE 指向 journal、同 UUID 扣费与退款并发峰值恒为 1。
+- **journal 运维入口**：`AdminCommandJournalTest` 断言无权限/无权限 tab 拒绝、有权限列出未决记录并补全、非法状态参数校验、`resolve success` 写入 `manual:` 凭据并清理 pending。
+- **Redis fail-closed**：`RedisFailClosedTest` 5 项断言错误口令、错误 ACL 用户名、越界 database、PUBLISH 负应答均使连接 fail-closed 并输出明确 WARNING，`CrossServerService` 拒绝远程发送；既有 `RedisAuthHardeningTest`、`CrossServerThreeNodeTest`、`RedisTlsAndAclTest` 保留 HMAC-SHA256/常量时间比较/时间窗/nonce/TLS/ACL 强度并全绿。
+- **WorldGuard 线程归属**：`AsyncBukkitApiGuardTest` 新增 `worldGuardQueryOffMainThreadIsRejectedBeforeProvider`，注入 `isPrimaryThread=false` 服务端代理断言非主线程查询在触达 provider 前抛异常；`SafetyGate` 走带守卫 `ClaimRegistry` 入口。
+- **异步零世界查找**：`AsyncWorldLookupProbeTest` 行为探针断言异步确认路径零 `Bukkit.getWorld`/`World#getWorldBorder`/`Chunk#isLoaded` 调用并走 global→region 调度。
+- **管理命令无阻塞**：`AdminClearAsyncTest` 注入 5 秒慢档案解析断言 `/xrwarpadmin clear` 主线程单次处理 <=50ms；`ApiGuardTest`/`MainThreadIoAffinityTest` 断言 reloadAll/shutdown/beginAsync <=50ms。
+- **静态检查**：`ArchitectureGuardTest` 通过（主类 <=640 行，`TeleportService` 796/800、`SpotPoolManager` 593/600，无未使用私有方法）；无 Bukkit 类型动态代理；SpotBugs 默认 High 与 `-Psecurity` Medium 均 0。
+
+### 真实服务端与跨服矩阵
+
+- **Paper 26.4 + Folia 26.3 真实客户端矩阵**：`XRS_MATRIX="Paper-26.4|/home/user/tools/server264|26.4;Folia-26.3|/home/user/xrs-test-folia|26.3" bash verification/run-server-matrix.sh` 退出码 0，日志 `r15-server-matrix.log`。Paper 26.4：首次进服落点 PASS（“你已在新世界安家”）、`/xrwarp` 命令可见、RTP 坐标变化 `[226.5,77.0,45.5] -> [204.5,63.0,-34.5]`、2 秒延迟 RTP 实测等待 10s、未显式授权 OP send 拒绝、授权后 send 提交、admin status/reload、退服重进无重复首登、正常退服、首登 DONE=1、H2=28672 字节；Folia 26.3：同样全 PASS（RTP 坐标 `[290.50,67.00,-124.50] -> [306.50,68.00,-222.50]`、延迟 RTP 实测等待 4s、DONE=1、H2=28672 字节）。
+- **跨服三节点 + 真实 Redis 7.2.5 矩阵**：`bash verification/run-cross-server-matrix.sh` 退出码 0，日志 `r15-cross-server-matrix.log`。三节点受控 Redis 协议（A_SUCCESS=1 B_CONNECT=1 HLD=1 RES_OK=1 RES_FAIL=0 早到结果/重复去重/非持有者拒绝/超时只结算一次）、4 类弱密钥 fail-closed、强密钥 HMAC-SHA256/无明文/伪造/过期/重放拒绝全部 PASS；真实 Redis 7.2.5 上 `RedisBusRealServerTest` 2 tests 通过，最后输出“跨服三节点与 Redis 安全验收矩阵 PASS”。
+- **本轮未复跑的矩阵**：Velocity 三节点代理 e2e 本轮因临时 MySQL 数据目录未保留且 `/tmp` libaio 原生库不可用未重跑（不冒充本轮结果；历史 r14 记录保留在上轮提交/Release）；外部 MySQL/MariaDB 与第三方领地插件实机集成未在本轮另行复跑，由默认 269 项测试与历史记录覆盖。
+
+### 剩余风险与边界
+
+- `PluginStartupLifecycleTest` 的 <=50ms 断言在经过一次同 JVM 预热后测量（实测 2ms）；未预热 JVM 首次装载类可能产生一次性数十毫秒类加载/JIT 开销，该开销不属于磁盘/数据库/经济阻塞，但会体现在生产冷启动绝对 wall time 中（实服矩阵启动正常，无插件异常/ThreadAccess）。
+- 真实客户端矩阵与跨服矩阵在共享图形/本机环境执行；本次未重跑 Velocity 三节点代理端到端、外部 MySQL/MariaDB 与真实领地插件集成，外部提供者兼容性由既有测试与历史实机记录覆盖，不作为本轮新证据。
+- OSV 扫描依赖外部网络；本轮一次通过，若网络异常会按 `security-scan.sh` 失败关闭而非跳过。
+- `verification/logs` 已按 P2-2 清理为当前轮摘要日志（468 KB/15 文件）；历史章节引用的旧日志不再随 main 入库，可按索引 README 的说明从历史提交或 CI artifact 追溯。
+
 ## 0.0.0 2.3.5 仓库 100 分验收整改（P0/P1/P2/P3，2026-12-23）
 
 本轮从 2.3.5 既有发布代码出发，按 17 项满分清单逐项完成阻断/严重/一般/改进整改，保持公共 API、配置键、命令、权限节点与存储结构向后兼容；未删除现有测试，未绕过任何门禁。默认测试由 240 项增至 **256 tests / 80 个默认测试类**（`RedisBusRealServerTest` 2 项由真实 Redis 矩阵显式启用）。

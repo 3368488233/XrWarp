@@ -352,6 +352,32 @@ public final class PaidRtpCrashRecoveryTest {
             return ops.isEmpty() ? null : ops.get(ops.size() - 1).state();
         }
 
+        /** 驱动异步恢复在主线程调度队列上的任务，并等待 WAL 写线程完成。 */
+        void settle() {
+            long hardDeadline = System.currentTimeMillis() + 5000L;
+            long quietDeadline = System.currentTimeMillis() + 80L;
+            while (System.currentTimeMillis() < hardDeadline) {
+                Runnable next = scheduler.poll();
+                if (next != null) {
+                    next.run();
+                    quietDeadline = System.currentTimeMillis() + 80L;
+                    continue;
+                }
+                if (System.currentTimeMillis() > quietDeadline) break;
+                try {
+                    Thread.sleep(2L);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
+            try {
+                journal.flush().get(5, TimeUnit.SECONDS);
+            } catch (Exception e) {
+                throw new AssertionError("等待收费 RTP WAL 刷盘失败", e);
+            }
+        }
+
         /** 模拟 kill -9：不再触发在途定时器/关服退款，只保留已刷盘的 WAL 与外部经济状态。 */
         void crash() {
             journal.close();
@@ -445,7 +471,9 @@ public final class PaidRtpCrashRecoveryTest {
             PaidRtpJournal journal = new PaidRtpJournal(journalFile, LOG);
             TeleportService service = new TeleportService(config, scheduler, bridge,
                     new CombatTracker(0), null, journal, LOG);
-            return new Process(journal, service, scheduler);
+            Process process = new Process(journal, service, scheduler);
+            process.settle();
+            return process;
         }
 
         Location target(double x, double y, double z) {

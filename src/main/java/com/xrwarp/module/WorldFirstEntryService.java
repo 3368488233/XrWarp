@@ -29,6 +29,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -72,7 +73,7 @@ public final class WorldFirstEntryService implements Listener {
         volatile boolean cancelled;
         volatile boolean teleporting;
         volatile boolean cancelRequested;
-        volatile int searchAttempt;
+        final AtomicInteger searchAttempt = new AtomicInteger();
 
         Attempt(UUID uuid, String key, String worldName) {
             this.uuid = uuid;
@@ -383,9 +384,9 @@ public final class WorldFirstEntryService implements Listener {
             cancelAttempt(attempt);
             return;
         }
-        attempt.searchAttempt++;
+        int attemptNumber = attempt.searchAttempt.incrementAndGet();
         attempt.markStage(Stage.SEARCHING);
-        long timeout = attempt.searchAttempt == 1
+        long timeout = attemptNumber == 1
                 ? settings.timeoutMs() : Math.max(500, settings.timeoutMs() / 2);
         CompletableFuture<SearchTicket.LocationHolder> future;
         try {
@@ -653,7 +654,7 @@ public final class WorldFirstEntryService implements Listener {
             cancelAttempt(attempt);
             return;
         }
-        if (attempt.searchAttempt < MAX_ATTEMPTS) {
+        if (attempt.searchAttempt.get() < MAX_ATTEMPTS) {
             try {
                 scheduler.runAtEntityLater(player, () -> startSearch(player, attempt), 2L);
                 return;

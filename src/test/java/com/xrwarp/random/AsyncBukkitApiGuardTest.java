@@ -2,6 +2,7 @@ package com.xrwarp.random;
 
 import com.xrwarp.claim.ClaimProvider;
 import com.xrwarp.claim.ClaimRegistry;
+import com.xrwarp.claim.provider.WorldGuardProvider;
 import com.xrwarp.config.XrConfig;
 import com.xrwarp.model.ClaimRef;
 import com.xrwarp.model.SearchTicket;
@@ -20,8 +21,13 @@ import org.junit.jupiter.api.Test;
 import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -29,6 +35,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** P0-2 回归：领地 provider 查询只在目标区块所属区域线程执行，异步/搜索线程零 Bukkit API。 */
@@ -120,6 +127,74 @@ public final class AsyncBukkitApiGuardTest {
             // ThreadOwnership + isPrimaryThread=false 的服务器探针在独立测试中覆盖。
             assertTrue(registry.claimAt(new Location(world, 0, 64, 0)).isEmpty());
             assertEquals(Thread.currentThread().getName(), thread.get());
+        } finally {
+            restore.run();
+        }
+    }
+
+    @Test
+    void worldGuardQueryOffMainThreadIsRejectedBeforeProvider() throws Exception {
+        BukkitBootstrap.install();
+        Fakes.FakeWorld fakeWorld = Fakes.world("world");
+        AtomicBoolean primary = new AtomicBoolean(true);
+        Runnable restore = Fakes.installServer(Map.of("world", fakeWorld.proxy()), Map.of(),
+                Map.of(), null, primary::get, null);
+        try {
+            ClaimRegistry registry = new ClaimRegistry(Fakes.fakePlugin("wg-guard", true));
+            AtomicInteger providerCalls = new AtomicInteger();
+            registry.register(new ClaimProvider() {
+                @Override public String id() { return "worldguard"; }
+                @Override public boolean available() { return true; }
+                @Override public boolean installed() { return true; }
+                @Override public Optional<ClaimRef> claimAt(Location location) {
+                    providerCalls.incrementAndGet();
+                    return Optional.empty();
+                }
+            });
+            XrConfig config = TestSupport.config(TestSupport.defaultYaml()).config();
+            SafetyGate safety = new SafetyGate(config);
+            WorldGuardProvider wgProvider = new WorldGuardProvider(Fakes.fakePlugin("XrWarp", true));
+            Location loc = new Location(fakeWorld.proxy(), 1, 64, 1);
+
+            // 主线程路径正常触达 registry 中的 provider。
+            assertTrue(safety.wgAllows(registry, loc));
+            assertEquals(1, providerCalls.get());
+
+            AtomicReference<Throwable> guardedError = new AtomicReference<>();
+            AtomicReference<Throwable> wgError = new AtomicReference<>();
+            AtomicBoolean safetyResult = new AtomicBoolean(true);
+            CountDownLatch done = new CountDownLatch(1);
+            Thread async = new Thread(() -> {
+                primary.set(false);
+                try {
+                    registry.claimAtProviderGuarded("worldguard", loc);
+                } catch (Throwable t) {
+                    guardedError.set(t);
+                }
+                try {
+                    safetyResult.set(safety.wgAllows(registry, loc));
+                } catch (Throwable t) {
+                    guardedError.set(t);
+                }
+                try {
+                    wgProvider.claimAt(loc);
+                } catch (Throwable t) {
+                    wgError.set(t);
+                } finally {
+                    primary.set(true);
+                    done.countDown();
+                }
+            }, "XrWarp-Async-Probe");
+            async.start();
+            assertTrue(done.await(3, TimeUnit.SECONDS), "异步探针应在超时内完成");
+            assertNotNull(guardedError.get(), "非主线程调用 claimAtProviderGuarded 必须抛异常");
+            assertTrue(guardedError.get() instanceof IllegalStateException,
+                    "异常应为线程归属断言失败：" + guardedError.get());
+            assertFalse(safetyResult.get(), "SafetyGate 在错误线程必须失败关闭返回 false");
+            assertEquals(1, providerCalls.get(), "错误线程不得触达 WorldGuard provider 实现");
+            assertNotNull(wgError.get(), "WorldGuardProvider.claimAt 异步调用必须抛异常");
+            assertTrue(wgError.get() instanceof IllegalStateException,
+                    "WorldGuardProvider 必须在触达容器前断言线程归属：" + wgError.get());
         } finally {
             restore.run();
         }

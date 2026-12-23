@@ -39,8 +39,10 @@ public final class StartupMainThreadIoTest {
                 "恢复表必须在启动 IO 线程加载");
         assertTrue(text.contains("PaidRtpJournal.openOnIo("),
                 "收费 RTP WAL 必须在启动 IO 线程加载");
-        assertTrue(text.contains("PaidRtpRecovery.recoverPendingOnIo("),
-                "收费 RTP 未决恢复必须在启动 IO 线程执行");
+        assertTrue(text.contains("PaidRtpRecovery") || text.contains("TeleportService"),
+                "收费 RTP 未决恢复必须由主线程服务调度，IO 线程只做文件加载");
+        assertFalse(text.contains("PaidRtpRecovery.recoverPendingOnIo("),
+                "启动 IO 线程不得直接执行收费 RTP 恢复或 Vault 经济调用");
         assertTrue(text.contains("FirstJoinService.probeCmiConflict("),
                 "CMI 配置探测必须在启动 IO 线程执行");
     }

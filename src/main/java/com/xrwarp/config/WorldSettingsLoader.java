@@ -187,7 +187,8 @@ final class WorldSettingsLoader {
             ConfigurationSection newEntry = sections.entry(regionId);
             if (newEntry != null) {
                 if (newEntry.contains("animation")) return newEntry.getBoolean("animation", true);
-                return worldsFileAnimationByWorldName(worldName);
+                java.util.Optional<Boolean> byWorld = worldsFileAnimationByWorldName(worldName);
+                return byWorld.orElse(null);
             }
             ConfigurationSection legacyRegion = legacyRegionEntry(regionId);
             if (legacyRegion != null && legacyRegion.contains("animation")) {
@@ -198,11 +199,11 @@ final class WorldSettingsLoader {
                 return legacyWorld.getBoolean("animation", true);
             }
         }
-        Boolean newByWorld = worldsFileAnimationByWorldName(worldName);
-        if (newByWorld != null) return newByWorld;
-        Boolean legacyRegionByWorld = legacyRegionAnimationByWorld(worldName);
-        if (legacyRegionByWorld != null) return legacyRegionByWorld;
-        return legacyWorldAnimationByWorld(worldName);
+        java.util.Optional<Boolean> newByWorld = worldsFileAnimationByWorldName(worldName);
+        if (newByWorld.isPresent()) return newByWorld.get();
+        java.util.Optional<Boolean> legacyRegionByWorld = legacyRegionAnimationByWorld(worldName);
+        if (legacyRegionByWorld.isPresent()) return legacyRegionByWorld.get();
+        return legacyWorldAnimationByWorld(worldName).orElse(null);
     }
 
     /**
@@ -261,22 +262,24 @@ final class WorldSettingsLoader {
         return null;
     }
 
-    private Boolean worldsFileAnimationByWorldName(String worldName) {
-        if (worldName == null || worldName.isBlank()) return null;
+    private java.util.Optional<Boolean> worldsFileAnimationByWorldName(String worldName) {
+        if (worldName == null || worldName.isBlank()) return java.util.Optional.empty();
         String wanted = worldName.trim();
         ConfigurationSection flat = sections.flatRtp(wanted);
         if (flat != null) {
-            return flat.contains("animation") ? flat.getBoolean("animation", true) : null;
+            return flat.contains("animation")
+                    ? java.util.Optional.of(flat.getBoolean("animation", true))
+                    : java.util.Optional.empty();
         }
         for (Map.Entry<String, ConfigurationSection> entry : sections.legacyEntries().entrySet()) {
             if ("join".equalsIgnoreCase(entry.getKey())) continue;
             ConfigurationSection section = entry.getValue();
             if (!section.contains("animation")) continue;
             if (worldOf(entry.getKey(), section).equalsIgnoreCase(wanted)) {
-                return section.getBoolean("animation", true);
+                return java.util.Optional.of(section.getBoolean("animation", true));
             }
         }
-        return null;
+        return java.util.Optional.empty();
     }
 
     private Integer legacyRegionDelayByWorld(String worldName) {
@@ -293,17 +296,19 @@ final class WorldSettingsLoader {
         return null;
     }
 
-    private Boolean legacyRegionAnimationByWorld(String worldName) {
+    private java.util.Optional<Boolean> legacyRegionAnimationByWorld(String worldName) {
         ConfigurationSection section = cfg.getConfigurationSection("rtp.regions");
-        if (section == null || worldName == null || worldName.isBlank()) return null;
+        if (section == null || worldName == null || worldName.isBlank()) return java.util.Optional.empty();
         String wanted = worldName.trim();
         for (String id : section.getKeys(false)) {
             if ("join".equalsIgnoreCase(id) || sections.entry(id) != null) continue;
             ConfigurationSection region = section.getConfigurationSection(id);
             if (region == null || !region.contains("animation")) continue;
-            if (worldOf(id, region).equalsIgnoreCase(wanted)) return region.getBoolean("animation", true);
+            if (worldOf(id, region).equalsIgnoreCase(wanted)) {
+                return java.util.Optional.of(region.getBoolean("animation", true));
+            }
         }
-        return null;
+        return java.util.Optional.empty();
     }
 
     private Integer legacyWorldDelayByWorld(String worldName) {
@@ -323,18 +328,20 @@ final class WorldSettingsLoader {
         return null;
     }
 
-    private Boolean legacyWorldAnimationByWorld(String worldName) {
+    private java.util.Optional<Boolean> legacyWorldAnimationByWorld(String worldName) {
         ConfigurationSection section = cfg.getConfigurationSection("rtp.worlds");
-        if (section == null || worldName == null || worldName.isBlank()) return null;
+        if (section == null || worldName == null || worldName.isBlank()) return java.util.Optional.empty();
         String wanted = worldName.trim();
         for (String id : section.getKeys(false)) {
             if ("join".equalsIgnoreCase(id) || sections.entry(id) != null) continue;
             ConfigurationSection legacy = section.getConfigurationSection(id);
             if (legacy == null || !legacy.contains("animation")) continue;
             XrConfig.RtpWorld world = parseWorld(id, legacy);
-            if (world.worldName().equalsIgnoreCase(wanted)) return world.animationEnabled();
+            if (world.worldName().equalsIgnoreCase(wanted)) {
+                return java.util.Optional.of(world.animationEnabled());
+            }
         }
-        return null;
+        return java.util.Optional.empty();
     }
 
     private static String worldOf(String id, ConfigurationSection section) {

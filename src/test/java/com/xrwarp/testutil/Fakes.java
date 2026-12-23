@@ -600,6 +600,14 @@ public final class Fakes {
 
     public static Runnable installServer(Map<String, World> worlds, Map<UUID, Player> players,
                                          Map<String, Plugin> plugins, Object servicesManager) {
+        return installServer(worlds, players, plugins, servicesManager, () -> true, null);
+    }
+
+    /** 可注入主线程判定与调用探针的服务器门面，供线程归属/零 Bukkit 调用行为测试使用。 */
+    public static Runnable installServer(Map<String, World> worlds, Map<UUID, Player> players,
+                                         Map<String, Plugin> plugins, Object servicesManager,
+                                         java.util.function.BooleanSupplier primaryThread,
+                                         java.util.function.BiConsumer<String, String> callObserver) {
         BukkitBootstrap.install();
         try {
             Field field = Bukkit.class.getDeclaredField("server");
@@ -607,7 +615,11 @@ public final class Fakes {
             Object previous = field.get(null);
             java.util.function.Supplier<Object> pmSupplier = () -> pluginManager(plugins);
             Server server = (Server) Proxy.newProxyInstance(Server.class.getClassLoader(),
-                    new Class<?>[]{Server.class}, (p, method, args) -> switch (method.getName()) {
+                    new Class<?>[]{Server.class}, (p, method, args) -> {
+                        if (callObserver != null) {
+                            callObserver.accept(method.getName(), Thread.currentThread().getName());
+                        }
+                        return switch (method.getName()) {
                         case "getWorld" -> args != null && args.length == 1 && args[0] instanceof String name
                                 ? worlds.get(name) : null;
                         case "getWorlds" -> new ArrayList<>(worlds.values());
@@ -629,13 +641,14 @@ public final class Fakes {
                         case "getPluginManager" -> pmSupplier.get();
                         case "getServicesManager" -> servicesManager;
                         case "getMessenger" -> messenger();
-                        case "isPrimaryThread" -> true;
+                        case "isPrimaryThread" -> primaryThread.getAsBoolean();
                         case "getName" -> "FakeServer";
                         case "getLogger" -> Logger.getLogger("FakeServer");
                         case "toString" -> "FakeServer";
                         case "hashCode" -> System.identityHashCode(p);
                         case "equals" -> p == args[0];
                         default -> defaultValue(method.getReturnType());
+                    };
                     });
             field.set(null, server);
             return () -> {

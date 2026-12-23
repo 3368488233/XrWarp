@@ -1,6 +1,0 @@
-world_name | visit_state | x    | y   | z
-world      | DONE        | 2201 | 114 | -5877
-(1 row, 27 ms)
-record_state | x    | y   | z
-DONE         | 2201 | 114 | -5877
-(1 row, 0 ms)

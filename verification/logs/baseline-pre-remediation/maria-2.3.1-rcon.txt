@@ -1,3 +1,0 @@
-===== op-maria.txt =====
->>> op DBMaria01
-Made DBMaria01 a server operator

@@ -1,3 +1,0 @@
-===== op-mysql.txt =====
->>> op DBMysql03
-Made DBMysql03 a server operator

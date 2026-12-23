@@ -1,6 +1,8 @@
 package com.xrwarp.claim.provider;
 
 import com.xrwarp.model.ClaimRef;
+import com.xrwarp.scheduler.SchedulerAdapter;
+import com.xrwarp.scheduler.ThreadOwnership;
 import org.bukkit.Location;
 import org.bukkit.plugin.Plugin;
 
@@ -18,6 +20,8 @@ import java.util.Optional;
  * 兼容旧版 WorldGuardPlugin#getRegionContainer()。
  */
 public final class WorldGuardProvider extends AbstractProvider {
+
+    private static final boolean FOLIA = SchedulerAdapter.detectFolia();
 
     private volatile Object container;
     private volatile boolean resolved;
@@ -72,6 +76,8 @@ public final class WorldGuardProvider extends AbstractProvider {
 
     @Override
     public Optional<ClaimRef> claimAt(Location location) {
+        // 任何第三方领地查询都必须在主线程/目标区域线程执行，直接调用入口同样强断言。
+        ThreadOwnership.assertChunkOwner(location, FOLIA);
         Object container = container();
         if (container == null) {
             // 只有“WorldGuard 根本没启用”才允许放行；插件已启用但 API/容器反射失败必须失败关闭，

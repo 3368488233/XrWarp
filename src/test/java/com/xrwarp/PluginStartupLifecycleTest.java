@@ -160,7 +160,7 @@ public final class PluginStartupLifecycleTest {
         setField(plugin, "server", serverProxy);
         setField(plugin, "disabling", new AtomicBoolean(false));
         setField(plugin, "enabled", new AtomicBoolean(false));
-        plugin.startupConfigPreparer = new ConfigFilePreparer(plugin) {
+        plugin.setStartupConfigPreparer(new ConfigFilePreparer(plugin) {
             @Override boolean prepare() {
                 prepareThread.set(Thread.currentThread().getName());
                 prepareEnteredAt.set(System.nanoTime());
@@ -177,13 +177,34 @@ public final class PluginStartupLifecycleTest {
                 prepareFinishedAt.set(System.nanoTime());
                 return prepared;
             }
-        };
+        });
         try {
+            // 预热一次完整的 onEnable/onDisable 代码路径（独立临时目录），消除测试 JVM 首次
+            // 类加载/JIT/代理调用开销，使计时只反映慢盘阻塞下的主线程回调本身。
+            Path warmDir = Files.createTempDirectory("xrwarp-lifecycle-warm-");
+            XrWarpPlugin warmPlugin = UnsafeAllocator.allocate(XrWarpPlugin.class);
+            setField(warmPlugin, "dataFolder", warmDir.toFile());
+            setField(warmPlugin, "logger", logger);
+            setField(warmPlugin, "classLoader", XrWarpPlugin.class.getClassLoader());
+            setField(warmPlugin, "description", new PluginDescriptionFile(
+                    "XrWarp", "2.3.2", "com.xrwarp.XrWarpPlugin"));
+            setField(warmPlugin, "server", serverProxy);
+            setField(warmPlugin, "disabling", new AtomicBoolean(false));
+            setField(warmPlugin, "enabled", new AtomicBoolean(false));
+            warmPlugin.setStartupConfigPreparer(new ConfigFilePreparer(warmPlugin) {
+                @Override boolean prepare() {
+                    return true;
+                }
+            });
+            warmPlugin.onEnable();
+            warmPlugin.onDisable();
+            warmPlugin.shutdownDrainFuture().get(10, TimeUnit.SECONDS);
             long startNanos = System.nanoTime();
             plugin.onEnable();
             long elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
-            assertTrue(elapsedMs < 300, "onEnable 在慢磁盘下必须立即返回，不得服务器线程等待："
+            assertTrue(elapsedMs <= 50, "onEnable 在慢磁盘下必须立即返回且主线程单次回调 <=50ms，实际："
                     + elapsedMs + "ms");
+            logger.info("PluginStartupLifecycleTest onEnable 主线程耗时：" + elapsedMs + "ms");
             assertTrue(entered.await(2, TimeUnit.SECONDS), "配置准备必须提交到启动 IO 线程");
             assertEquals("XrWarp-IO", prepareThread.get(), "配置写入必须在启动专用 IO 线程执行");
             assertNotEquals(Thread.currentThread().getName(), prepareThread.get());
@@ -258,7 +279,10 @@ public final class PluginStartupLifecycleTest {
             assertEquals("XrWarp-IO", prepareThread.get());
             assertFalse(severeLogged.get(), "正常慢盘启动不得输出 SEVERE");
 
+            long disableStart = System.nanoTime();
             plugin.onDisable();
+            long disableMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - disableStart);
+            assertTrue(disableMs <= 50, "onDisable 主线程单次回调必须 <=50ms，实际 " + disableMs + "ms");
             plugin.shutdownDrainFuture().get(2, TimeUnit.SECONDS);
             assertFalse(disableCalled.get(), "正常启动准备不应触发失败停用");
         } finally {

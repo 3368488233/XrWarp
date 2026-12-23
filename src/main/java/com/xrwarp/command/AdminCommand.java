@@ -5,6 +5,8 @@ import com.xrwarp.config.XrConfig;
 import com.xrwarp.random.ChunkLoadLimiter;
 import com.xrwarp.random.RegionSpec;
 import com.xrwarp.random.SafetyGate;
+import com.xrwarp.module.PaidRtpJournal;
+import com.xrwarp.module.TeleportService;
 import com.xrwarp.random.SearchDiagnostics;
 import com.xrwarp.util.Messages;
 import org.bukkit.Bukkit;
@@ -26,13 +28,13 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
-/** 管理命令：reload / status / providers / pool / network / clear / doctor / rtpstats / check。 */
+/** 管理命令：reload / status / providers / pool / network / clear / doctor / rtpstats / check / journal。 */
 public final class AdminCommand implements CommandExecutor, TabCompleter {
 
     /** 根命令补全列表，供空数组和一级参数共用。 */
     private static final List<String> ROOT_COMMANDS =
             List.of("reload", "status", "providers", "pool", "network", "clear",
-                    "doctor", "rtpstats", "check", "migrate");
+                    "doctor", "rtpstats", "check", "migrate", "journal");
 
     private final XrWarpPlugin plugin;
 
@@ -54,7 +56,8 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
         if (args.length == 0) {
             Messages.sendMsg(sender, "command.admin-usage",
                     "&b/xrwarpadmin reload|status|providers|pool|network|clear <玩家>"
-                            + "|doctor|rtpstats|check <世界> <x> <z> [minY maxY]|migrate");
+                            + "|doctor|rtpstats|check <世界> <x> <z> [minY maxY]|migrate"
+                            + "|journal [list|resolve <操作编号> <success|refunded|failed> <核验说明>]");
             return true;
         }
         switch (args[0].toLowerCase(Locale.ROOT)) {
@@ -71,9 +74,98 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
             case "rtpstats" -> rtpStats(sender);
             case "check" -> check(sender, args);
             case "migrate" -> migrateLegacyH2(sender);
+            case "journal" -> journal(sender, args);
             default -> Messages.sendError(sender, "command.unknown-subcommand", "未知子命令");
         }
         return true;
+    }
+
+    /** 收费 RTP 未决日志：只读列表，或核验后人工终结（终态写入核验说明凭据）。 */
+    private void journal(CommandSender sender, String[] args) {
+        PaidRtpJournal journal = plugin.paidRtpJournal();
+        if (journal == null) {
+            Messages.sendError(sender, "admin.journal-not-ready", "收费 RTP 日志尚未就绪");
+            return;
+        }
+        if (args.length == 1 || (args.length == 2 && args[1].equalsIgnoreCase("list"))) {
+            listJournal(sender, journal);
+            return;
+        }
+        if (!args[1].equalsIgnoreCase("resolve")) {
+            Messages.sendError(sender, "admin.journal-usage",
+                    "用法：/xrwarpadmin journal [list|resolve <操作编号> <success|refunded|failed> <核验说明>]");
+            return;
+        }
+        if (args.length < 5) {
+            Messages.sendError(sender, "admin.journal-resolve-usage",
+                    "用法：/xrwarpadmin journal resolve <操作编号> <success|refunded|failed> <核验说明>");
+            return;
+        }
+        String operationId = args[2];
+        PaidRtpJournal.State target;
+        try {
+            target = PaidRtpJournal.State.valueOf(args[3].toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            Messages.sendError(sender, "admin.journal-state-invalid",
+                    "目标状态必须是 success、refunded 或 failed");
+            return;
+        }
+        if (!target.terminal()) {
+            Messages.sendError(sender, "admin.journal-state-invalid",
+                    "目标状态必须是 success、refunded 或 failed");
+            return;
+        }
+        StringBuilder noteBuilder = new StringBuilder();
+        for (int i = 4; i < args.length; i++) {
+            if (noteBuilder.length() > 0) noteBuilder.append(' ');
+            noteBuilder.append(args[i]);
+        }
+        String note = noteBuilder.toString().trim();
+        if (note.isEmpty() || note.length() > 200) {
+            Messages.sendError(sender, "admin.journal-note-invalid", "核验说明长度必须在 1~200 字符之间");
+            return;
+        }
+        final String finalNote = note;
+        final PaidRtpJournal.State finalTarget = target;
+        CompletableFuture<PaidRtpJournal.Operation> future;
+        TeleportService teleport = plugin.teleportService();
+        if (teleport != null) {
+            future = teleport.resolveJournalOperation(operationId, finalTarget, finalNote);
+        } else {
+            future = journal.resolveManually(operationId, finalTarget, finalNote)
+                    .thenApply(ignored -> journal.operation(operationId));
+        }
+        future.whenComplete((operation, error) -> {
+            if (error != null) {
+                Throwable cause = error.getCause() != null ? error.getCause() : error;
+                reply(sender, Messages.errorKey("admin.journal-resolve-failed",
+                        "终结收费记录失败：{reason}", "reason", String.valueOf(cause.getMessage())));
+                return;
+            }
+            reply(sender, Messages.okKey("admin.journal-resolved",
+                    "已终结收费记录 {id}：状态={state}，凭据={credential}",
+                    "id", operationId, "state", String.valueOf(operation.state()),
+                    "credential", operation.credential()));
+        });
+    }
+
+    private void listJournal(CommandSender sender, PaidRtpJournal journal) {
+        List<PaidRtpJournal.Operation> pending = journal.pending();
+        if (pending.isEmpty()) {
+            Messages.sendOk(sender, "admin.journal-empty", "当前没有未决收费 RTP 记录");
+            return;
+        }
+        sender.sendMessage(Messages.msgKey("admin.journal-list",
+                "&b收费 RTP 未决记录（{count} 条）", "count", pending.size()));
+        for (PaidRtpJournal.Operation operation : pending) {
+            sender.sendMessage("§7- " + operation.operationId()
+                    + " 状态=" + operation.state()
+                    + " 玩家=" + operation.playerName() + "(" + operation.playerUuid() + ")"
+                    + " 金额=" + operation.amount()
+                    + " 落点=" + operation.world() + " " + operation.x() + "," + operation.y() + "," + operation.z()
+                    + " 交易前余额=" + operation.balanceBefore()
+                    + " 凭据=" + (operation.credential().isBlank() ? "(无)" : operation.credential()));
+        }
     }
 
     /** 再次扫描插件目录内的旧 2.1 H2 文件；磁盘与数据库操作在后台线程执行后回调主线程。 */
@@ -433,6 +525,24 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
         }
         if (args.length == 3 && args[0].equalsIgnoreCase("pool") && args[1].equalsIgnoreCase("scan")) {
             return filter(new ArrayList<>(plugin.pools().regionIds()), args[2]);
+        }
+        if (args[0].equalsIgnoreCase("journal")) {
+            if (args.length == 2) {
+                return filter(List.of("list", "resolve"), args[1]);
+            }
+            if (args.length == 3 && args[1].equalsIgnoreCase("resolve")) {
+                List<String> ids = new ArrayList<>();
+                PaidRtpJournal journal = plugin.paidRtpJournal();
+                if (journal != null) {
+                    for (PaidRtpJournal.Operation operation : journal.pending()) {
+                        ids.add(operation.operationId());
+                    }
+                }
+                return filter(ids, args[2]);
+            }
+            if (args.length == 4 && args[1].equalsIgnoreCase("resolve")) {
+                return filter(List.of("success", "refunded", "failed"), args[3]);
+            }
         }
         return List.of();
     }

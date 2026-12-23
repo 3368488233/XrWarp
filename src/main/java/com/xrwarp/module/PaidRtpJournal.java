@@ -184,6 +184,34 @@ public final class PaidRtpJournal implements AutoCloseable {
     }
 
     /**
+     * 管理员人工核验后终结未决记录：允许从任意非终态写入指定终态，
+     * 并强制以 {@code manual:} 前缀保存核验说明作为持久化凭据。
+     */
+    public CompletableFuture<Void> resolveManually(String operationId, State target, String note) {
+        if (target == null || !target.terminal()) {
+            return failed(new IllegalArgumentException("人工处理目标必须是终态"));
+        }
+        if (note == null || note.isBlank()) {
+            return failed(new IllegalArgumentException("人工处理必须填写核验说明"));
+        }
+        String credential = "manual:" + clean(note);
+        synchronized (records) {
+            Operation current = records.get(operationId);
+            if (current == null) {
+                return failed(new IllegalStateException("未知收费 RTP 操作：" + operationId));
+            }
+            if (current.state().terminal()) {
+                return failed(new IllegalStateException("记录已是终态：" + current.state()));
+            }
+            Operation updated = current.withStateAndCredential(target, System.currentTimeMillis(), credential);
+            records.put(operationId, updated);
+            logger.info("收费 RTP 记录经人工核验终结：" + operationId + " "
+                    + current.state() + " -> " + target + " 说明=" + clean(note));
+            return enqueueAppend(updated);
+        }
+    }
+
+    /**
      * 单向前进状态；终态不回退，同一状态重复写入幂等跳过。
      * 内存状态在返回前即更新，磁盘追加按调用顺序串行执行。
      */

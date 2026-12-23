@@ -45,6 +45,7 @@ public final class RedisBus {
     private volatile Socket subscriberSocket;
     private volatile Thread subscriberThread;
     private volatile boolean connected;
+    private volatile boolean failClosed;
     private long lastWarning;
 
     public RedisBus(XrConfig.RedisSettings settings, Logger logger) {
@@ -63,7 +64,12 @@ public final class RedisBus {
     }
 
     public boolean connected() {
-        return connected;
+        return connected && !failClosed;
+    }
+
+    /** 认证/ACL/SELECT/SUBSCRIBE/PUBLISH 协议错误后进入 fail-closed 状态，停止重试并禁用发送。 */
+    public boolean failClosed() {
+        return failClosed;
     }
 
     public String channel() {
@@ -75,7 +81,7 @@ public final class RedisBus {
             logger.warning("Redis ACL 用户名已配置但密码为空，拒绝连接（fail-closed）");
             return false;
         }
-        if (!settings.enabled() || publisher.isShutdown()
+        if (failClosed || !settings.enabled() || publisher.isShutdown()
                 || !running.compareAndSet(false, true)) return false;
         try {
             subscriberThread = new Thread(() -> subscribeLoop(listener),
@@ -92,7 +98,7 @@ public final class RedisBus {
     }
 
     private void subscribeLoop(BiConsumer<String, String> listener) {
-        while (running.get()) {
+        while (running.get() && !failClosed) {
             Socket socket = null;
             try {
                 socket = openConnection();
@@ -101,19 +107,20 @@ public final class RedisBus {
                 subscriberSocket = socket;
                 InputStream in = new BufferedInputStream(socket.getInputStream());
                 OutputStream out = new BufferedOutputStream(socket.getOutputStream());
-                authenticate(out);
+                authenticate(in, out);
                 if (settings.database() > 0) {
                     Resp.writeCommand(out, "SELECT", Integer.toString(settings.database()));
+                    expectOk(Resp.read(in), "SELECT");
                 }
                 Resp.writeCommand(out, "SUBSCRIBE", settings.channel());
-                while (running.get()) {
+                expectSubscribeAck(Resp.read(in), settings.channel());
+                connected = true;
+                logger.info("Redis 已订阅：" + settings.channel());
+                while (running.get() && !failClosed) {
                     Object reply = Resp.read(in);
                     if (!(reply instanceof List<?> parts) || parts.isEmpty()) continue;
                     String kind = String.valueOf(parts.get(0));
-                    if ("subscribe".equalsIgnoreCase(kind)) {
-                        connected = true;
-                        logger.info("Redis 已订阅：" + settings.channel());
-                    } else if ("message".equalsIgnoreCase(kind) && parts.size() >= 3) {
+                    if ("message".equalsIgnoreCase(kind) && parts.size() >= 3) {
                         String channel = String.valueOf(parts.get(1));
                         String message = String.valueOf(parts.get(2));
                         if (!settings.channel().equals(channel)) continue;
@@ -126,7 +133,9 @@ public final class RedisBus {
                 }
             } catch (Throwable t) {
                 connected = false;
-                if (running.get()) {
+                if (isFatalProtocolError(t)) {
+                    enterFailClosed("订阅连接", t);
+                } else if (running.get() && !failClosed) {
                     long now = System.currentTimeMillis();
                     if (now - lastWarning > 30_000L) {
                         lastWarning = now;
@@ -143,22 +152,31 @@ public final class RedisBus {
     }
 
     public void publish(String message) {
-        if (!running.get() || message == null || message.isEmpty()) return;
+        if (!running.get() || failClosed || message == null || message.isEmpty()) return;
         try {
             publisher.execute(() -> {
+                if (!running.get() || failClosed) return;
                 Socket socket = null;
                 try {
                     socket = openConnection();
                     InputStream in = new BufferedInputStream(socket.getInputStream());
                     OutputStream out = new BufferedOutputStream(socket.getOutputStream());
-                    authenticate(out);
+                    authenticate(in, out);
                     if (settings.database() > 0) {
                         Resp.writeCommand(out, "SELECT", Integer.toString(settings.database()));
+                        expectOk(Resp.read(in), "SELECT");
                     }
                     Resp.writeCommand(out, "PUBLISH", settings.channel(), message);
-                    Resp.read(in);
+                    Object published = Resp.read(in);
+                    if (!(published instanceof Number)) {
+                        throw new RedisProtocolException("PUBLISH 返回非整数应答：" + published);
+                    }
                 } catch (Throwable t) {
-                    logger.log(Level.FINE, "Redis 发布失败：" + t.getMessage());
+                    if (isFatalProtocolError(t)) {
+                        enterFailClosed("发布连接", t);
+                    } else {
+                        logger.log(Level.FINE, "Redis 发布失败：" + t.getMessage());
+                    }
                 } finally {
                     closeQuietly(socket);
                 }
@@ -200,11 +218,48 @@ public final class RedisBus {
         return socket;
     }
 
-    /** 兼容 Redis 6 ACL（AUTH username password）与传统 AUTH password。 */
-    private void authenticate(OutputStream out) throws IOException {
-        if (usernamePresent() && !passwordPresent()) throw new IOException("Redis ACL 用户名缺少密码");
+    /** 兼容 Redis 6 ACL（AUTH username password）与传统 AUTH password；发送后必须校验应答为 OK。 */
+    private void authenticate(InputStream in, OutputStream out) throws IOException {
+        if (usernamePresent() && !passwordPresent()) throw new RedisProtocolException("Redis ACL 用户名缺少密码");
         String[] command = authCommand(settings);
-        if (command != null) Resp.writeCommand(out, command);
+        if (command == null) return;
+        Resp.writeCommand(out, command);
+        expectOk(Resp.read(in), "AUTH");
+    }
+
+    private static void expectOk(Object reply, String command) throws IOException {
+        if (!(reply instanceof String value) || !"OK".equalsIgnoreCase(value.trim())) {
+            throw new RedisProtocolException(command + " 未返回 OK 应答：" + reply);
+        }
+    }
+
+    private static void expectSubscribeAck(Object reply, String expectedChannel) throws IOException {
+        if (!(reply instanceof List<?> parts) || parts.size() < 2
+                || !"subscribe".equalsIgnoreCase(String.valueOf(parts.get(0)))
+                || !expectedChannel.equals(String.valueOf(parts.get(1)))) {
+            throw new RedisProtocolException("SUBSCRIBE 未返回有效订阅确认：" + reply);
+        }
+    }
+
+    private static boolean isFatalProtocolError(Throwable error) {
+        Throwable current = error;
+        while (current != null) {
+            if (current instanceof RedisReplyException || current instanceof RedisProtocolException) {
+                return true;
+            }
+            current = current.getCause();
+        }
+        return false;
+    }
+
+    private void enterFailClosed(String stage, Throwable error) {
+        if (failClosed) return;
+        failClosed = true;
+        running.set(false);
+        connected = false;
+        logger.log(Level.WARNING, "Redis " + stage + "认证/配置应答校验失败，已按 fail-closed 停止重试"
+                + "并禁用跨服发送：" + error.getMessage(), error);
+        closeQuietly(subscriberSocket);
     }
 
     /** 测试与诊断用：返回本条连接应发送的 AUTH 参数（无认证时为 null）。 */
@@ -243,6 +298,22 @@ public final class RedisBus {
         }
     }
 
+    /** Redis 返回 "-" 错误应答（-ERR/-NOAUTH/-WRONGPASS/-NOPERM 等）。 */
+    static final class RedisReplyException extends IOException {
+        private static final long serialVersionUID = 1L;
+        RedisReplyException(String message) {
+            super("Redis 错误应答：" + message);
+        }
+    }
+
+    /** Redis 认证/配置命令应答不符合协议预期。 */
+    static final class RedisProtocolException extends IOException {
+        private static final long serialVersionUID = 1L;
+        RedisProtocolException(String message) {
+            super(message);
+        }
+    }
+
     /** 最小 RESP2 编解码器，仅覆盖 AUTH/SELECT/SUBSCRIBE/PUBLISH 所需类型。 */
     static final class Resp {
         private Resp() {
@@ -270,7 +341,7 @@ public final class RedisBus {
                 case '+':
                     return readLine(in);
                 case '-':
-                    throw new IOException("Redis 错误：" + readLine(in));
+                    throw new RedisReplyException(readLine(in));
                 case ':':
                     return Long.parseLong(readLine(in));
                 case '$': {
