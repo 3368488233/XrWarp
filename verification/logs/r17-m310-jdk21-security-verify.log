@@ -5,7 +5,7 @@
 SECURITY 严格档附加门禁通过：运行时依赖 4 项与 dependency-lock 冻结一致，0 个 SNAPSHOT，7 个入库二进制 SHA-256 校验通过（含 2 个协议数据归档）
 JaCoCo 全部门槛通过；SpotBugs 0；OSV 4 个运行时依赖 0 漏洞；LICENSE 校验通过；无 `must be unique`
 [INFO] BUILD SUCCESS
-[INFO] Total time:  01:54 min
-[INFO] Finished at: 2026-12-23T17:44:50+08:00
+[INFO] Total time:  01:52 min
+[INFO] Finished at: 2026-12-23T18:09:58+08:00
 # 当轮可复现 JAR：target/XrWarp-2.3.5.jar，5,804,551 字节，SHA-256 6f5baca0312a49b641078d2f110639816651fa019712b231914d08f5ce3acfbd
 # 说明：本文件只保留结论、测试数、门禁结果与哈希；完整 surefire/JaCoCo/构建输出可从历史提交或 CI artifact 追溯。

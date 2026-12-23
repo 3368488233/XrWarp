@@ -16,7 +16,7 @@
 - **P3-1 命令限速阈值配置化**：`config.yml` 新增顶层 `commands.max-per-window`（默认 `10`，允许整数 `1..1000`）与 `commands.window-seconds`（默认 `10.0`，允许 `0.1..3600`）及中文注释/越界回退说明；`XrConfig` 新增 `CommandRateLimitSettings(int,long)`、`parseCommandRateLimit` 与 `commandRateLimit()`，越界/非整数/非法类型拒绝并回退默认且记录 warning；`XrWarpCommand` 新增 `(RtpModule, CrossServerService, XrConfig)` 公共构造（保留 2 参构造），每次限速检查动态读取配置；`messages.yml` 保留 `command.rate-limited: "命令过于频繁，请 {seconds} 秒后再试"` 并加注释。新增 `CommandRateLimitConfigTest` 2 项（默认值与合法值生效；越界/非法类型拒绝并告警回退）与 `XrWarpCommandTest` 配置生效/越界用例。
 - **P3-2 限速窗口表 LRU 硬上界**：`XrWarpCommand` 窗口表改为 `LinkedHashMap<UUID, CommandWindow>(64, 0.75f, true)`（`accessOrder=true`），加入/访问刷新最近使用顺序，超过固定硬上界 `MAX_TRACKED_WINDOWS = 2048` 时迭代删除最久未使用项，保证表规模恒 ≤2048（约 300 KB 内存上界）；新增 `trackedWindowCount()` 测试观测；`XrWarpCommandTest` 新增大量活跃窗口（> 2048 不同 UUID）下规模不超过声明上界的断言；README 说明上界依据。
 - **P3-3 入库协议归档可独立复现**：新增 `verification/build-mcdata.sh` 与可读补丁 `verification/mcdata/patches/minecraft-data.patch`、`verification/mcdata/patches/bot-protocol.patch`；脚本固定 SHA-512 校验上游 npm tgz（`minecraft-data@3.119.0`、`mineflayer@4.39.0`、`minecraft-protocol@1.68.0`、`prismarine-chunk@1.41.0`、`prismarine-physics@1.11.1`），确定性排序/时间戳/权限生成两个归档并更新 `verification/mcdata/SHA256SUMS`；实测连续重建逐字节一致（`minecraft-data-pc-26.3-26.4.tar.gz` SHA-256 `68e4994c12f4e8f9cd19c6738e729d7f748fc669384d93090284edbb7bb6ef76`，`bot-protocol-26.3-26.4-overlay.tar.gz` SHA-256 `421197ad38849fd9676baacc75306bc8fe97f9047a048d847fc3d138ad56058a`）；CI/Release `mcdata-repro` 作业重建、`sha256sum -c` 并 `git diff --exit-code -- verification/mcdata` 比对。
-- **P3-4 验证日志精简为摘要级，完整日志走 CI artifact**：将历史 r15/r16 的 10 个约 83 KB 完整构建日志压缩为摘要级记录（保留复现命令、测试数、门禁结论、时间与当轮 JAR 哈希，原完整日志可从历史提交 `git show <commit>:verification/logs/...` 追溯），本轮仅新增摘要级 `r17-*` 构建/门禁/矩阵记录；`verification/logs` 体积由约 960 KB 降至约 236 KB（<500 KB）；更新 `verification/logs/README.md` 的 r17 索引与追溯说明，确保 README/VERIFICATION 路径与 `DocRelativePathTest`/`verification/check-doc-paths.sh` 一致；完整构建、surefire/JaCoCo、真实服务端/机器人、存储冒烟与领地矩阵日志由 CI artifact 上传。
+- **P3-4 验证日志精简为摘要级，完整日志走 CI artifact**：将历史 r15/r16 的 10 个约 83 KB 完整构建日志压缩为摘要级记录（保留复现命令、测试数、门禁结论、时间与当轮 JAR 哈希，原完整日志可从历史提交 `git show <commit>:verification/logs/...` 追溯），本轮仅新增摘要级 `r17-*` 构建/门禁/矩阵记录；`verification/logs` 体积由约 960 KB 降至约 244 KB（<500 KB）；更新 `verification/logs/README.md` 的 r17 索引与追溯说明，确保 README/VERIFICATION 路径与 `DocRelativePathTest`/`verification/check-doc-paths.sh` 一致；完整构建、surefire/JaCoCo、真实服务端/机器人、存储冒烟与领地矩阵日志由 CI artifact 上传。
 
 ### 修改文件列表（完整路径前缀 `/home/user/Doubao/chats/38453971317871106/XrWarp/`）
 
@@ -41,6 +41,7 @@
 | `bash verification/build-mcdata.sh && sha256sum -c verification/mcdata/SHA256SUMS` | 2 项 OK：`minecraft-data-pc-26.3-26.4.tar.gz`、`bot-protocol-26.3-26.4-overlay.tar.gz`，重建哈希逐字节一致 | `verification/logs/r17-mcdata-sha256.log` |
 | `bash verification/check-doc-paths.sh` | 无失效相对路径（README.md、VERIFICATION.md 全部引用通过） | `verification/logs/r17-doc-paths.log` |
 | `git ls-files | grep -E '\.(jar|zip|tar\.gz)$'` | 5 个入库二进制：2 个固定 Paper API JAR + 1 个 LGPL relocated zip + 2 个 SHA-256 锁定协议数据归档 | `verification/logs/r17-tracked-binaries.txt` |
+| GitHub Actions CI run `51301889176`（`main @ 37efde1`） | **completed/success**：9 个作业全部 success（JDK17/21 × wrapper-3.9.16/system-3.10.0 四组 Verify & Security、`mcdata-repro`、`storage-smoke`、`claim-matrix`、`server-matrix`、`cross-server-matrix`），12 个 artifact | `verification/logs/r17-github-actions-ci.txt` |
 
 最终可复现产物：`target/XrWarp-2.3.5.jar`，**5,804,551 字节**，SHA-256 `6f5baca0312a49b641078d2f110639816651fa019712b231914d08f5ce3acfbd`（JDK21 Maven 3.10.0 最终 clean verify 产物）。
 
@@ -54,15 +55,15 @@
 | 外部 MySQL 8.4.7 / MariaDB 10.11.20 | **PASS**：两后端均 `schema=OK migration_revision=OK first_join=PENDING+DONE cross_server_audit=SUCCESS`；`MySqlRealServerTest` 1 test ×2 | `verification/logs/r17-storage-smoke.log` |
 | 跨服三节点 + 真实 Redis 7.2.5 | **PASS**：`A_SUCCESS=1 B_CONNECT=1 HLD=1 RES_OK=1 RES_FAIL=0 audit=SUCCESS early_result=deferred duplicate=settled-once nonholder=rejected timeout=once`；强密钥 HMAC/常量时间/伪造/错密钥/过期/重放拒绝；弱密钥 4 例 fail-closed；真实 Redis `RedisBusRealServerTest` 2 tests 通过 | `verification/logs/r17-cross-server-matrix.log` |
 | JDK 17 / JDK 21 / Maven 3.9.16 / 3.10.0 / Wrapper 3.9.16 | **PASS**：全部 BUILD SUCCESS，295 tests / 0/0/0，无 `must be unique` | `verification/logs/r17-*-verify.log` |
-| GitHub Actions CI/Release | 工作流已加入 `mcdata-repro`、`storage-smoke`、`claim-matrix`，`release publish` 强制 `needs`；推送后真实运行结果见 `verification/logs/r17-github-actions-ci.txt` | `verification/logs/r17-github-actions-ci.txt` |
+| GitHub Actions CI/Release | **CI PASS**：run `51301889176`（`main @ 37efde1`）9 个作业全部 success——四组 Verify & Security、`mcdata-repro`、`storage-smoke`、`claim-matrix`、`server-matrix`、`cross-server-matrix`，12 个 artifact；`release.yml` 为 tag 触发，本轮未新建 tag 或重发 Release，`publish.needs` 已包含全部 6 个门禁 | `verification/logs/r17-github-actions-ci.txt` |
 
 ### 回滚方案（按变更分组，可独立回滚）
 
 本轮改动按以下三组提交（均为最小范围，可逐组 `git revert <提交>` 或 `git checkout fed6155 -- <文件列表>` 单独回退，回滚后重跑 `mvn -B -s .mvn/settings.xml clean verify`）：
 
-1. **核心行为组（P2-1/P2-2/P3-1/P3-2）**：`src/main/java/com/xrwarp/economy/WithdrawalQuery.java`、`EconomyBridge.java`、`PaidRtpJournal.java`、`XrConfig.java`、`XrWarpCommand.java`、`XrWarpPlugin.java`、`PluginReloadCoordinator.java`、`src/main/resources/config.yml`、`messages.yml`、对应测试与 `pom.xml`。回滚后扣费核验恢复 r16 的可选反射查询（注意会重新引入误判风险），默认配置键 `commands.*`/`economy.withdrawal-query.*` 变为未知键并被忽略（旧配置仍可读）。
-2. **验证与 CI 脚本/协议归档组（P2-3/P3-3）**：`verification/build-mcdata.sh`、`verification/mcdata/**`、`verification/run-ci-storage-smoke.sh`、`verification/run-ci-claim-matrix.sh`、`MatrixGrantPlugin.java`、`src/test/java/com/xrwarp/store/MySqlRealServerTest.java`、`.github/workflows/ci.yml`、`release.yml`、`verification/workflows/**`。回滚后 CI 失去 `mcdata-repro`/`storage-smoke`/`claim-matrix` 门禁，需恢复旧 workflow；协议归档为二进制，回滚到基线时须同步恢复 `verification/mcdata/SHA256SUMS`。无数据库 schema 破坏性变更，回滚无需数据修复。
-3. **文档与日志组（P3-4/P2-3 记录）**：`README.md`、`VERIFICATION.md`、`REMEDIATION_REPORT.md`、`CHANGELOG.md`、`verification/logs/README.md`、`verification/logs/r15-*`、`r16-*`、`r17-*`。回滚恢复完整日志体积（约 960 KB），不影响构建行为。
+1. **核心行为组（P2-1/P2-2/P3-1/P3-2）**：提交 `5167e714dd9e1fe7bc1c5f57c7b395e3123affe6`；文件：`src/main/java/com/xrwarp/economy/WithdrawalQuery.java`、`EconomyBridge.java`、`PaidRtpJournal.java`、`XrConfig.java`、`XrWarpCommand.java`、`XrWarpPlugin.java`、`PluginReloadCoordinator.java`、`src/main/resources/config.yml`、`messages.yml`、对应测试与 `pom.xml`。回滚后扣费核验恢复 r16 的可选反射查询（注意会重新引入误判风险），默认配置键 `commands.*`/`economy.withdrawal-query.*` 变为未知键并被忽略（旧配置仍可读）。
+2. **验证与 CI 脚本/协议归档组（P2-3/P3-3）**：工作流副本与脚本提交 `7cb01cdb968266a6111d01a3214d2ee11f681524`，`.github/workflows/` 经网页提交 `d53692e5d944da32d419a3b3cdbcd0de483a9413`（`ci.yml`）与 `37efde184716ec229af4bdcf5cccf267720911fb`（`release.yml`）；文件：`verification/build-mcdata.sh`、`verification/mcdata/**`、`verification/run-ci-storage-smoke.sh`、`verification/run-ci-claim-matrix.sh`、`MatrixGrantPlugin.java`、`src/test/java/com/xrwarp/store/MySqlRealServerTest.java`、`.github/workflows/ci.yml`、`release.yml`、`verification/workflows/**`。回滚后 CI 失去 `mcdata-repro`/`storage-smoke`/`claim-matrix` 门禁，需恢复旧 workflow；协议归档为二进制，回滚到基线时须同步恢复 `verification/mcdata/SHA256SUMS`。无数据库 schema 破坏性变更，回滚无需数据修复。
+3. **文档与日志组（P3-4/P2-3 记录）**：文档与摘要日志提交 `af4162a1764ec5a9a9d64b288afe270bc6fe9ef7`，CI 实跑记录与最终文档补记见其后的 r17 文档提交；文件：`README.md`、`VERIFICATION.md`、`REMEDIATION_REPORT.md`、`CHANGELOG.md`、`verification/logs/README.md`、`verification/logs/r15-*`、`r16-*`、`r17-*`。回滚恢复完整日志体积（约 960 KB），不影响构建行为。
 
 ### 满分验收清单逐项证据（20 项）
 
@@ -85,7 +86,7 @@
 | 15 | 权限、补全与限速正确；限速阈值可配置且越界拒绝 | 同上 | **通过**：`CommandTabTest`、`AdminCommandJournalTest`、`XrWarpCommandTest`、`CommandRateLimitConfigTest` 全绿；`r17-ci-server-matrix.log` 真实服务端未授权 OP 拒绝与控制台执行 PASS；`config.yml` 含 `commands.*` 键与注释 |
 | 16 | 玩家输入不注入颜色码/控制字符 | 同上 | **通过**：`MessagesPlaceholderInjectionTest` 全绿 |
 | 17 | Paper 26 关键 API 经真实服务端验证 | CI 矩阵作业 / `bash verification/verify-paper-api.sh` | **通过**：`r17-ci-server-matrix.log` 真实 Paper 26.4 内嵌 paper-api 3 类签名断言 PASS；`FirstJoinSpawnApiBindingTest`、`StartupEventBufferBindingTest` 绑定失败 WARNING + 降级全绿 |
-| 18 | 真实服务端/Redis/存储/领地矩阵纳入 CI，失败阻断发布 | CI 工作流 + GitHub Actions | **通过**：`.github/workflows/ci.yml` 含 `mcdata-repro`/`storage-smoke`/`claim-matrix`/`server-matrix`/`cross-server-matrix`；`release.yml` `publish needs` 包含全部 6 个门禁；本地 `r17-storage-smoke.log`、`r17-claim-matrix.log`、`r17-ci-server-matrix.log`、`r17-cross-server-matrix.log` 全 PASS；真实 CI 运行记录 `r17-github-actions-ci.txt` |
+| 18 | 真实服务端/Redis/存储/领地矩阵纳入 CI，失败阻断发布 | CI 工作流 + GitHub Actions | **通过**：`.github/workflows/ci.yml` 含 `mcdata-repro`/`storage-smoke`/`claim-matrix`/`server-matrix`/`cross-server-matrix`；`release.yml` `publish needs` 包含全部 6 个门禁；本地 `r17-storage-smoke.log`、`r17-claim-matrix.log`、`r17-ci-server-matrix.log`、`r17-cross-server-matrix.log` 全 PASS；真实 CI run `51301889176`（`main @ 37efde1`）9 个作业全部 success、12 个 artifact，记录见 `verification/logs/r17-github-actions-ci.txt` |
 | 19 | 文档无失效相对路径且历史不被回改 | `bash verification/check-doc-paths.sh` / `DocRelativePathTest` | **通过**：`r17-doc-paths.log` 输出无失效相对路径；README/VERIFICATION 历史条目（269/283 等）保持原样，仅追加 r17 记录与当前行为说明 |
 | 20 | 依赖锁定、许可证与入库二进制完整可复现 | `-Psecurity clean verify`、`verify-license.sh`、`security-scan.sh`、`sha256sum -c` | **通过**：`r17-m310-jdk21-security-verify.log` 冻结依赖 4 项一致/0 SNAPSHOT/7 个入库二进制 SHA-256 通过（含 2 个协议数据归档）；`r17-license-verify.log` NOTICE 2.3.5 一致；`r17-osv.log` 0 漏洞；`r17-lgpl-sha256.log` 与 `r17-mcdata-sha256.log` OK；`r17-tracked-binaries.txt` 5 个入库二进制 |
 
@@ -95,7 +96,8 @@
 - 真实领地插件本轮覆盖 WorldGuard 7.0.22（+ WorldEdit 7.4.7-beta-01）；其他领地 provider 未在本轮重新实机复跑，历史记录保留且不冒充本轮结果。
 - 真实图形客户端矩阵与 Velocity 代理三节点端到端本轮未重跑；真实 Paper/Folia 无头服务端矩阵与跨服三节点真实 Redis 矩阵已覆盖核心烟测。
 - OSV、PaperMC、WorldGuard/WorldEdit 与 npm 上游下载依赖外网；全部固定校验和/失败关闭，网络异常会阻断而非跳过门禁。
-- 仓库内日志已按 P3-4 精简为摘要级（约 236 KB）；完整原始日志由 CI artifact 上传或可从历史提交追溯。
+- 仓库内日志已按 P3-4 精简为摘要级（约 244 KB）；完整原始日志由 CI artifact 上传或可从历史提交追溯。
+- 本轮未新建 tag 或重发 GitHub Release，`.github/workflows/release.yml` 的 tag 触发与 `publish` 作业未在真实 tag 事件上复跑；CI 已实跑其同源 9 个作业全绿，`publish.needs` 包含全部 6 个强制门禁。
 
 ## 0.0.0-r16 第三轮 2.3.5 仓库 100 分验收整改（2026-12-23 r16）
 

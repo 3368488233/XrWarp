@@ -18,7 +18,7 @@ cmp verification/workflows/release.yml .github/workflows/release.yml
   - 顶层 `permissions: contents: read`，全部 Action 固定 40 位 commit SHA。
 - `release.yml`（SHA-256 `e1588d111eb5e0c307b6939094e25a1267f76787f67ae0c7da279b18af489ee6`）：保留 JDK17/21 `gate`、真实服务端与跨服门禁，新增同名 `mcdata-repro`、`storage-smoke`、`claim-matrix` 强制门禁（artifact 加 `release-` 前缀），并将 `publish.needs` 扩展为 `[gate, server-matrix, cross-server-matrix, mcdata-repro, storage-smoke, claim-matrix]`，任一失败阻断发布；顶层只读、写权限仅限 `publish`，打包含 `verify-license.sh` 校验与 tag/pom 版本一致性检查。
 
-本轮 workflow 上传提交与 GitHub Actions 真实运行记录见 `../logs/r17-github-actions-ci.txt`。
+本轮 workflow 经已登录 GitHub 网页会话提交：`d53692e`（`ci.yml`）、`37efde1`（`release.yml`），远程文件与本目录副本 SHA-256 逐字节一致。GitHub Actions 真实 CI run `51301889176`（`main @ 37efde1`）completed/success，9 个作业全部 success，12 个 artifact；完整记录见 `../logs/r17-github-actions-ci.txt`。
 
 ## 历史加固记录（2.3.2 r16 及之前）
 
