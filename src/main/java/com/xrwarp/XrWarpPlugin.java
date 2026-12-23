@@ -295,6 +295,7 @@ public final class XrWarpPlugin extends JavaPlugin {
         List<StartupEventBuffer.PlayerEvents> earlyEvents;
         try {
             config.applySnapshot(snapshot);
+            if (economy != null) economy.configureWithdrawalQuery(config.withdrawalQueryEnabled());
             legacyH2Report = prepared.legacyReport();
             synchronized (this) {
                 if (disabling.get() || startupState == StartupState.FAILED) {
@@ -426,7 +427,7 @@ public final class XrWarpPlugin extends JavaPlugin {
         firstJoin.registerBridged(this);
         crossServer.start();
 
-        XrWarpCommand playerCommand = new XrWarpCommand(rtp, crossServer);
+        XrWarpCommand playerCommand = new XrWarpCommand(rtp, crossServer, config);
         AdminCommand adminCommand = new AdminCommand(this);
         StartupCommandGate gate = commandGate;
         if (gate != null) gate.activate(playerCommand, adminCommand);

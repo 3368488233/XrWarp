@@ -2,6 +2,7 @@ package com.xrwarp.module;
 
 import com.xrwarp.config.XrConfig;
 import com.xrwarp.economy.EconomyBridge;
+import com.xrwarp.economy.WithdrawalQuery;
 import com.xrwarp.scheduler.SchedulerAdapter;
 import com.xrwarp.testutil.BukkitBootstrap;
 import com.xrwarp.testutil.Fakes;
@@ -49,11 +50,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 public final class PaidRtpWithdrawUnknownTest {
 
     private static final Logger LOG = Logger.getLogger("PaidRtpWithdrawUnknownTest");
-
-    /** 测试用经济提供者可选交易查询扩展（真实实现可同步支持同名方法）。 */
-    public interface ProviderTransactionQuery {
-        String queryWithdrawal(String token);
-    }
 
     @BeforeAll
     static void bootstrap() {
@@ -314,6 +310,140 @@ public final class PaidRtpWithdrawUnknownTest {
         }
     }
 
+
+    @Test
+    void nonStrictProviderResultsKeepPendingAndNeverRefund() throws Exception {
+        Object[] nonCharged = {"uncharged", "recharged", "CHARGED_BACK", "", null,
+                new Object() {
+                    @Override
+                    public String toString() {
+                        return "charged object";
+                    }
+                }};
+        for (Object result : nonCharged) {
+            Fixture f = new Fixture(100, true, true);
+            try {
+                Path file = Files.createTempDirectory("xrwarp-withdraw-strict")
+                        .resolve("paid.tsv");
+                Process p1 = f.process(file, true);
+                f.state.mode = WithdrawMode.THROW_AFTER_DEDUCT;
+                f.state.queryResult.set(result);
+                AtomicInteger failures = new AtomicInteger();
+                p1.service.teleport(f.player.proxy(), f.target(20, 80, 20), 10,
+                        () -> { }, failures::incrementAndGet);
+                waitFor(p1, () -> failures.get() == 1);
+                p1.journal.flush().get(5, TimeUnit.SECONDS);
+                assertEquals(PaidRtpJournal.State.BEGIN, p1.state());
+                p1.crash();
+
+                f.state.mode = WithdrawMode.NORMAL;
+                Process p2 = f.process(file, true);
+                p2.service.recoverPendingPaidOperations();
+                p2.settle();
+                assertEquals(PaidRtpJournal.State.BEGIN, p2.state(),
+                        "非严格核验结果必须保留未决：" + String.valueOf(result));
+                assertEquals(90.0, f.state.balance, 1e-9);
+                assertEquals(0, f.state.deposits.get(),
+                        "只有精确 CHARGED 才能进入自动退款：" + String.valueOf(result));
+                assertTrue(f.state.queries.get() >= 1);
+                p2.crash();
+            } finally {
+                f.close();
+            }
+        }
+    }
+
+    @Test
+    void booleanTrueOnlyRefundsAndUnknownStringKeepsPending() throws Exception {
+        Fixture charged = new Fixture(100, true, true);
+        try {
+            Path file = Files.createTempDirectory("xrwarp-withdraw-bool")
+                    .resolve("paid.tsv");
+            Process p1 = charged.process(file, true);
+            charged.state.mode = WithdrawMode.THROW_AFTER_DEDUCT;
+            charged.state.queryResult.set(Boolean.TRUE);
+            AtomicInteger failures = new AtomicInteger();
+            p1.service.teleport(charged.player.proxy(), charged.target(22, 80, 22), 10,
+                    () -> { }, failures::incrementAndGet);
+            waitFor(p1, () -> failures.get() == 1);
+            p1.journal.flush().get(5, TimeUnit.SECONDS);
+            p1.crash();
+
+            charged.state.mode = WithdrawMode.NORMAL;
+            Process p2 = charged.process(file, true);
+            p2.service.recoverPendingPaidOperations();
+            p2.settle();
+            assertEquals(PaidRtpJournal.State.REFUNDED, p2.state());
+            assertEquals(100.0, charged.state.balance, 1e-9);
+            assertEquals(1, charged.state.deposits.get());
+            p2.crash();
+        } finally {
+            charged.close();
+        }
+
+        Fixture unknown = new Fixture(100, true, true);
+        try {
+            Path file = Files.createTempDirectory("xrwarp-withdraw-unknown-text")
+                    .resolve("paid.tsv");
+            Process p1 = unknown.process(file, true);
+            unknown.state.mode = WithdrawMode.THROW_AFTER_DEDUCT;
+            unknown.state.queryResult.set("paid");
+            AtomicInteger failures = new AtomicInteger();
+            p1.service.teleport(unknown.player.proxy(), unknown.target(24, 80, 24), 10,
+                    () -> { }, failures::incrementAndGet);
+            waitFor(p1, () -> failures.get() == 1);
+            p1.journal.flush().get(5, TimeUnit.SECONDS);
+            p1.crash();
+
+            unknown.state.mode = WithdrawMode.NORMAL;
+            Process p2 = unknown.process(file, true);
+            p2.service.recoverPendingPaidOperations();
+            p2.settle();
+            assertEquals(PaidRtpJournal.State.BEGIN, p2.state());
+            assertEquals(90.0, unknown.state.balance, 1e-9);
+            assertEquals(0, unknown.state.deposits.get());
+            p2.crash();
+        } finally {
+            unknown.close();
+        }
+    }
+
+
+    @Test
+    void withdrawalQuerySpiIsDisabledByDefaultAndOnlyExplicitlyEnabled() {
+        Fixture f = new Fixture(100, true, true);
+        try {
+            EconomyBridge bridge = new EconomyBridge(f.configPlugin);
+            assertFalse(bridge.withdrawalQueryEnabled(), "SPI 默认必须关闭");
+            f.state.queryResult.set("CHARGED");
+            assertEquals(com.xrwarp.economy.EconomyBridge.WithdrawalVerification.UNKNOWN,
+                    bridge.verifyWithdrawal(f.player.proxy(), "freeze:op-default"));
+            assertEquals(0, f.state.queries.get(), "未启用时不得调用提供者扩展");
+
+            bridge.configureWithdrawalQuery(true);
+            f.state.queryResult.set("uncharged");
+            assertEquals(com.xrwarp.economy.EconomyBridge.WithdrawalVerification.UNKNOWN,
+                    bridge.verifyWithdrawal(f.player.proxy(), "freeze:op-uncharged"));
+            f.state.queryResult.set("CHARGED");
+            assertEquals(com.xrwarp.economy.EconomyBridge.WithdrawalVerification.CHARGED,
+                    bridge.verifyWithdrawal(f.player.proxy(), "freeze:op-charged"));
+            assertEquals(2, f.state.queries.get());
+        } finally {
+            f.close();
+        }
+    }
+
+    @Test
+    void withdrawalQueryConfigKeyDefaultsFalseAndReadsTrue() {
+        BukkitBootstrap.install();
+        var yaml = TestSupport.defaultYaml();
+        XrConfig defaults = new XrConfig(Fakes.plugin(Fakes.tempFolder(), yaml));
+        assertFalse(defaults.withdrawalQueryEnabled(), "config 默认必须关闭交易核验 SPI");
+        yaml.set("economy.withdrawal-query.enabled", true);
+        XrConfig enabled = new XrConfig(Fakes.plugin(Fakes.tempFolder(), yaml));
+        assertTrue(enabled.withdrawalQueryEnabled(), "显式配置 true 后才启用交易核验 SPI");
+    }
+
     private static void waitFor(Process process, BooleanSupplier condition) throws Exception {
         long deadline = System.currentTimeMillis() + 5000L;
         while (System.currentTimeMillis() < deadline) {
@@ -363,7 +493,7 @@ public final class PaidRtpWithdrawUnknownTest {
         final AtomicInteger withdraws = new AtomicInteger();
         final AtomicInteger deposits = new AtomicInteger();
         final AtomicInteger queries = new AtomicInteger();
-        final AtomicReference<String> queryResult = new AtomicReference<>("UNKNOWN");
+        final AtomicReference<Object> queryResult = new AtomicReference<>("UNKNOWN");
         final AtomicReference<String> lastQueryToken = new AtomicReference<>();
     }
 
@@ -455,7 +585,7 @@ public final class PaidRtpWithdrawUnknownTest {
                         default -> Fakes.defaultValue(method.getReturnType());
                     });
             Class<?>[] interfaces = queryEnabled
-                    ? new Class<?>[]{Economy.class, ProviderTransactionQuery.class}
+                    ? new Class<?>[]{Economy.class, WithdrawalQuery.class}
                     : new Class<?>[]{Economy.class};
             economyProxy = (Economy) Proxy.newProxyInstance(Economy.class.getClassLoader(),
                     interfaces, (p, method, args) -> switch (method.getName()) {
@@ -518,6 +648,7 @@ public final class PaidRtpWithdrawUnknownTest {
             if (state.installed != withEconomy) install(withEconomy);
             StepScheduler scheduler = new StepScheduler();
             EconomyBridge bridge = new EconomyBridge(configPlugin);
+            bridge.configureWithdrawalQuery(queryEnabled);
             PaidRtpJournal journal = new PaidRtpJournal(journalFile, LOG);
             TeleportService service = new TeleportService(config, scheduler, bridge,
                     new CombatTracker(0), null, journal, LOG);

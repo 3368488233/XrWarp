@@ -56,7 +56,7 @@ public final class ConfigLayoutAndPricingTest {
     void bundledConfigTopLevelOrderIsGroupedByModule() throws Exception {
         List<String> actual = topLevelKeys(Files.readString(RESOURCES.resolve("config.yml")));
         assertEquals(List.of(
-                "modules", "join", "rtp", "search", "safety", "worldguard", "claims",
+                "modules", "commands", "join", "rtp", "search", "safety", "worldguard", "claims",
                 "teleport-delay", "integrations", "economy", "messages",
                 "storage", "cross-server", "redis"), actual,
                 "主配置应按模块归组，同类配置不能分散在文件各处");

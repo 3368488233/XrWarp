@@ -19,6 +19,7 @@ command:
   send-usage: "用法：/xrwarp send <玩家> <目标服>"
   reload-success: "配置、点池、领地 provider、跨服通道已重载；storage 段修改需要重启"
   player-only: "随机传送命令只能由玩家执行"
+  # 玩家命令触发限速时的提示，可自由改写；{seconds} 会替换为距离窗口重置的剩余秒数。
   rate-limited: "命令过于频繁，请 {seconds} 秒后再试"
 
 admin:

@@ -13,12 +13,15 @@ import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
 import java.util.logging.Handler;
 import java.util.logging.Level;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -121,6 +124,98 @@ public final class PaidRtpJournalRetentionTest {
             assertEquals(1, reopened.pending().size());
             assertEquals("op-pending-forever", reopened.pending().get(0).operationId());
         }
+    }
+
+
+    @Test
+    void timeSchedulerCompactsExpiredTerminalAndKeepsPending() throws Exception {
+        Path file = tempDir.resolve("paid-time-scheduled.tsv");
+        String pendingId = "op-pending-time";
+        String terminalId = "op-terminal-time";
+        try (PaidRtpJournal journal = new PaidRtpJournal(file, quietLogger("TimeScheduled"),
+                100, 150L, 1_000_000, 30L, 30L)) {
+            journal.begin(operation(pendingId, 1, System.currentTimeMillis()));
+            journal.begin(operation(terminalId, 2, System.currentTimeMillis()));
+            journal.markPaid(terminalId).get(5, TimeUnit.SECONDS);
+            journal.markSuccess(terminalId).get(5, TimeUnit.SECONDS);
+            journal.flush().get(5, TimeUnit.SECONDS);
+            String before = Files.readString(file, StandardCharsets.UTF_8);
+            assertTrue(before.contains(pendingId));
+            assertTrue(before.contains(terminalId));
+
+            waitUntil(() -> {
+                if (journal.operation(terminalId) != null) return false;
+                try {
+                    return !Files.readString(file, StandardCharsets.UTF_8).contains(terminalId);
+                } catch (java.io.IOException e) {
+                    return false;
+                }
+            }, 5000L);
+            assertTrue(journal.pending().stream().anyMatch(op -> op.operationId().equals(pendingId)),
+                    "时间调度压缩不得删除未决记录");
+            String after = Files.readString(file, StandardCharsets.UTF_8);
+            assertFalse(after.contains(terminalId), "到期终态记录应被时间调度压缩移除");
+            assertTrue(after.contains(pendingId), "未决记录必须完整保留在磁盘");
+        }
+        try (PaidRtpJournal reopened = new PaidRtpJournal(file, quietLogger("TimeScheduledReopen"))) {
+            assertEquals(1, reopened.pending().size());
+            assertEquals(pendingId, reopened.pending().get(0).operationId());
+        }
+    }
+
+    @Test
+    void failedScheduledCompactionRetainsOldFileAndRetriesWithBackoff() throws Exception {
+        Path file = tempDir.resolve("paid-time-retry.tsv");
+        List<String> logs = new CopyOnWriteArrayList<>();
+        String pendingId = "op-pending-retry";
+        String terminalId = "op-terminal-retry";
+        AtomicInteger attempts = new AtomicInteger();
+        try (PaidRtpJournal journal = new PaidRtpJournal(file,
+                capturingLogger("TimeRetryLogger", logs),
+                100, 150L, 1_000_000, 30L, 30L)) {
+            journal.setCompactionHook(path -> {
+                if (attempts.incrementAndGet() <= 2) {
+                    try {
+                        String old = Files.readString(file, StandardCharsets.UTF_8);
+                        assertTrue(old.contains(pendingId) && old.contains(terminalId),
+                                "压缩失败时旧文件必须完整保留");
+                    } catch (IOException e) {
+                        throw new java.io.UncheckedIOException(e);
+                    }
+                    throw new java.io.UncheckedIOException(new IOException("模拟定时压缩失败"));
+                }
+            });
+            journal.begin(operation(pendingId, 3, System.currentTimeMillis()));
+            journal.begin(operation(terminalId, 4, System.currentTimeMillis()));
+            journal.markPaid(terminalId).get(5, TimeUnit.SECONDS);
+            journal.markSuccess(terminalId).get(5, TimeUnit.SECONDS);
+            journal.flush().get(5, TimeUnit.SECONDS);
+            waitUntil(() -> {
+                if (attempts.get() < 3) return false;
+                try {
+                    return !Files.readString(file, StandardCharsets.UTF_8).contains(terminalId);
+                } catch (IOException e) {
+                    return false;
+                }
+            }, 5000L);
+            assertTrue(attempts.get() >= 3, "失败后必须退避重试直到压缩成功，实际尝试=" + attempts);
+            long failures = logs.stream().filter(line -> line.contains("压缩失败")
+                    && line.contains("保留旧文件")).count();
+            assertTrue(failures >= 2, "每次压缩失败都必须告警，实际日志：" + logs);
+            String content = Files.readString(file, StandardCharsets.UTF_8);
+            assertTrue(content.contains(pendingId), "重试压缩后未决记录必须保留");
+            assertFalse(content.contains(terminalId));
+            assertEquals(1, journal.pending().size());
+        }
+    }
+
+    private static void waitUntil(BooleanSupplier condition, long timeoutMillis) throws Exception {
+        long deadline = System.currentTimeMillis() + timeoutMillis;
+        while (System.currentTimeMillis() < deadline) {
+            if (condition.getAsBoolean()) return;
+            Thread.sleep(10L);
+        }
+        assertTrue(condition.getAsBoolean(), "等待定时维护超时");
     }
 
     private static String line(String id, PaidRtpJournal.State state, long updatedAt, String credential) {

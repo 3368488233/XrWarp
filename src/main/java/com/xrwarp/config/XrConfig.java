@@ -15,6 +15,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -43,7 +44,7 @@ public final class XrConfig {
     private volatile TeleportSettingsLoader teleportLoader;
     private volatile Messages.Settings messageSettings = Messages.Settings.defaults();
     private volatile Map<String, String> messageTemplates = Map.of();
-
+    private volatile CommandRateLimitSettings commandRateLimit = CommandRateLimitSettings.defaults();
     /** 已构建但尚未发布的完整配置快照；可在异步线程准备，主线程只做原子替换。 */
     public record Snapshot(FileConfiguration cfg, NetworkSettingsLoader network,
                            TeleportSettingsLoader teleport, Messages.Settings messages,
@@ -244,6 +245,9 @@ public final class XrConfig {
         this.cfg = next.cfg();
         this.networkLoader = next.network();
         this.teleportLoader = next.teleport();
+        List<String> warnings = new ArrayList<>();
+        this.commandRateLimit = parseCommandRateLimit(next.cfg(), warnings);
+        for (String warning : warnings) plugin.getLogger().warning(warning);
         reloadEpoch.incrementAndGet();
     }
 
@@ -431,6 +435,75 @@ public final class XrConfig {
 
     public String currencyName() {
         return teleportLoader.currencyName();
+    }
+
+    /** 是否显式启用可选的提供者交易核验 SPI；默认关闭。 */
+    public boolean withdrawalQueryEnabled() {
+        return cfg.getBoolean("economy.withdrawal-query.enabled", false);
+    }
+
+    /** 玩家 /xrwarp 命令限速设置；越界或非法配置在装载快照时被拒绝并回退默认值。 */
+    public CommandRateLimitSettings commandRateLimit() {
+        return commandRateLimit;
+    }
+    public record CommandRateLimitSettings(int maxPerWindow, long windowMillis) {
+        public static final int MIN_PER_WINDOW = 1;
+        public static final int MAX_PER_WINDOW = 1000;
+        public static final double MIN_WINDOW_SECONDS = 0.1;
+        public static final double MAX_WINDOW_SECONDS = 3600.0;
+        public static final int DEFAULT_PER_WINDOW = 10;
+        public static final double DEFAULT_WINDOW_SECONDS = 10.0;
+
+        public static CommandRateLimitSettings defaults() {
+            return new CommandRateLimitSettings(DEFAULT_PER_WINDOW,
+                    Math.round(DEFAULT_WINDOW_SECONDS * 1000.0));
+        }
+    }
+
+    /**
+     * 严格解析并校验 commands.max-per-window / commands.window-seconds；越界或类型非法时
+     * 拒绝该值并回退默认值，同时记录告警，避免非法配置放宽或锁死命令入口。
+     */
+    static CommandRateLimitSettings parseCommandRateLimit(FileConfiguration source,
+                                                           List<String> warnings) {
+        int maxPerWindow = CommandRateLimitSettings.DEFAULT_PER_WINDOW;
+        long windowMillis = Math.round(CommandRateLimitSettings.DEFAULT_WINDOW_SECONDS * 1000.0);
+        if (source != null && source.isSet("commands.max-per-window")) {
+            Object raw = source.get("commands.max-per-window");
+            if (raw instanceof Number number
+                    && Double.isFinite(number.doubleValue())
+                    && Math.rint(number.doubleValue()) == number.doubleValue()
+                    && number.doubleValue() >= CommandRateLimitSettings.MIN_PER_WINDOW
+                    && number.doubleValue() <= CommandRateLimitSettings.MAX_PER_WINDOW) {
+                maxPerWindow = number.intValue();
+            } else {
+                warnings.add("commands.max-per-window 非法或越界（允许 "
+                        + CommandRateLimitSettings.MIN_PER_WINDOW + ".."
+                        + CommandRateLimitSettings.MAX_PER_WINDOW + "），已拒绝并回退默认值 "
+                        + CommandRateLimitSettings.DEFAULT_PER_WINDOW);
+            }
+        }
+        if (source != null && source.isSet("commands.window-seconds")) {
+            Object raw = source.get("commands.window-seconds");
+            if (raw instanceof Number number
+                    && Double.isFinite(number.doubleValue())
+                    && number.doubleValue() >= CommandRateLimitSettings.MIN_WINDOW_SECONDS
+                    && number.doubleValue() <= CommandRateLimitSettings.MAX_WINDOW_SECONDS) {
+                long parsed = Math.round(number.doubleValue() * 1000.0);
+                if (parsed >= 100L && parsed <= 3_600_000L) {
+                    windowMillis = parsed;
+                } else {
+                    warnings.add("commands.window-seconds 换算毫秒后越界，已拒绝并回退默认值 "
+                            + CommandRateLimitSettings.DEFAULT_WINDOW_SECONDS);
+                }
+            } else {
+                warnings.add("commands.window-seconds 非法或越界（允许 "
+                        + CommandRateLimitSettings.MIN_WINDOW_SECONDS + ".."
+                        + CommandRateLimitSettings.MAX_WINDOW_SECONDS + "），已拒绝并回退默认值 "
+                        + CommandRateLimitSettings.DEFAULT_WINDOW_SECONDS);
+            }
+        }
+        return new CommandRateLimitSettings(maxPerWindow, windowMillis);
     }
 
     // ---------- 内嵌设置类型 ----------

@@ -140,6 +140,70 @@ public final class XrWarpCommandTest {
     }
 
     @Test
+    void configuredRateLimitTakesEffectAndIsDynamicallyRead() {
+        var yaml = TestSupport.defaultYaml();
+        yaml.set("commands.max-per-window", 1);
+        yaml.set("commands.window-seconds", 2.0);
+        yaml.set("messages.position", "chat");
+        Plugin plugin = Fakes.plugin(Fakes.tempFolder(), yaml);
+        XrConfig config = new XrConfig(plugin);
+        XrWarpCommand command = new XrWarpCommand(null, null, config);
+        List<String> messages = new ArrayList<>();
+        CommandSender player = sender(messages, true, "Configured");
+        assertTrue(command.run(player, new String[]{"nope"}));
+        assertTrue(command.run(player, new String[]{"nope"}));
+        assertEquals(2, messages.size());
+        assertTrue(messages.get(1).contains("命令过于频繁"), messages.toString());
+        assertTrue(messages.get(1).contains("2 秒"), messages.toString());
+    }
+
+    @Test
+    void rateLimitWindowTableHasHardLruBound() {
+        AtomicLong now = new AtomicLong(50_000L);
+        XrWarpCommand burst = new XrWarpCommand(null, null, 1, 1_000_000L, now::get);
+        for (int i = 0; i < 6000; i++) {
+            CommandSender player = playerWithId(new UUID(0L, i + 1L));
+            assertTrue(burst.checkRateLimit((Player) player).allowed());
+        }
+        assertEquals(XrWarpCommand.MAX_TRACKED_WINDOWS, burst.trackedWindowCount(),
+                "大量活跃窗口下规模必须收敛到声明上界");
+        assertTrue(burst.trackedWindowCount() <= XrWarpCommand.MAX_TRACKED_WINDOWS);
+
+        XrWarpCommand lru = new XrWarpCommand(null, null, 1, 1_000_000L, now::get);
+        List<Player> tracked = new ArrayList<>();
+        for (int i = 0; i < XrWarpCommand.MAX_TRACKED_WINDOWS; i++) {
+            Player player = (Player) playerWithId(new UUID(1L, i + 1L));
+            tracked.add(player);
+            assertTrue(lru.checkRateLimit(player).allowed());
+        }
+        assertEquals(XrWarpCommand.MAX_TRACKED_WINDOWS, lru.trackedWindowCount());
+        // 访问第 0 个玩家使其成为最近使用，再加入新玩家应淘汰最久未使用的第 1 个玩家。
+        assertFalse(lru.checkRateLimit(tracked.get(0)).allowed());
+        Player newest = (Player) playerWithId(new UUID(2L, 1L));
+        assertTrue(lru.checkRateLimit(newest).allowed());
+        assertEquals(XrWarpCommand.MAX_TRACKED_WINDOWS, lru.trackedWindowCount());
+        assertTrue(lru.checkRateLimit(tracked.get(1)).allowed(),
+                "最旧未访问窗口应已被 LRU 淘汰");
+        assertFalse(lru.checkRateLimit(tracked.get(0)).allowed(),
+                "最近访问窗口不得被淘汰");
+        assertEquals(XrWarpCommand.MAX_TRACKED_WINDOWS, lru.trackedWindowCount());
+    }
+
+    private static CommandSender playerWithId(UUID id) {
+        return (CommandSender) Proxy.newProxyInstance(Player.class.getClassLoader(),
+                new Class<?>[]{Player.class}, (p, method, args) -> switch (method.getName()) {
+                    case "getUniqueId" -> id;
+                    case "getName" -> "P-" + id;
+                    case "hasPermission" -> true;
+                    case "isOp" -> false;
+                    case "toString" -> "P-" + id;
+                    case "hashCode" -> id.hashCode();
+                    case "equals" -> p == args[0];
+                    default -> Fakes.defaultValue(method.getReturnType());
+                });
+    }
+
+    @Test
     void tabCompletionHandlesEmptyPrefixesPlayersAndServers() {
         var yaml = TestSupport.defaultYaml();
         yaml.set("cross-server.allowed-servers", List.of("survival", "creative"));
@@ -193,6 +257,7 @@ public final class XrWarpCommandTest {
                     case "getName" -> name;
                     case "hasPermission" -> true;
                     case "isOp" -> false;
+                    case "isOnline" -> true;
                     case "sendMessage" -> {
                         if (args != null && args.length > 0) {
                             if (args[0] instanceof String s) messages.add(s);

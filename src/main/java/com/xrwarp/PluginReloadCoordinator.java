@@ -58,7 +58,10 @@ final class PluginReloadCoordinator {
         plugin.config.applySnapshot(snapshot);
         if (plugin.chunkLimiter != null) plugin.chunkLimiter.invalidatePressure();
         if (plugin.combat != null) plugin.combat.refresh(plugin.config.rtp().combatTagSeconds());
-        if (plugin.economy != null) plugin.economy.reload();
+        if (plugin.economy != null) {
+            plugin.economy.reload();
+            plugin.economy.configureWithdrawalQuery(plugin.config.withdrawalQueryEnabled());
+        }
         if (plugin.engine != null) plugin.engine.reload();
         if (plugin.pools != null) plugin.pools.reload();
         if (plugin.config.rtpEnabled() && Bukkit.getServer() != null

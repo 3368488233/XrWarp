@@ -1,5 +1,6 @@
 package com.xrwarp.command;
 
+import com.xrwarp.config.XrConfig;
 import com.xrwarp.module.RtpModule;
 import com.xrwarp.network.CrossServerService;
 import com.xrwarp.util.Messages;
@@ -11,10 +12,12 @@ import org.bukkit.command.TabCompleter;
 import org.bukkit.entity.Player;
 
 import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.LongSupplier;
 
 /**
@@ -26,35 +29,53 @@ import java.util.function.LongSupplier;
  */
 public final class XrWarpCommand implements CommandExecutor, TabCompleter {
 
-    /** 每玩家 10 秒窗口最多 10 次 /xrwarp 命令，防止刷屏与高频触发随机搜索/跨服请求。 */
+    /** 默认每玩家 10 秒窗口最多 10 次 /xrwarp 命令；运行值可由 config.yml 的 commands 段覆盖。 */
     static final int DEFAULT_MAX_COMMANDS_PER_WINDOW = 10;
     static final long DEFAULT_COMMAND_WINDOW_MILLIS = 10_000L;
-    private static final int MAX_TRACKED_WINDOWS = 2048;
+    /**
+     * 每玩家限速窗口表的硬上界：使用按访问顺序排序的 LinkedHashMap 做 LRU 淘汰，
+     * 无论有多少不同玩家/伪造 UUID，表规模恒不超过 2048 条（约 300 KB 内存）。
+     */
+    static final int MAX_TRACKED_WINDOWS = 2048;
 
     private final RtpModule rtp;
     private final CrossServerService crossServer;
-    private final int maxCommandsPerWindow;
-    private final long windowMillis;
+    private final XrConfig config;
+    private final int fixedMaxCommandsPerWindow;
+    private final long fixedWindowMillis;
     private final LongSupplier clock;
-    private final ConcurrentHashMap<UUID, CommandWindow> commandWindows = new ConcurrentHashMap<>();
+    /** accessOrder=true：读取即刷新最近使用顺序，超限时淘汰最久未使用的玩家窗口。 */
+    private final LinkedHashMap<UUID, CommandWindow> commandWindows =
+            new LinkedHashMap<>(64, 0.75f, true);
 
     private record CommandWindow(long windowStart, int count) {
     }
 
-    private record RateCheck(boolean allowed, int retrySeconds) {
+    record RateCheck(boolean allowed, int retrySeconds) {
     }
 
     public XrWarpCommand(RtpModule rtp, CrossServerService crossServer) {
-        this(rtp, crossServer, DEFAULT_MAX_COMMANDS_PER_WINDOW, DEFAULT_COMMAND_WINDOW_MILLIS,
-                System::currentTimeMillis);
+        this(rtp, crossServer, null, DEFAULT_MAX_COMMANDS_PER_WINDOW,
+                DEFAULT_COMMAND_WINDOW_MILLIS, System::currentTimeMillis);
+    }
+
+    public XrWarpCommand(RtpModule rtp, CrossServerService crossServer, XrConfig config) {
+        this(rtp, crossServer, config, DEFAULT_MAX_COMMANDS_PER_WINDOW,
+                DEFAULT_COMMAND_WINDOW_MILLIS, System::currentTimeMillis);
     }
 
     XrWarpCommand(RtpModule rtp, CrossServerService crossServer, int maxCommandsPerWindow,
                   long windowMillis, LongSupplier clock) {
+        this(rtp, crossServer, null, maxCommandsPerWindow, windowMillis, clock);
+    }
+
+    private XrWarpCommand(RtpModule rtp, CrossServerService crossServer, XrConfig config,
+                          int maxCommandsPerWindow, long windowMillis, LongSupplier clock) {
         this.rtp = rtp;
         this.crossServer = crossServer;
-        this.maxCommandsPerWindow = Math.max(1, maxCommandsPerWindow);
-        this.windowMillis = Math.max(1L, windowMillis);
+        this.config = config;
+        this.fixedMaxCommandsPerWindow = Math.max(1, maxCommandsPerWindow);
+        this.fixedWindowMillis = Math.max(1L, windowMillis);
         this.clock = clock == null ? System::currentTimeMillis : clock;
     }
 
@@ -145,23 +166,39 @@ public final class XrWarpCommand implements CommandExecutor, TabCompleter {
         return List.of();
     }
 
-    private RateCheck checkRateLimit(Player player) {
+    RateCheck checkRateLimit(Player player) {
+        XrConfig.CommandRateLimitSettings settings = config == null ? null : config.commandRateLimit();
+        int maxCommandsPerWindow = settings == null
+                ? fixedMaxCommandsPerWindow : settings.maxPerWindow();
+        long windowMillis = settings == null ? fixedWindowMillis : settings.windowMillis();
         long now = clock.getAsLong();
         UUID id = player.getUniqueId();
-        CommandWindow window = commandWindows.compute(id, (key, current) -> {
+        CommandWindow window;
+        synchronized (commandWindows) {
+            CommandWindow current = commandWindows.get(id);
             if (current == null || now < current.windowStart()
                     || now - current.windowStart() >= windowMillis) {
-                return new CommandWindow(now, 1);
+                window = new CommandWindow(now, 1);
+            } else {
+                window = new CommandWindow(current.windowStart(), current.count() + 1);
             }
-            return new CommandWindow(current.windowStart(), current.count() + 1);
-        });
-        if (commandWindows.size() > MAX_TRACKED_WINDOWS) {
-            commandWindows.entrySet().removeIf(entry ->
-                    now - entry.getValue().windowStart() >= windowMillis * 2L);
+            commandWindows.put(id, window);
+            while (commandWindows.size() > MAX_TRACKED_WINDOWS) {
+                Iterator<Map.Entry<UUID, CommandWindow>> iterator = commandWindows.entrySet().iterator();
+                iterator.next();
+                iterator.remove();
+            }
         }
         if (window.count() <= maxCommandsPerWindow) return new RateCheck(true, 0);
         long remaining = Math.max(1L, window.windowStart() + windowMillis - now);
         return new RateCheck(false, (int) Math.max(1L, (remaining + 999L) / 1000L));
+    }
+
+    /** 当前保留的玩家限速窗口数量，供有界性测试断言；不会超过 {@link #MAX_TRACKED_WINDOWS}。 */
+    int trackedWindowCount() {
+        synchronized (commandWindows) {
+            return commandWindows.size();
+        }
     }
 
     private static boolean hasPermission(CommandSender sender, String permission) {

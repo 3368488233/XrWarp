@@ -29,6 +29,9 @@
         <!-- 真实 Redis 传输冒烟由 run-cross-server-matrix.sh 显式启用并注入端口；
              默认 verify 不纳入，避免出现 skipped 测试。显式运行时传 -Dxrwarp.real.redis.exclude=none。 -->
         <xrwarp.real.redis.exclude>**/RedisBusRealServerTest.java</xrwarp.real.redis.exclude>
+        <!-- 真实 MySQL/MariaDB 存储冒烟由 run-ci-storage-smoke.sh 显式启用并注入连接参数；
+             默认 verify 不纳入，避免出现 skipped 测试。显式运行时传 -Dxrwarp.real.mysql.exclude=none。 -->
+        <xrwarp.real.mysql.exclude>**/MySqlRealServerTest.java</xrwarp.real.mysql.exclude>
         <spotbugs.threshold>High</spotbugs.threshold>
         <xrwarp.security.skip>true</xrwarp.security.skip>
     </properties>
@@ -182,6 +185,7 @@
                     </systemPropertyVariables>
                     <excludes>
                         <exclude>${xrwarp.real.redis.exclude}</exclude>
+                        <exclude>${xrwarp.real.mysql.exclude}</exclude>
                     </excludes>
                 </configuration>
             </plugin>

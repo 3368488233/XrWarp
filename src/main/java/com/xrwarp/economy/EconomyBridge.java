@@ -15,7 +15,6 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.locks.ReentrantLock;
@@ -36,8 +35,7 @@ public final class EconomyBridge {
     private Method transactionIdMethod;
     private Method responseBalanceMethod;
     private Class<?> transactionResponseClass;
-    private Method withdrawalQueryMethod;
-    private boolean withdrawalQueryResolved;
+    private volatile boolean withdrawalQueryEnabled;
     private boolean warned;
     /**
      * 实例级按 UUID 细粒度锁：同一 UUID 的扣费、余额查询、退款与交易核验必须串行，
@@ -131,8 +129,6 @@ public final class EconomyBridge {
             Class<?> responseClass = Class.forName("net.milkbowl.vault.economy.EconomyResponse",
                     true, vaultLoader);
             transactionSuccessMethod = responseClass.getMethod("transactionSuccess");
-            withdrawalQueryMethod = null;
-            withdrawalQueryResolved = false;
         } catch (Throwable t) {
             economy = null;
             plugin.getLogger().warning("未检测到可用经济服务（Vault），收费入口将被拒绝：" + t.getMessage());
@@ -308,22 +304,34 @@ public final class EconomyBridge {
     }
 
     /**
-     * 通过提供者可选的交易查询扩展核验冻结凭据是否已扣款。
+     * 显式启用/关闭可选的交易核验 SPI。配置默认关闭；未显式启用时始终返回 UNKNOWN。
+     */
+    public void configureWithdrawalQuery(boolean enabled) {
+        this.withdrawalQueryEnabled = enabled;
+    }
+
+    public boolean withdrawalQueryEnabled() {
+        return withdrawalQueryEnabled;
+    }
+
+    /**
+     * 通过显式可选 SPI（{@link WithdrawalQuery}）核验冻结凭据是否已扣款。
      *
-     * <p>可选扩展方法为 {@code queryWithdrawal(String token)}（或 queryTransaction /
-     * getWithdrawalStatus），返回 Boolean 或明确文本 CHARGED/NOT_CHARGED。标准 Vault 不提供
-     * 该接口时返回 UNKNOWN，调用方必须保留未决记录等待人工核验，绝不凭余额推断。</p>
+     * <p>不做方法名反射探测：只有配置显式启用且当前经济提供者实现 {@link WithdrawalQuery}
+     * 时才会调用。返回值严格解析，任何非预期类型或未知文本均返回 UNKNOWN，调用方必须保留
+     * 未决记录等待人工核验，绝不凭余额推断。</p>
      */
     public WithdrawalVerification verifyWithdrawal(OfflinePlayer player, String token) {
-        if (economy == null || player == null || token == null || token.isBlank()) {
+        if (!withdrawalQueryEnabled) return WithdrawalVerification.UNKNOWN;
+        if (!(economy instanceof WithdrawalQuery query)) return WithdrawalVerification.UNKNOWN;
+        if (player == null || token == null || token.isBlank()) {
             return WithdrawalVerification.UNKNOWN;
         }
-        Method method = withdrawalQueryMethod();
-        if (method == null) return WithdrawalVerification.UNKNOWN;
         AccountLock entry = acquireAccountLock(player);
         entry.lock.lock();
         try {
-            Object raw = method.invoke(economy, token);
+            if (economy == null) return WithdrawalVerification.UNKNOWN;
+            Object raw = query.queryWithdrawal(token);
             return parseWithdrawalVerification(raw);
         } catch (Throwable t) {
             plugin.getLogger().warning("经济提供者交易查询失败，扣费结果保留未决：" + t.getMessage());
@@ -334,36 +342,19 @@ public final class EconomyBridge {
         }
     }
 
-    private Method withdrawalQueryMethod() {
-        if (withdrawalQueryResolved) return withdrawalQueryMethod;
-        withdrawalQueryResolved = true;
-        for (String name : new String[]{"queryWithdrawal", "getWithdrawalStatus", "queryTransaction"}) {
-            try {
-                withdrawalQueryMethod = economy.getClass().getMethod(name, String.class);
-                return withdrawalQueryMethod;
-            } catch (NoSuchMethodException ignored) {
-                // 尝试下一个可选查询方法名
-            }
-        }
-        return null;
-    }
-
-    private static WithdrawalVerification parseWithdrawalVerification(Object raw) {
+    /**
+     * 严格枚举解析：只接受 Boolean、{@link WithdrawalVerification}，以及与白名单
+     * CHARGED / NOT_CHARGED / UNKNOWN 完全相等（大小写无关）的字符串。
+     * 不做子串匹配、不调用 {@code String.valueOf} 猜测任意对象语义，无法识别一律 UNKNOWN。
+     */
+    static WithdrawalVerification parseWithdrawalVerification(Object raw) {
+        if (raw instanceof WithdrawalVerification verification) return verification;
         if (raw instanceof Boolean value) {
             return value ? WithdrawalVerification.CHARGED : WithdrawalVerification.NOT_CHARGED;
         }
-        if (raw == null) return WithdrawalVerification.UNKNOWN;
-        String value = String.valueOf(raw).trim().toLowerCase(Locale.ROOT);
-        if (value.equals("false") || value.contains("not_charged")
-                || value.contains("not charged") || value.contains("not_found")
-                || value.contains("not found") || value.equals("unpaid")
-                || value.equals("none") || value.equals("failed") || value.equals("fail")) {
-            return WithdrawalVerification.NOT_CHARGED;
-        }
-        if (value.equals("true") || value.contains("charged") || value.equals("paid")
-                || value.equals("success") || value.equals("ok")) {
-            return WithdrawalVerification.CHARGED;
-        }
+        if (!(raw instanceof String value)) return WithdrawalVerification.UNKNOWN;
+        if ("CHARGED".equalsIgnoreCase(value)) return WithdrawalVerification.CHARGED;
+        if ("NOT_CHARGED".equalsIgnoreCase(value)) return WithdrawalVerification.NOT_CHARGED;
         return WithdrawalVerification.UNKNOWN;
     }
 

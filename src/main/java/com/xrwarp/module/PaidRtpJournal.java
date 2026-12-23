@@ -20,7 +20,9 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.logging.Logger;
@@ -81,6 +83,10 @@ public final class PaidRtpJournal implements AutoCloseable {
     public static final int MAX_TERMINAL_RECORDS = 4096;
     /** 终态记录保留窗口：超过 7 天的终态在压缩时移除。 */
     public static final long TERMINAL_RETENTION_MILLIS = TimeUnit.DAYS.toMillis(7);
+    /** 主动时间调度检查间隔：每 6 小时检查一次终态保留期与上限，不依赖新写入触发。 */
+    public static final long MAINTENANCE_INTERVAL_MILLIS = TimeUnit.HOURS.toMillis(6);
+    private static final long DEFAULT_RETRY_BASE_MILLIS = TimeUnit.MINUTES.toMillis(5);
+    private static final long MAX_RETRY_BACKOFF_MILLIS = MAINTENANCE_INTERVAL_MILLIS;
     private static final int COMPACT_EVERY_TERMINAL_WRITES = MAX_TERMINAL_RECORDS;
 
     private static final int FIELDS = 12;
@@ -91,15 +97,21 @@ public final class PaidRtpJournal implements AutoCloseable {
 
     private final Path file;
     private final Logger logger;
-    private final ExecutorService writer;
+    private final ScheduledExecutorService writer;
     private final Map<String, Operation> records = new LinkedHashMap<>();
     private final LinkedHashSet<String> terminalOrder = new LinkedHashSet<>();
     private final boolean persistent;
     private final int maxTerminalRecords;
     private final long terminalRetentionMillis;
     private final int compactEveryTerminalWrites;
+    private final long maintenanceIntervalMillis;
+    private final long retryBaseMillis;
+    private final long maxRetryBackoffMillis;
     private int terminalRecords;
     private int terminalWritesSinceCompact;
+    private long retryBackoffMillis;
+    private boolean retryScheduled;
+    private boolean retryPending;
     private volatile boolean available = true;
     /** 测试注入点：在原子替换前触发，用于验证压缩半途失败不会破坏旧文件与未决记录。 */
     private volatile Consumer<Path> compactionHook;
@@ -116,24 +128,45 @@ public final class PaidRtpJournal implements AutoCloseable {
 
     public PaidRtpJournal(Path file, Logger logger) {
         this(file, logger, MAX_TERMINAL_RECORDS, TERMINAL_RETENTION_MILLIS,
-                COMPACT_EVERY_TERMINAL_WRITES);
+                COMPACT_EVERY_TERMINAL_WRITES, MAINTENANCE_INTERVAL_MILLIS,
+                DEFAULT_RETRY_BASE_MILLIS);
     }
 
     PaidRtpJournal(Path file, Logger logger, int maxTerminalRecords,
                    long terminalRetentionMillis, int compactEveryTerminalWrites) {
+        this(file, logger, maxTerminalRecords, terminalRetentionMillis,
+                compactEveryTerminalWrites, MAINTENANCE_INTERVAL_MILLIS,
+                DEFAULT_RETRY_BASE_MILLIS);
+    }
+
+    PaidRtpJournal(Path file, Logger logger, int maxTerminalRecords,
+                   long terminalRetentionMillis, int compactEveryTerminalWrites,
+                   long maintenanceIntervalMillis, long retryBaseMillis) {
         this.file = file;
         this.logger = logger == null ? Logger.getLogger("XrWarp") : logger;
         this.persistent = file != null;
         this.maxTerminalRecords = Math.max(1, maxTerminalRecords);
         this.terminalRetentionMillis = Math.max(0L, terminalRetentionMillis);
         this.compactEveryTerminalWrites = Math.max(1, compactEveryTerminalWrites);
+        this.maintenanceIntervalMillis = Math.max(1L, maintenanceIntervalMillis);
+        this.retryBaseMillis = Math.max(1L, retryBaseMillis);
+        this.maxRetryBackoffMillis = Math.max(this.retryBaseMillis, MAX_RETRY_BACKOFF_MILLIS);
+        this.retryBackoffMillis = this.retryBaseMillis;
         if (persistent) {
             load();
-            this.writer = Executors.newSingleThreadExecutor(runnable -> {
+            ScheduledThreadPoolExecutor scheduled = new ScheduledThreadPoolExecutor(1, runnable -> {
                 Thread thread = new Thread(runnable, "XrWarp-PaidRtp-WAL");
                 thread.setDaemon(true);
                 return thread;
             });
+            // 关闭时取消尚未执行的周期/延迟任务，已提交的写入仍按队列顺序完成。
+            scheduled.setExecuteExistingDelayedTasksAfterShutdownPolicy(false);
+            scheduled.setContinueExistingPeriodicTasksAfterShutdownPolicy(false);
+            scheduled.setRemoveOnCancelPolicy(true);
+            this.writer = scheduled;
+            scheduled.scheduleWithFixedDelay(this::runScheduledMaintenance,
+                    this.maintenanceIntervalMillis, this.maintenanceIntervalMillis,
+                    TimeUnit.MILLISECONDS);
         } else {
             this.writer = null;
         }
@@ -340,6 +373,67 @@ public final class PaidRtpJournal implements AutoCloseable {
         }
     }
 
+    /**
+     * 在专用 IO 写线程执行的时间调度压缩：只检查保留期或终态上限是否超限，超限才原子压缩。
+     * 失败时保留旧文件并按指数退避安排下一次重试，直到成功或插件关闭。
+     */
+    private void runScheduledMaintenance() {
+        if (!persistent || writer == null || writer.isShutdown()) return;
+        try {
+            if (!retryPending && !needsCompaction()) {
+                resetRetryBackoff();
+                return;
+            }
+            if (compactBlocking()) {
+                retryPending = false;
+                terminalWritesSinceCompact = 0;
+                resetRetryBackoff();
+            } else {
+                scheduleRetryLocked();
+            }
+        } catch (Throwable failure) {
+            logger.warning("收费 RTP 操作日志定时维护异常，保留旧文件并稍后重试：" + failure.getMessage());
+            scheduleRetryLocked();
+        }
+    }
+
+    private void resetRetryBackoff() {
+        retryBackoffMillis = retryBaseMillis;
+    }
+
+    private void scheduleRetryLocked() {
+        retryPending = true;
+        if (!persistent || writer == null || writer.isShutdown() || retryScheduled) return;
+        retryScheduled = true;
+        long delay = Math.max(retryBaseMillis, retryBackoffMillis);
+        retryBackoffMillis = Math.min(maxRetryBackoffMillis,
+                Math.max(retryBaseMillis, retryBackoffMillis > Long.MAX_VALUE / 2
+                        ? Long.MAX_VALUE : retryBackoffMillis * 2L));
+        try {
+            writer.schedule(() -> {
+                retryScheduled = false;
+                runScheduledMaintenance();
+            }, delay, TimeUnit.MILLISECONDS);
+        } catch (RejectedExecutionException ignored) {
+            retryScheduled = false;
+        }
+    }
+
+    private boolean needsCompaction() {
+        synchronized (records) {
+            if (terminalRecords > maxTerminalRecords) return true;
+            long cutoff = System.currentTimeMillis() - terminalRetentionMillis;
+            for (String id : terminalOrder) {
+                Operation operation = records.get(id);
+                if (operation != null && operation.state().terminal()
+                        && operation.updatedAt() < cutoff) {
+                    return true;
+                }
+            }
+            return false;
+        }
+    }
+
     private CompletableFuture<Void> enqueueAppend(Operation operation, boolean terminalWrite) {
         if (!persistent || writer == null) {
             return CompletableFuture.completedFuture(null);
@@ -352,7 +446,13 @@ public final class PaidRtpJournal implements AutoCloseable {
                     if (terminalWrite) {
                         terminalWritesSinceCompact++;
                         if (terminalWritesSinceCompact >= compactEveryTerminalWrites) {
-                            if (compactBlocking()) terminalWritesSinceCompact = 0;
+                            if (compactBlocking()) {
+                                retryPending = false;
+                                terminalWritesSinceCompact = 0;
+                                resetRetryBackoff();
+                            } else {
+                                scheduleRetryLocked();
+                            }
                         }
                     }
                     future.complete(null);
@@ -394,9 +494,12 @@ public final class PaidRtpJournal implements AutoCloseable {
         try {
             writer.execute(() -> {
                 if (compactBlocking()) {
+                    retryPending = false;
                     terminalWritesSinceCompact = 0;
+                    resetRetryBackoff();
                     future.complete(null);
                 } else {
+                    scheduleRetryLocked();
                     future.completeExceptionally(new IOException("收费 RTP 操作日志压缩失败，旧文件已保留"));
                 }
             });
