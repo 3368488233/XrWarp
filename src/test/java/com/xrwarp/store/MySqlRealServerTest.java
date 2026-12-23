@@ -35,7 +35,22 @@ public final class MySqlRealServerTest {
     @Test
     void realDatabaseSmokeCoversSchemaMigrationFirstJoinAndCrossServerAudit() throws Exception {
         String type = requiredProperty("xrwarp.real.db.type");
+        if (!type.equalsIgnoreCase("mysql") && !type.equalsIgnoreCase("mariadb")) {
+            throw new IllegalStateException("系统属性 -Dxrwarp.real.db.type 非法：" + type
+                    + "；只允许 mysql 或 mariadb。示例："
+                    + "mvn -B -s .mvn/settings.xml -Dxrwarp.real.mysql.exclude=none "
+                    + "-Dxrwarp.real.db.type=mysql -Dxrwarp.real.db.port=3306 test -Dtest=MySqlRealServerTest");
+        }
         String port = requiredProperty("xrwarp.real.db.port");
+        int portNumber;
+        try {
+            portNumber = Integer.parseInt(port);
+        } catch (NumberFormatException e) {
+            throw new IllegalStateException("系统属性 -Dxrwarp.real.db.port 必须是 1..65535 整数，实际：" + port);
+        }
+        if (portNumber < 1 || portNumber > 65535) {
+            throw new IllegalStateException("系统属性 -Dxrwarp.real.db.port 超出 1..65535：" + port);
+        }
         String host = System.getProperty("xrwarp.real.db.host", "127.0.0.1");
         String database = System.getProperty("xrwarp.real.db.name", "xrwarp_smoke");
         String user = System.getProperty("xrwarp.real.db.user", "root");
@@ -45,7 +60,7 @@ public final class MySqlRealServerTest {
         Logger logger = quietLogger("RealDbSmoke-" + protocol + "-" + System.nanoTime());
         String legacyUuid = UUID.randomUUID().toString();
         UUID playerUuid = UUID.randomUUID();
-        String url = Database.sqlUrl(protocol, host, Integer.parseInt(port), database, false, "UTC");
+        String url = Database.sqlUrl(protocol, host, portNumber, database, false, "UTC");
 
         Class.forName(protocol.equals("mysql")
                 ? "com.mysql.cj.jdbc.Driver" : "org.mariadb.jdbc.Driver");
@@ -71,7 +86,7 @@ public final class MySqlRealServerTest {
         }
 
         XrConfig.StorageSettings settings = new XrConfig.StorageSettings(
-                protocol, prefix, "", false, host, Integer.parseInt(port), database,
+                protocol, prefix, "", false, host, portNumber, database,
                 user, password, false, "UTC", 4, 1, 5000);
         Database db = Database.open(settings, tempDir, logger);
         FirstJoinStore firstJoin = null;
@@ -184,9 +199,26 @@ public final class MySqlRealServerTest {
     private static String requiredProperty(String key) {
         String value = System.getProperty(key);
         if (value == null || value.isBlank()) {
-            throw new AssertionError("未提供真实外部数据库参数（-" + key + "），存储冒烟不得跳过");
+            throw new IllegalStateException(missingPropertyMessage(key));
         }
         return value.trim();
+    }
+
+    /** 缺参数时的可执行修复指引（包级可见，供回归测试断言清单与示例命令完整）。 */
+    static String missingPropertyMessage(String missingKey) {
+        return "未提供真实外部数据库参数 -" + missingKey
+                + "：存储冒烟不会跳过，也不会伪造通过。"
+                + "必需系统属性：-Dxrwarp.real.db.type=mysql|mariadb、"
+                + "-Dxrwarp.real.db.port=<1..65535>；"
+                + "可选属性：-Dxrwarp.real.db.host=127.0.0.1、"
+                + "-Dxrwarp.real.db.name=xrwarp_smoke、-Dxrwarp.real.db.user=root、"
+                + "-Dxrwarp.real.db.password=test。"
+                + "示例命令：mvn -B -s .mvn/settings.xml -Dxrwarp.real.mysql.exclude=none "
+                + "-Dxrwarp.real.db.type=mysql -Dxrwarp.real.db.host=127.0.0.1 "
+                + "-Dxrwarp.real.db.port=3306 -Dxrwarp.real.db.name=xrwarp_smoke "
+                + "-Dxrwarp.real.db.user=root -Dxrwarp.real.db.password=test "
+                + "test -Dtest=MySqlRealServerTest。"
+                + "CI 由 verification/run-ci-storage-smoke.sh 注入全部参数并强制断言真实执行，绝不被跳过。";
     }
 
     private static Logger quietLogger(String name) {
