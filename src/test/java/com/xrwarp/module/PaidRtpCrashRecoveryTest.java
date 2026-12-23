@@ -352,12 +352,26 @@ public final class PaidRtpCrashRecoveryTest {
             return ops.isEmpty() ? null : ops.get(ops.size() - 1).state();
         }
 
-        /** 驱动异步恢复在主线程调度队列上的任务，并等待 WAL 写线程完成。 */
+        /** 驱动异步恢复在主线程调度队列上的任务，并等待 WAL 写线程完成。
+         *  每次 WAL flush 作为写队列栅栏：其完成后，写线程上 whenComplete 回调新加入调度队列的
+         *  后续步骤可能刚刚出现，因此 flush 后必须再次检查并排空调度队列，直到队列与 WAL 均静止。 */
         void settle() {
             long hardDeadline = System.currentTimeMillis() + 5000L;
             long quietDeadline = System.currentTimeMillis() + 80L;
             while (System.currentTimeMillis() < hardDeadline) {
                 Runnable next = scheduler.poll();
+                if (next != null) {
+                    next.run();
+                    quietDeadline = System.currentTimeMillis() + 80L;
+                    continue;
+                }
+                try {
+                    journal.flush().get(5, TimeUnit.SECONDS);
+                } catch (Exception e) {
+                    throw new AssertionError("等待收费 RTP WAL 刷盘失败", e);
+                }
+                // flush 屏障完成后写线程回调可能已向主线程调度队列追加下一步，立即再排空。
+                next = scheduler.poll();
                 if (next != null) {
                     next.run();
                     quietDeadline = System.currentTimeMillis() + 80L;
@@ -375,6 +389,18 @@ public final class PaidRtpCrashRecoveryTest {
                 journal.flush().get(5, TimeUnit.SECONDS);
             } catch (Exception e) {
                 throw new AssertionError("等待收费 RTP WAL 刷盘失败", e);
+            }
+            // 最后一次 flush 之后仍可能由写线程回调追加一条主线程任务，循环排空至稳定。
+            long tailDeadline = System.currentTimeMillis() + 5000L;
+            while (System.currentTimeMillis() < tailDeadline) {
+                Runnable tail = scheduler.poll();
+                if (tail == null) break;
+                tail.run();
+                try {
+                    journal.flush().get(5, TimeUnit.SECONDS);
+                } catch (Exception e) {
+                    throw new AssertionError("等待收费 RTP WAL 刷盘失败", e);
+                }
             }
         }
 
