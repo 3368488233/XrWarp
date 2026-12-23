@@ -57,7 +57,8 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
             Messages.sendMsg(sender, "command.admin-usage",
                     "&b/xrwarpadmin reload|status|providers|pool|network|clear <玩家>"
                             + "|doctor|rtpstats|check <世界> <x> <z> [minY maxY]|migrate"
-                            + "|journal [list|resolve <操作编号> <success|refunded|failed> <核验说明>]");
+                            + "|journal [list|resolve <操作编号> <success|refunded|failed> <核验说明>"
+                            + "|override <操作编号> <success|refunded|failed> <核验说明>]");
             return true;
         }
         switch (args[0].toLowerCase(Locale.ROOT)) {
@@ -80,7 +81,7 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
         return true;
     }
 
-    /** 收费 RTP 未决日志：只读列表，或核验后人工终结（终态写入核验说明凭据）。 */
+    /** 收费 RTP 未决日志：只读列表、人工终结未决，或授权管理员受控覆盖终态并写入审计。 */
     private void journal(CommandSender sender, String[] args) {
         PaidRtpJournal journal = plugin.paidRtpJournal();
         if (journal == null) {
@@ -91,14 +92,20 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
             listJournal(sender, journal);
             return;
         }
-        if (!args[1].equalsIgnoreCase("resolve")) {
+        boolean override = args[1].equalsIgnoreCase("override");
+        boolean resolve = args[1].equalsIgnoreCase("resolve");
+        if (!override && !resolve) {
             Messages.sendError(sender, "admin.journal-usage",
-                    "用法：/xrwarpadmin journal [list|resolve <操作编号> <success|refunded|failed> <核验说明>]");
+                    "用法：/xrwarpadmin journal [list|resolve <操作编号> <success|refunded|failed> <核验说明>"
+                            + "|override <操作编号> <success|refunded|failed> <核验说明>]");
             return;
         }
         if (args.length < 5) {
-            Messages.sendError(sender, "admin.journal-resolve-usage",
-                    "用法：/xrwarpadmin journal resolve <操作编号> <success|refunded|failed> <核验说明>");
+            Messages.sendError(sender, override ? "admin.journal-override-usage"
+                            : "admin.journal-resolve-usage",
+                    override
+                            ? "用法：/xrwarpadmin journal override <操作编号> <success|refunded|failed> <核验说明>"
+                            : "用法：/xrwarpadmin journal resolve <操作编号> <success|refunded|failed> <核验说明>");
             return;
         }
         String operationId = args[2];
@@ -127,10 +134,23 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
         }
         final String finalNote = note;
         final PaidRtpJournal.State finalTarget = target;
+        PaidRtpJournal.Operation before = journal.operation(operationId);
+        PaidRtpJournal.State oldState = before == null ? null : before.state();
+        final String actor = sender.getName() == null ? "unknown" : sender.getName();
+        if (override && before != null && oldState == PaidRtpJournal.State.REFUNDED
+                && finalTarget == PaidRtpJournal.State.REFUNDED) {
+            Messages.sendError(sender, "admin.journal-override-refunded",
+                    "已 REFUNDED 的记录不得再次退款/再次标记 REFUNDED");
+            return;
+        }
         CompletableFuture<PaidRtpJournal.Operation> future;
         TeleportService teleport = plugin.teleportService();
         if (teleport != null) {
-            future = teleport.resolveJournalOperation(operationId, finalTarget, finalNote);
+            future = override
+                    ? teleport.overrideJournalOperation(operationId, finalTarget, finalNote, actor)
+                    : teleport.resolveJournalOperation(operationId, finalTarget, finalNote);
+        } else if (override) {
+            future = journal.overrideTerminal(operationId, finalTarget, finalNote, actor);
         } else {
             future = journal.resolveManually(operationId, finalTarget, finalNote)
                     .thenApply(ignored -> journal.operation(operationId));
@@ -138,18 +158,30 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
         future.whenComplete((operation, error) -> {
             if (error != null) {
                 Throwable cause = error.getCause() != null ? error.getCause() : error;
-                reply(sender, Messages.errorKey("admin.journal-resolve-failed",
-                        "终结收费记录失败：{reason}", "reason", String.valueOf(cause.getMessage())));
+                reply(sender, Messages.errorKey(override ? "admin.journal-override-failed"
+                                : "admin.journal-resolve-failed",
+                        override ? "覆盖收费记录失败：{reason}" : "终结收费记录失败：{reason}",
+                        "reason", String.valueOf(cause.getMessage())));
                 return;
             }
-            reply(sender, Messages.okKey("admin.journal-resolved",
-                    "已终结收费记录 {id}：状态={state}，凭据={credential}",
-                    "id", operationId, "state", String.valueOf(operation.state()),
-                    "credential", operation.credential()));
+            if (override) {
+                reply(sender, Messages.okKey("admin.journal-overridden",
+                        "已由 {operator} 审计覆盖收费记录 {id}：状态={old}->{state}，凭据={credential}",
+                        "operator", actor, "id", operationId,
+                        "old", String.valueOf(oldState),
+                        "state", String.valueOf(operation.state()),
+                        "credential", operation.credential()));
+            } else {
+                reply(sender, Messages.okKey("admin.journal-resolved",
+                        "已终结收费记录 {id}：状态={state}，凭据={credential}",
+                        "id", operationId, "state", String.valueOf(operation.state()),
+                        "credential", operation.credential()));
+            }
         });
     }
 
     private void listJournal(CommandSender sender, PaidRtpJournal journal) {
+        sender.sendMessage("§7收费日志压缩：" + journal.compactionStatusLine());
         List<PaidRtpJournal.Operation> pending = journal.pending();
         if (pending.isEmpty()) {
             Messages.sendOk(sender, "admin.journal-empty", "当前没有未决收费 RTP 记录");
@@ -158,13 +190,20 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
         sender.sendMessage(Messages.msgKey("admin.journal-list",
                 "&b收费 RTP 未决记录（{count} 条）", "count", pending.size()));
         for (PaidRtpJournal.Operation operation : pending) {
+            String evidence = "";
+            if (operation.verification() != null && operation.verification().present()) {
+                evidence = " 核验原始值=" + operation.verificationRaw()
+                        + " 核验提供者=" + operation.verificationProvider()
+                        + " 核验时间=" + operation.verificationAt();
+            }
             sender.sendMessage("§7- " + operation.operationId()
                     + " 状态=" + operation.state()
                     + " 玩家=" + operation.playerName() + "(" + operation.playerUuid() + ")"
                     + " 金额=" + operation.amount()
                     + " 落点=" + operation.world() + " " + operation.x() + "," + operation.y() + "," + operation.z()
                     + " 交易前余额=" + operation.balanceBefore()
-                    + " 凭据=" + (operation.credential().isBlank() ? "(无)" : operation.credential()));
+                    + " 凭据=" + (operation.credential().isBlank() ? "(无)" : operation.credential())
+                    + evidence);
         }
     }
 
@@ -202,6 +241,10 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
         sender.sendMessage("§7跨服：server-id=" + plugin.crossServer().serverId()
                 + "，状态=" + (plugin.crossServer().enabled() ? "启用" : "关闭")
                 + "，Redis=" + (plugin.crossServer().redisConnected() ? "已连接" : "未连接/未启用"));
+        PaidRtpJournal statusJournal = plugin.paidRtpJournal();
+        if (statusJournal != null) {
+            sender.sendMessage("§7收费日志压缩：" + statusJournal.compactionStatusLine());
+        }
         XrConfig.IntegrationSettings integration = plugin.config().integrations();
         boolean cmiInstalled = plugin.getServer().getPluginManager().isPluginEnabled("CMI");
         boolean mvInstalled = plugin.getServer().getPluginManager().isPluginEnabled("Multiverse-Core");
@@ -528,7 +571,7 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
         }
         if (args[0].equalsIgnoreCase("journal")) {
             if (args.length == 2) {
-                return filter(List.of("list", "resolve"), args[1]);
+                return filter(List.of("list", "resolve", "override"), args[1]);
             }
             if (args.length == 3 && args[1].equalsIgnoreCase("resolve")) {
                 List<String> ids = new ArrayList<>();
@@ -540,7 +583,18 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
                 }
                 return filter(ids, args[2]);
             }
-            if (args.length == 4 && args[1].equalsIgnoreCase("resolve")) {
+            if (args.length == 3 && args[1].equalsIgnoreCase("override")) {
+                List<String> ids = new ArrayList<>();
+                PaidRtpJournal journal = plugin.paidRtpJournal();
+                if (journal != null) {
+                    for (PaidRtpJournal.Operation operation : journal.operations()) {
+                        if (operation.state().terminal()) ids.add(operation.operationId());
+                    }
+                }
+                return filter(ids, args[2]);
+            }
+            if (args.length == 4 && (args[1].equalsIgnoreCase("resolve")
+                    || args[1].equalsIgnoreCase("override"))) {
                 return filter(List.of("success", "refunded", "failed"), args[3]);
             }
         }

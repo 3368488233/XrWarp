@@ -36,6 +36,7 @@ public final class EconomyBridge {
     private Method responseBalanceMethod;
     private Class<?> transactionResponseClass;
     private volatile boolean withdrawalQueryEnabled;
+    private volatile BooleanMeaning withdrawalBooleanMeaning = BooleanMeaning.UNKNOWN;
     private boolean warned;
     /**
      * 实例级按 UUID 细粒度锁：同一 UUID 的扣费、余额查询、退款与交易核验必须串行，
@@ -303,53 +304,141 @@ public final class EconomyBridge {
         UNKNOWN
     }
 
+    /** Boolean 返回值语义声明；未声明（默认）时 Boolean 一律按 UNKNOWN 处理。 */
+    public enum BooleanMeaning {
+        UNKNOWN,
+        CHARGED
+    }
+
+    /** 交易核验的完整留痕结果：原始返回值、提供者标识与调用时间。 */
+    public record WithdrawalCheck(WithdrawalVerification verification, String rawValue,
+                                  String provider, long checkedAt) {
+    }
+
     /**
-     * 显式启用/关闭可选的交易核验 SPI。配置默认关闭；未显式启用时始终返回 UNKNOWN。
+     * 兼容旧调用方：只设置启用开关，Boolean 语义保持默认 UNKNOWN（未声明时一律 UNKNOWN）。
      */
     public void configureWithdrawalQuery(boolean enabled) {
+        configureWithdrawalQuery(enabled, BooleanMeaning.UNKNOWN);
+    }
+
+    /** 显式应用交易核验 SPI 开关与 Boolean 返回值语义声明。 */
+    public void configureWithdrawalQuery(boolean enabled, BooleanMeaning booleanMeaning) {
         this.withdrawalQueryEnabled = enabled;
+        this.withdrawalBooleanMeaning = booleanMeaning == null ? BooleanMeaning.UNKNOWN : booleanMeaning;
     }
 
     public boolean withdrawalQueryEnabled() {
         return withdrawalQueryEnabled;
     }
 
+    public BooleanMeaning withdrawalQueryBooleanMeaning() {
+        return withdrawalBooleanMeaning;
+    }
+
     /**
      * 通过显式可选 SPI（{@link WithdrawalQuery}）核验冻结凭据是否已扣款。
      *
      * <p>不做方法名反射探测：只有配置显式启用且当前经济提供者实现 {@link WithdrawalQuery}
-     * 时才会调用。返回值严格解析，任何非预期类型或未知文本均返回 UNKNOWN，调用方必须保留
-     * 未决记录等待人工核验，绝不凭余额推断。</p>
+     * 时才会调用。返回值严格解析，Boolean 必须在配置中显式声明为 charged 才解释为
+     * true=CHARGED / false=NOT_CHARGED；未声明时一律 UNKNOWN。任何非预期类型或未知文本
+     * 均返回 UNKNOWN，调用方必须保留未决记录等待人工核验，绝不凭余额推断。</p>
      */
     public WithdrawalVerification verifyWithdrawal(OfflinePlayer player, String token) {
-        if (!withdrawalQueryEnabled) return WithdrawalVerification.UNKNOWN;
-        if (!(economy instanceof WithdrawalQuery query)) return WithdrawalVerification.UNKNOWN;
+        return verifyWithdrawalDetailed(player, token).verification();
+    }
+
+    /**
+     * 与 {@link #verifyWithdrawal(OfflinePlayer, String)} 相同，但同时返回可写入 WAL 的
+     * 原始返回值、提供者标识与调用时间，供自动终结前留痕和人工覆盖核验。
+     */
+    public WithdrawalCheck verifyWithdrawalDetailed(OfflinePlayer player, String token) {
+        Object current = economy;
+        String provider = current == null ? "none" : current.getClass().getName();
+        long now = System.currentTimeMillis();
+        if (!withdrawalQueryEnabled) {
+            return new WithdrawalCheck(WithdrawalVerification.UNKNOWN, "", provider, now);
+        }
+        if (!(current instanceof WithdrawalQuery query)) {
+            return new WithdrawalCheck(WithdrawalVerification.UNKNOWN, "", provider, now);
+        }
+        provider = providerIdentity(current);
+        String finalProvider = provider;
         if (player == null || token == null || token.isBlank()) {
-            return WithdrawalVerification.UNKNOWN;
+            return new WithdrawalCheck(WithdrawalVerification.UNKNOWN, "", provider, now);
         }
         AccountLock entry = acquireAccountLock(player);
         entry.lock.lock();
         try {
-            if (economy == null) return WithdrawalVerification.UNKNOWN;
-            Object raw = query.queryWithdrawal(token);
-            return parseWithdrawalVerification(raw);
-        } catch (Throwable t) {
-            plugin.getLogger().warning("经济提供者交易查询失败，扣费结果保留未决：" + t.getMessage());
-            return WithdrawalVerification.UNKNOWN;
+            if (economy == null) {
+                return new WithdrawalCheck(WithdrawalVerification.UNKNOWN, "", finalProvider,
+                        System.currentTimeMillis());
+            }
+            Object raw;
+            try {
+                raw = query.queryWithdrawal(token);
+            } catch (Throwable t) {
+                plugin.getLogger().warning("经济提供者交易查询失败，扣费结果保留未决：" + t.getMessage());
+                return new WithdrawalCheck(WithdrawalVerification.UNKNOWN,
+                        "exception:" + t.getClass().getName() + ":" + cleanToken(t.getMessage()),
+                        finalProvider, System.currentTimeMillis());
+            }
+            long checkedAt = System.currentTimeMillis();
+            WithdrawalVerification verification =
+                    parseWithdrawalVerification(raw, withdrawalBooleanMeaning);
+            return new WithdrawalCheck(verification, describeRawValue(raw), finalProvider, checkedAt);
         } finally {
             entry.lock.unlock();
             releaseAccountLock(entry);
         }
     }
 
+    private static String providerIdentity(Object current) {
+        if (current == null) return "none";
+        String className = current.getClass().getName();
+        try {
+            Method method = current.getClass().getMethod("getName");
+            Object name = method.invoke(current);
+            if (name != null) {
+                String text = cleanToken(String.valueOf(name)).trim();
+                if (!text.isBlank()) {
+                    if (text.length() > 80) text = text.substring(0, 80);
+                    return text + " (" + className + ")";
+                }
+            }
+        } catch (Throwable suppressedError) {
+            CatchLog.suppressed("EconomyBridge", "读取提供者名称", suppressedError);
+        }
+        return className;
+    }
+
+    private static String describeRawValue(Object raw) {
+        if (raw == null) return "null";
+        String text;
+        try {
+            text = String.valueOf(raw);
+        } catch (Throwable t) {
+            text = "<toString-failed:" + t.getClass().getName() + ">";
+        }
+        String clean = cleanToken(text);
+        if (clean.length() > 200) clean = clean.substring(0, 200);
+        return raw.getClass().getName() + ":" + clean;
+    }
+
     /**
-     * 严格枚举解析：只接受 Boolean、{@link WithdrawalVerification}，以及与白名单
+     * 严格枚举解析（默认 Boolean 语义未声明）：只接受
+     * {@link WithdrawalVerification}、声明为 charged 时的 Boolean，以及与白名单
      * CHARGED / NOT_CHARGED / UNKNOWN 完全相等（大小写无关）的字符串。
-     * 不做子串匹配、不调用 {@code String.valueOf} 猜测任意对象语义，无法识别一律 UNKNOWN。
+     * 未声明 Boolean 语义时 Boolean 一律 UNKNOWN；不做子串匹配、不猜测任意对象语义。
      */
     static WithdrawalVerification parseWithdrawalVerification(Object raw) {
+        return parseWithdrawalVerification(raw, BooleanMeaning.UNKNOWN);
+    }
+
+    static WithdrawalVerification parseWithdrawalVerification(Object raw, BooleanMeaning booleanMeaning) {
         if (raw instanceof WithdrawalVerification verification) return verification;
         if (raw instanceof Boolean value) {
+            if (booleanMeaning != BooleanMeaning.CHARGED) return WithdrawalVerification.UNKNOWN;
             return value ? WithdrawalVerification.CHARGED : WithdrawalVerification.NOT_CHARGED;
         }
         if (!(raw instanceof String value)) return WithdrawalVerification.UNKNOWN;

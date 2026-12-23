@@ -583,15 +583,12 @@ public final class TeleportService {
     /** 管理员核验后终结未决记录；只允许终态，凭据写入人工核验说明。 */
     public CompletableFuture<PaidRtpJournal.Operation> resolveJournalOperation(
             String operationId, PaidRtpJournal.State target, String note) {
-        if (operationId == null || operationId.isBlank()) {
+        if (operationId == null || operationId.isBlank())
             return CompletableFuture.failedFuture(new IllegalArgumentException("operationId 不能为空"));
-        }
-        if (target == null || !target.terminal()) {
+        if (target == null || !target.terminal())
             return CompletableFuture.failedFuture(new IllegalArgumentException("目标状态必须是 SUCCESS/REFUNDED/FAILED"));
-        }
-        if (note == null || note.isBlank()) {
+        if (note == null || note.isBlank())
             return CompletableFuture.failedFuture(new IllegalArgumentException("人工核验必须填写说明"));
-        }
         PaidRtpJournal.Operation before = paidJournal.operation(operationId);
         if (before == null) {
             return CompletableFuture.failedFuture(new IllegalArgumentException("未找到收费记录：" + operationId));
@@ -603,6 +600,12 @@ public final class TeleportService {
         recoveryMaxWarned.set(false);
         return paidJournal.resolveManually(operationId, target, note)
                 .thenApply(ignored -> paidJournal.operation(operationId));
+    }
+
+    /** 管理员受控覆盖终态记录；校验、审计与已 REFUNDED 防重由 WAL 统一执行并持久化。 */
+    public CompletableFuture<PaidRtpJournal.Operation> overrideJournalOperation(
+            String operationId, PaidRtpJournal.State target, String note, String operator) {
+        return paidJournal.overrideTerminal(operationId, target, note, operator);
     }
     /** 供管理命令只读查询收费日志快照（不读盘、不触碰经济服务）。 */
     public List<PaidRtpJournal.Operation> journalOperations() {

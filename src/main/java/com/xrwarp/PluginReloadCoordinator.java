@@ -60,7 +60,10 @@ final class PluginReloadCoordinator {
         if (plugin.combat != null) plugin.combat.refresh(plugin.config.rtp().combatTagSeconds());
         if (plugin.economy != null) {
             plugin.economy.reload();
-            plugin.economy.configureWithdrawalQuery(plugin.config.withdrawalQueryEnabled());
+            plugin.economy.configureWithdrawalQuery(plugin.config.withdrawalQueryEnabled(),
+                    plugin.config.withdrawalQueryBooleanMeansCharged()
+                            ? com.xrwarp.economy.EconomyBridge.BooleanMeaning.CHARGED
+                            : com.xrwarp.economy.EconomyBridge.BooleanMeaning.UNKNOWN);
         }
         if (plugin.engine != null) plugin.engine.reload();
         if (plugin.pools != null) plugin.pools.reload();

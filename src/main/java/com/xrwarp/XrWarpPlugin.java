@@ -295,7 +295,12 @@ public final class XrWarpPlugin extends JavaPlugin {
         List<StartupEventBuffer.PlayerEvents> earlyEvents;
         try {
             config.applySnapshot(snapshot);
-            if (economy != null) economy.configureWithdrawalQuery(config.withdrawalQueryEnabled());
+            if (economy != null) {
+                economy.configureWithdrawalQuery(config.withdrawalQueryEnabled(),
+                        config.withdrawalQueryBooleanMeansCharged()
+                                ? com.xrwarp.economy.EconomyBridge.BooleanMeaning.CHARGED
+                                : com.xrwarp.economy.EconomyBridge.BooleanMeaning.UNKNOWN);
+            }
             legacyH2Report = prepared.legacyReport();
             synchronized (this) {
                 if (disabling.get() || startupState == StartupState.FAILED) {

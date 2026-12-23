@@ -2,6 +2,7 @@ package com.xrwarp.module;
 
 import com.xrwarp.config.XrConfig;
 import com.xrwarp.economy.EconomyBridge;
+import com.xrwarp.economy.EconomyBridge.BooleanMeaning;
 import com.xrwarp.economy.WithdrawalQuery;
 import com.xrwarp.scheduler.SchedulerAdapter;
 import com.xrwarp.testutil.BukkitBootstrap;
@@ -237,6 +238,14 @@ public final class PaidRtpWithdrawUnknownTest {
             assertTrue(f.state.queries.get() >= 1, "必须通过提供者交易查询核验");
             assertEquals("freeze:" + opId, f.state.lastQueryToken.get(),
                     "核验必须使用扣费前持久化的冻结凭据");
+            PaidRtpJournal.Operation refundedOp = p2.journal.operation(opId);
+            assertEquals(PaidRtpJournal.State.REFUNDED, refundedOp.state());
+            assertTrue(refundedOp.verificationRaw().contains("CHARGED"),
+                    "补写 PAID/退款全程必须保留核验原始值：" + refundedOp.verificationRaw());
+            assertTrue(refundedOp.verificationProvider() != null
+                            && !refundedOp.verificationProvider().isBlank(),
+                    "必须保留提供者标识");
+            assertTrue(refundedOp.verificationAt() > 0L, "必须保留核验调用时间");
             p2.crash();
         } finally {
             f.close();
@@ -293,6 +302,7 @@ public final class PaidRtpWithdrawUnknownTest {
                     () -> { }, failures::incrementAndGet);
             waitFor(p1, () -> failures.get() == 1);
             p1.journal.flush().get(5, TimeUnit.SECONDS);
+            String opId = p1.journal.pending().get(0).operationId();
             p1.crash();
 
             f.state.mode = WithdrawMode.NORMAL;
@@ -301,6 +311,29 @@ public final class PaidRtpWithdrawUnknownTest {
             p2.settle();
             assertEquals(PaidRtpJournal.State.FAILED, p2.state(),
                     "提供者明确核验未扣款才可自动标记 FAILED");
+            PaidRtpJournal.Operation failed = p2.journal.operation(opId);
+            assertTrue(failed.verificationRaw().contains("NOT_CHARGED"),
+                    "自动终结前必须留存原始返回值：" + failed.verificationRaw());
+            assertTrue(failed.verificationProvider() != null
+                            && !failed.verificationProvider().isBlank(),
+                    "自动终结前必须留存提供者标识");
+            assertTrue(failed.verificationAt() > 0L, "自动终结前必须留存调用时间");
+            List<String> lines = Files.readAllLines(file, java.nio.charset.StandardCharsets.UTF_8);
+            int evidenceLine = -1;
+            int failedLine = -1;
+            for (int i = 0; i < lines.size(); i++) {
+                String line = lines.get(i);
+                if (line.contains(opId) && line.contains("\tBEGIN\t")
+                        && line.contains("NOT_CHARGED")) {
+                    evidenceLine = i;
+                }
+                if (line.contains(opId) && line.contains("\tFAILED\t")) {
+                    failedLine = i;
+                }
+            }
+            assertTrue(evidenceLine >= 0 && failedLine > evidenceLine,
+                    "凭据必须先于终态行写入 WAL，evidenceLine=" + evidenceLine
+                            + " failedLine=" + failedLine + " 行=" + lines);
             assertEquals(100.0, f.state.balance, 1e-9);
             assertEquals(0, f.state.deposits.get());
             assertTrue(f.state.queries.get() >= 1);
@@ -355,7 +388,40 @@ public final class PaidRtpWithdrawUnknownTest {
 
     @Test
     void booleanTrueOnlyRefundsAndUnknownStringKeepsPending() throws Exception {
-        Fixture charged = new Fixture(100, true, true);
+        // 未声明 Boolean 语义（默认 unknown）：Boolean.TRUE 必须按 UNKNOWN 保留未决，不退款。
+        Fixture undeclared = new Fixture(100, true, true);
+        try {
+            Path file = Files.createTempDirectory("xrwarp-withdraw-bool-undeclared")
+                    .resolve("paid.tsv");
+            Process p1 = undeclared.process(file, true);
+            undeclared.state.mode = WithdrawMode.THROW_AFTER_DEDUCT;
+            undeclared.state.queryResult.set(Boolean.TRUE);
+            AtomicInteger failures = new AtomicInteger();
+            p1.service.teleport(undeclared.player.proxy(), undeclared.target(22, 80, 22), 10,
+                    () -> { }, failures::incrementAndGet);
+            waitFor(p1, () -> failures.get() == 1);
+            p1.journal.flush().get(5, TimeUnit.SECONDS);
+            p1.crash();
+
+            undeclared.state.mode = WithdrawMode.NORMAL;
+            Process p2 = undeclared.process(file, true);
+            p2.service.recoverPendingPaidOperations();
+            p2.settle();
+            assertEquals(PaidRtpJournal.State.BEGIN, p2.state(),
+                    "未声明 Boolean 语义时 Boolean.TRUE 必须按 UNKNOWN 保留未决");
+            assertEquals(90.0, undeclared.state.balance, 1e-9);
+            assertEquals(0, undeclared.state.deposits.get());
+            PaidRtpJournal.Operation pending = p2.journal.pending().get(0);
+            assertTrue(pending.verificationRaw().contains("Boolean")
+                            && pending.verificationRaw().contains("true"),
+                    "未决记录也必须保留 Boolean 原始返回值供人工核验：" + pending.verificationRaw());
+            p2.crash();
+        } finally {
+            undeclared.close();
+        }
+
+        // 显式声明 boolean-means: charged 后，Boolean.TRUE 才解释为 CHARGED 并自动退款。
+        Fixture charged = new Fixture(100, true, true, BooleanMeaning.CHARGED);
         try {
             Path file = Files.createTempDirectory("xrwarp-withdraw-bool")
                     .resolve("paid.tsv");
@@ -408,6 +474,43 @@ public final class PaidRtpWithdrawUnknownTest {
         }
     }
 
+    @Test
+    void undeclaredBooleanReturnKeepsPendingWithEvidenceAndNoRefund() throws Exception {
+        Fixture f = new Fixture(100, true, true);
+        try {
+            Path file = Files.createTempDirectory("xrwarp-withdraw-bool-unknown-evidence")
+                    .resolve("paid.tsv");
+            Process p1 = f.process(file, true);
+            f.state.mode = WithdrawMode.THROW_AFTER_DEDUCT;
+            f.state.queryResult.set(Boolean.FALSE);
+            AtomicInteger failures = new AtomicInteger();
+            p1.service.teleport(f.player.proxy(), f.target(26, 80, 26), 10,
+                    () -> { }, failures::incrementAndGet);
+            waitFor(p1, () -> failures.get() == 1);
+            p1.journal.flush().get(5, TimeUnit.SECONDS);
+            String opId = p1.journal.pending().get(0).operationId();
+            p1.crash();
+
+            f.state.mode = WithdrawMode.NORMAL;
+            Process p2 = f.process(file, true);
+            p2.service.recoverPendingPaidOperations();
+            p2.settle();
+            assertEquals(PaidRtpJournal.State.BEGIN, p2.state(),
+                    "未声明语义的 Boolean.FALSE 不得自动终结为 FAILED");
+            assertEquals(90.0, f.state.balance, 1e-9);
+            assertEquals(0, f.state.deposits.get(), "未声明语义的 Boolean 不得触发退款");
+            PaidRtpJournal.Operation pending = p2.journal.operation(opId);
+            assertTrue(pending.verificationRaw().contains("Boolean")
+                            && pending.verificationRaw().contains("false"),
+                    "必须记录 Boolean 原始返回值：" + pending.verificationRaw());
+            assertTrue(pending.verificationProvider() != null
+                            && !pending.verificationProvider().isBlank());
+            assertTrue(pending.verificationAt() > 0L);
+            p2.crash();
+        } finally {
+            f.close();
+        }
+    }
 
     @Test
     void withdrawalQuerySpiIsDisabledByDefaultAndOnlyExplicitlyEnabled() {
@@ -427,7 +530,14 @@ public final class PaidRtpWithdrawUnknownTest {
             f.state.queryResult.set("CHARGED");
             assertEquals(com.xrwarp.economy.EconomyBridge.WithdrawalVerification.CHARGED,
                     bridge.verifyWithdrawal(f.player.proxy(), "freeze:op-charged"));
-            assertEquals(2, f.state.queries.get());
+            f.state.queryResult.set(Boolean.TRUE);
+            assertEquals(com.xrwarp.economy.EconomyBridge.WithdrawalVerification.UNKNOWN,
+                    bridge.verifyWithdrawal(f.player.proxy(), "freeze:op-bool-undeclared"),
+                    "未声明 Boolean 语义时 Boolean 必须返回 UNKNOWN");
+            bridge.configureWithdrawalQuery(true, BooleanMeaning.CHARGED);
+            assertEquals(com.xrwarp.economy.EconomyBridge.WithdrawalVerification.CHARGED,
+                    bridge.verifyWithdrawal(f.player.proxy(), "freeze:op-bool-declared"));
+            assertEquals(4, f.state.queries.get());
         } finally {
             f.close();
         }
@@ -439,9 +549,20 @@ public final class PaidRtpWithdrawUnknownTest {
         var yaml = TestSupport.defaultYaml();
         XrConfig defaults = new XrConfig(Fakes.plugin(Fakes.tempFolder(), yaml));
         assertFalse(defaults.withdrawalQueryEnabled(), "config 默认必须关闭交易核验 SPI");
+        assertEquals("unknown", defaults.withdrawalQueryBooleanMeans(),
+                "Boolean 语义默认必须为 unknown");
+        assertFalse(defaults.withdrawalQueryBooleanMeansCharged());
         yaml.set("economy.withdrawal-query.enabled", true);
+        yaml.set("economy.withdrawal-query.boolean-means", "charged");
         XrConfig enabled = new XrConfig(Fakes.plugin(Fakes.tempFolder(), yaml));
         assertTrue(enabled.withdrawalQueryEnabled(), "显式配置 true 后才启用交易核验 SPI");
+        assertTrue(enabled.withdrawalQueryBooleanMeansCharged(),
+                "显式配置 boolean-means: charged 后才解释 Boolean");
+        yaml.set("economy.withdrawal-query.boolean-means", "yes");
+        XrConfig invalid = new XrConfig(Fakes.plugin(Fakes.tempFolder(), yaml));
+        assertEquals("unknown", invalid.withdrawalQueryBooleanMeans(),
+                "非法 Boolean 语义配置必须回退 unknown");
+        assertFalse(invalid.withdrawalQueryBooleanMeansCharged());
     }
 
     private static void waitFor(Process process, BooleanSupplier condition) throws Exception {
@@ -558,14 +679,21 @@ public final class PaidRtpWithdrawUnknownTest {
         ServicesManager services;
         Plugin vault;
         final boolean queryEnabled;
+        final BooleanMeaning booleanMeaning;
 
         Fixture(double balance, boolean installed) {
             this(balance, installed, false);
         }
 
         Fixture(double balance, boolean installed, boolean queryEnabled) {
+            this(balance, installed, queryEnabled, BooleanMeaning.UNKNOWN);
+        }
+
+        Fixture(double balance, boolean installed, boolean queryEnabled,
+                BooleanMeaning booleanMeaning) {
             BukkitBootstrap.install();
             this.queryEnabled = queryEnabled;
+            this.booleanMeaning = booleanMeaning;
             state.balance = balance;
             player = new Fakes.FakePlayer(UUID.randomUUID(), "WithdrawUnknown", world.proxy(),
                     0.5, 80, 0.5, 0f, 0f);
@@ -648,7 +776,7 @@ public final class PaidRtpWithdrawUnknownTest {
             if (state.installed != withEconomy) install(withEconomy);
             StepScheduler scheduler = new StepScheduler();
             EconomyBridge bridge = new EconomyBridge(configPlugin);
-            bridge.configureWithdrawalQuery(queryEnabled);
+            bridge.configureWithdrawalQuery(queryEnabled, booleanMeaning);
             PaidRtpJournal journal = new PaidRtpJournal(journalFile, LOG);
             TeleportService service = new TeleportService(config, scheduler, bridge,
                     new CombatTracker(0), null, journal, LOG);

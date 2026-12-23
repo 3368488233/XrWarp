@@ -196,40 +196,90 @@ public final class PaidRtpRecovery {
             context.finish(true);
             return;
         }
-        EconomyBridge.WithdrawalVerification verification;
+        EconomyBridge.WithdrawalCheck check;
         try {
-            verification = economy.verifyWithdrawal(account, operation.credential());
+            check = economy.verifyWithdrawalDetailed(account, operation.credential());
         } catch (Throwable t) {
-            verification = EconomyBridge.WithdrawalVerification.UNKNOWN;
+            check = new EconomyBridge.WithdrawalCheck(
+                    EconomyBridge.WithdrawalVerification.UNKNOWN,
+                    "exception:" + t.getClass().getName() + ":" + t.getMessage(),
+                    "unknown", System.currentTimeMillis());
         }
+        EconomyBridge.WithdrawalVerification verification = check.verification();
         if (verification == EconomyBridge.WithdrawalVerification.NOT_CHARGED) {
-            dispatchIo(ioExecutor, () -> {
-                if (journal.operation(operation.operationId()) == null) {
-                    context.finish(true);
-                    return;
-                }
-                journal.markFailed(operation.operationId(), "verify:not-charged:"
-                                + operation.credential())
-                        .whenComplete((ignored, error) -> {
-                            if (error != null) {
-                                warnRetain(operation, "冻结凭据核验未扣款但 FAILED 落盘失败，保留未决："
-                                        + error.getMessage());
-                                context.finish(true);
-                            } else {
-                                logger.info("收费 RTP 恢复：冻结凭据核验未扣款，自动标记 FAILED："
-                                        + operation.operationId());
-                                context.finish(false);
-                            }
-                        });
-            }, context);
+            persistEvidenceThen(operation, context, ioExecutor, check,
+                    () -> markFailedAfterVerification(operation, context, ioExecutor));
             return;
         }
         if (verification != EconomyBridge.WithdrawalVerification.CHARGED) {
-            warnRetain(operation, "冻结凭据无法通过提供者交易查询核验扣费结果，保留未决等待人工核验"
-                    + "（/xrwarpadmin journal list）");
-            context.finish(true);
+            if (check.rawValue() != null && !check.rawValue().isBlank()) {
+                persistEvidenceThen(operation, context, ioExecutor, check, () -> {
+                    warnRetain(operation, "冻结凭据无法通过提供者交易查询核验扣费结果，保留未决等待人工核验"
+                            + "（/xrwarpadmin journal list）");
+                    context.finish(true);
+                });
+            } else {
+                warnRetain(operation, "冻结凭据无法通过提供者交易查询核验扣费结果，保留未决等待人工核验"
+                        + "（/xrwarpadmin journal list）");
+                context.finish(true);
+            }
             return;
         }
+        persistEvidenceThen(operation, context, ioExecutor, check,
+                () -> markPaidAfterVerification(operation, context, ioExecutor));
+    }
+
+    /**
+     * 自动终结/补写 PAID 前先把原始返回值、调用时间、提供者标识写入 WAL；
+     * 留痕落盘失败则保留未决并等待重试，绝不无凭据终结。
+     */
+    private void persistEvidenceThen(PaidRtpJournal.Operation operation, OpContext context,
+                                     Executor ioExecutor, EconomyBridge.WithdrawalCheck check,
+                                     Runnable next) {
+        dispatchIo(ioExecutor, () -> {
+            if (journal.operation(operation.operationId()) == null) {
+                context.finish(true);
+                return;
+            }
+            journal.recordVerificationEvidence(operation.operationId(), check.rawValue(),
+                            check.provider(), check.checkedAt())
+                    .whenComplete((ignored, error) -> {
+                        if (error != null) {
+                            warnRetain(operation, "扣费核验凭据留痕落盘失败，保留未决："
+                                    + error.getMessage());
+                            context.finish(true);
+                            return;
+                        }
+                        next.run();
+                    });
+        }, context);
+    }
+
+    private void markFailedAfterVerification(PaidRtpJournal.Operation operation, OpContext context,
+                                             Executor ioExecutor) {
+        dispatchIo(ioExecutor, () -> {
+            if (journal.operation(operation.operationId()) == null) {
+                context.finish(true);
+                return;
+            }
+            journal.markFailed(operation.operationId(), "verify:not-charged:"
+                            + operation.credential())
+                    .whenComplete((ignored, error) -> {
+                        if (error != null) {
+                            warnRetain(operation, "冻结凭据核验未扣款但 FAILED 落盘失败，保留未决："
+                                    + error.getMessage());
+                            context.finish(true);
+                        } else {
+                            logger.info("收费 RTP 恢复：冻结凭据核验未扣款，自动标记 FAILED："
+                                    + operation.operationId());
+                            context.finish(false);
+                        }
+                    });
+        }, context);
+    }
+
+    private void markPaidAfterVerification(PaidRtpJournal.Operation operation, OpContext context,
+                                           Executor ioExecutor) {
         dispatchIo(ioExecutor, () -> {
             if (journal.operation(operation.operationId()) == null) {
                 context.finish(true);

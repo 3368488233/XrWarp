@@ -45,6 +45,7 @@ public final class XrConfig {
     private volatile Messages.Settings messageSettings = Messages.Settings.defaults();
     private volatile Map<String, String> messageTemplates = Map.of();
     private volatile CommandRateLimitSettings commandRateLimit = CommandRateLimitSettings.defaults();
+    private volatile String withdrawalQueryBooleanMeans = "unknown";
     /** 已构建但尚未发布的完整配置快照；可在异步线程准备，主线程只做原子替换。 */
     public record Snapshot(FileConfiguration cfg, NetworkSettingsLoader network,
                            TeleportSettingsLoader teleport, Messages.Settings messages,
@@ -247,6 +248,7 @@ public final class XrConfig {
         this.teleportLoader = next.teleport();
         List<String> warnings = new ArrayList<>();
         this.commandRateLimit = parseCommandRateLimit(next.cfg(), warnings);
+        this.withdrawalQueryBooleanMeans = WithdrawalQueryConfig.parseBooleanMeans(next.cfg(), warnings);
         for (String warning : warnings) plugin.getLogger().warning(warning);
         reloadEpoch.incrementAndGet();
     }
@@ -263,7 +265,6 @@ public final class XrConfig {
     public long reloadEpoch() {
         return reloadEpoch.get();
     }
-
     public FileConfiguration raw() {
         return cfg;
     }
@@ -432,20 +433,16 @@ public final class XrConfig {
     public boolean requireProvider() {
         return teleportLoader.requireProvider();
     }
-
     public String currencyName() {
         return teleportLoader.currencyName();
     }
-
     /** 是否显式启用可选的提供者交易核验 SPI；默认关闭。 */
-    public boolean withdrawalQueryEnabled() {
-        return cfg.getBoolean("economy.withdrawal-query.enabled", false);
-    }
-
+    public boolean withdrawalQueryEnabled() { return cfg.getBoolean("economy.withdrawal-query.enabled", false); }
+    /** Boolean 语义声明：仅显式 charged 时解释 Boolean，默认/非法值 unknown（按 UNKNOWN 保留未决）。 */
+    public String withdrawalQueryBooleanMeans() { return withdrawalQueryBooleanMeans; }
+    public boolean withdrawalQueryBooleanMeansCharged() { return "charged".equals(withdrawalQueryBooleanMeans); }
     /** 玩家 /xrwarp 命令限速设置；越界或非法配置在装载快照时被拒绝并回退默认值。 */
-    public CommandRateLimitSettings commandRateLimit() {
-        return commandRateLimit;
-    }
+    public CommandRateLimitSettings commandRateLimit() { return commandRateLimit; }
     public record CommandRateLimitSettings(int maxPerWindow, long windowMillis) {
         public static final int MIN_PER_WINDOW = 1;
         public static final int MAX_PER_WINDOW = 1000;

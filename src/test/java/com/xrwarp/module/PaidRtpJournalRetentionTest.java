@@ -1,5 +1,10 @@
 package com.xrwarp.module;
 
+import com.xrwarp.XrWarpPlugin;
+import com.xrwarp.command.AdminCommand;
+import com.xrwarp.testsupport.UnsafeAllocator;
+import com.xrwarp.testutil.Fakes;
+import org.bukkit.command.CommandSender;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -7,10 +12,15 @@ import java.io.BufferedWriter;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.lang.reflect.Field;
+import java.lang.reflect.Proxy;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -209,6 +219,135 @@ public final class PaidRtpJournalRetentionTest {
         }
     }
 
+    @Test
+    void pendingStatusPersistCompletesWithinDeclaredBoundWhileCompacting() throws Exception {
+        Path file = tempDir.resolve("paid-compaction-latency.tsv");
+        try (PaidRtpJournal journal = new PaidRtpJournal(file,
+                quietLogger("CompactionLatencyLogger"))) {
+            String pendingId = "op-pending-during-compact";
+            journal.begin(operation(pendingId, 1, System.currentTimeMillis()))
+                    .get(5, TimeUnit.SECONDS);
+            journal.flush().get(5, TimeUnit.SECONDS);
+            CountDownLatch compactionEntered = new CountDownLatch(1);
+            CountDownLatch releaseCompaction = new CountDownLatch(1);
+            journal.setCompactionHook(path -> {
+                compactionEntered.countDown();
+                try {
+                    if (!releaseCompaction.await(5, TimeUnit.SECONDS)) {
+                        throw new IllegalStateException("等待释放压缩钩子超时");
+                    }
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException("压缩钩子被中断", e);
+                }
+            });
+            CompletableFuture<Void> compaction = journal.compact();
+            assertTrue(compactionEntered.await(5, TimeUnit.SECONDS),
+                    "压缩任务应在写线程启动并进入钩子");
+            long startedNanos = System.nanoTime();
+            CompletableFuture<Void> statusAppend = journal.markPaid(pendingId);
+            Thread.sleep(150L);
+            releaseCompaction.countDown();
+            statusAppend.get(5, TimeUnit.SECONDS);
+            long elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedNanos);
+            assertTrue(elapsedMs <= PaidRtpJournal.COMPACTION_APPEND_TEST_BOUND_MILLIS,
+                    "压缩进行时未决状态落盘延迟 " + elapsedMs + "ms 超过声明上界 "
+                            + PaidRtpJournal.COMPACTION_APPEND_TEST_BOUND_MILLIS + "ms");
+            compaction.get(5, TimeUnit.SECONDS);
+            assertEquals(PaidRtpJournal.State.PAID,
+                    journal.operation(pendingId).state());
+            assertTrue(Files.readString(file, StandardCharsets.UTF_8).contains("\tPAID\t"),
+                    "排队的状态追加必须在压缩后成功落盘");
+            assertTrue(journal.compactionHealth().lastSuccessAt() > 0L,
+                    "压缩成功时间应可观测以便计算延迟上界");
+            journal.setCompactionHook(null);
+        }
+    }
+
+    @Test
+    void consecutiveCompactionFailuresEscalateSevereAndExposeInAdminJournal() throws Exception {
+        Path file = tempDir.resolve("paid-compaction-escalation.tsv");
+        List<String> logs = new CopyOnWriteArrayList<>();
+        Logger logger = capturingLogger("CompactionEscalationLogger", logs);
+        try (PaidRtpJournal journal = new PaidRtpJournal(file, logger)) {
+            String pendingId = "op-pending-escalation";
+            String terminalId = "op-terminal-escalation";
+            journal.begin(operation(pendingId, 2, System.currentTimeMillis()))
+                    .get(5, TimeUnit.SECONDS);
+            journal.begin(operation(terminalId, 3, System.currentTimeMillis()))
+                    .get(5, TimeUnit.SECONDS);
+            journal.markFailed(terminalId).get(5, TimeUnit.SECONDS);
+            journal.flush().get(5, TimeUnit.SECONDS);
+            journal.setCompactionHook(path -> {
+                throw new IllegalStateException("模拟磁盘故障");
+            });
+            for (int i = 1; i <= PaidRtpJournal.COMPACTION_SEVERE_FAILURE_THRESHOLD; i++) {
+                assertThrows(ExecutionException.class,
+                        () -> journal.compact().get(5, TimeUnit.SECONDS));
+            }
+            PaidRtpJournal.CompactionHealth health = journal.compactionHealth();
+            assertEquals(PaidRtpJournal.COMPACTION_SEVERE_FAILURE_THRESHOLD,
+                    health.consecutiveFailures(), "连续失败计数必须达到阈值");
+            assertEquals(PaidRtpJournal.COMPACTION_SEVERE_FAILURE_THRESHOLD,
+                    health.totalFailures(), "总失败计数必须累计");
+            assertTrue(health.lastFailureAt() > 0L, "必须记录最近失败时间");
+            assertTrue(health.escalated(), "连续失败达到阈值必须标记升级");
+            assertTrue(logs.stream().anyMatch(line -> line.startsWith("SEVERE")
+                            && line.contains("压缩连续失败达到阈值")
+                            && line.contains("SEVERE")),
+                    "连续失败达到阈值必须输出 SEVERE 告警：" + logs);
+            String statusLine = journal.compactionStatusLine();
+            assertTrue(statusLine.contains("连续失败=3/3")
+                            && statusLine.contains("总失败=3")
+                            && statusLine.contains("最近失败时间=")
+                            && !statusLine.contains("最近失败时间=无")
+                            && statusLine.contains("已升级SEVERE=是"),
+                    "状态行必须暴露失败计数、最近失败时间与升级标记：" + statusLine);
+
+            XrWarpPlugin plugin = UnsafeAllocator.allocate(XrWarpPlugin.class);
+            set(plugin, "paidJournal", journal);
+            set(plugin, "teleport", null);
+            List<String> messages = new ArrayList<>();
+            CommandSender admin = (CommandSender) Proxy.newProxyInstance(
+                    CommandSender.class.getClassLoader(), new Class<?>[]{CommandSender.class},
+                    (p, method, args) -> switch (method.getName()) {
+                        case "hasPermission" -> true;
+                        case "getName" -> "Admin";
+                        case "sendMessage" -> {
+                            if (args != null && args.length > 0) {
+                                if (args[0] instanceof String text) messages.add(text);
+                                else if (args[0] instanceof String[] arr) messages.addAll(List.of(arr));
+                            }
+                            yield null;
+                        }
+                        case "toString" -> "RetentionAdminSender";
+                        case "hashCode" -> System.identityHashCode(p);
+                        case "equals" -> p == args[0];
+                        default -> Fakes.defaultValue(method.getReturnType());
+                    });
+            new AdminCommand(plugin).run(admin, new String[]{"journal"});
+            assertTrue(messages.stream().anyMatch(m -> m.contains("收费日志压缩")
+                            && m.contains("连续失败=3/3")
+                            && m.contains("总失败=3")
+                            && m.contains("已升级SEVERE=是")),
+                    "管理命令 journal 必须显示压缩失败计数/最近失败时间/升级状态：" + messages);
+
+            journal.setCompactionHook(null);
+            journal.compact().get(5, TimeUnit.SECONDS);
+            PaidRtpJournal.CompactionHealth recovered = journal.compactionHealth();
+            assertEquals(0, recovered.consecutiveFailures(),
+                    "压缩成功后连续失败计数必须清零");
+            assertEquals(PaidRtpJournal.COMPACTION_SEVERE_FAILURE_THRESHOLD,
+                    recovered.totalFailures(), "总失败计数保留用于审计");
+            assertFalse(recovered.escalated(), "压缩成功后升级标记必须清除");
+            assertTrue(recovered.lastSuccessAt() > 0L);
+            assertTrue(recovered.lastDurationMillis() >= 0L,
+                    "必须记录最近压缩耗时用于评估延迟上界");
+            assertTrue(journal.compactionStatusLine().contains("连续失败=0/3"));
+            assertTrue(journal.compactionStatusLine().contains("总失败=3"));
+        }
+    }
+
     private static void waitUntil(BooleanSupplier condition, long timeoutMillis) throws Exception {
         long deadline = System.currentTimeMillis() + timeoutMillis;
         while (System.currentTimeMillis() < deadline) {
@@ -247,5 +386,11 @@ public final class PaidRtpJournalRetentionTest {
             @Override public void close() { }
         });
         return logger;
+    }
+
+    private static void set(Object target, String name, Object value) throws Exception {
+        Field field = XrWarpPlugin.class.getDeclaredField(name);
+        field.setAccessible(true);
+        field.set(target, value);
     }
 }
