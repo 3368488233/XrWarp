@@ -1,0 +1,27 @@
+# GitHub Actions 真实 Release 运行记录（r18）
+# 运行：https://github.com/3368488233/XrWarp/actions/runs/51341380325
+# 工作流：Release（.github/workflows/release.yml，沿用 r17 提交 37efde1，本轮未改 workflow）
+# 触发：annotated tag v2.3.5（对象 cc7b8959e51ce056bed11df6560f878c2ae33124）→ main @ d9090d5a632cbbcf5a531dc3853ca3a22625b4f3
+# 状态：completed / success；8 个作业全部 success；Release id 494616848（published_at 2026-12-23T13:18:27Z）
+# URL：https://github.com/3368488233/XrWarp/releases/tag/v2.3.5
+
+- Real Paper 26.4 / Folia 26.3 headless server matrix gate: completed/success (job_id=158613244410)
+- External MySQL 8.4 / MariaDB 11.4 storage smoke gate: completed/success (job_id=158613244909)
+- Bundled Minecraft protocol data reproducibility gate: completed/success (job_id=158613245012)
+- Tests / Security / License gate (JDK 21): completed/success (job_id=158613245038)
+- Redis three-node cross-server security matrix gate: completed/success (job_id=158613245041)
+- Tests / Security / License gate (JDK 17): completed/success (job_id=158613245170)
+- Real WorldGuard claim provider query matrix gate: completed/success (job_id=158613245297)
+- Build and publish release: completed/success (job_id=158614592395)
+
+## 三资产下载校验（/tmp/r18-release-assets）
+- XrWarp-2.3.5.jar: 5,820,794 字节，SHA-256 25728a46ec07122c77394dacdb3b2fadbf2c087714999fbbb93bb37d9db07dba；与本地 target/XrWarp-2.3.5.jar 逐字节一致（cmp 通过）
+- XrWarp-source-2.3.5.zip: 7,782,493 字节，SHA-256 eb0007ac36be0ff7df280de6668f36b36869dae592e32755706c985396e09b93
+- SHA256SUMS.txt: 173 字节，SHA-256 b0a6c9dd73524b0f0c9fae79324afcc9cc766013d7b28715b3de320595370e26
+- sha256sum -c SHA256SUMS.txt → XrWarp-2.3.5.jar: OK、XrWarp-source-2.3.5.zip: OK（2/2）
+- bash verification/verify-license.sh /tmp/r18-release-assets/XrWarp-2.3.5.jar → LICENSE 校验通过（NOTICE 2.3.5 与 pom 一致）
+
+## 过程失败与修复记录（均如实保留）
+- 首次 Release run 51338178605（tag 对象 cc3b1012… -> 273f2b0）在 Folia 26.3 权限探针偶发 12 秒无应答上失败，Build and publish release 被阻断；提交 d476f76 对权限探针增加最多 2 次 ×15 秒应答等待（仍强制断言拒绝/提示消息）并在失败时归档完整服务端/机器人日志，本地双平台矩阵重跑 PASS。
+- 重建前的 CI run 51339982728 暴露共享 runner 访问 Maven Central 下载 Maven 3.9.16 返回 HTTP 429；提交 d9090d5 在 mvnw 中增加 4/8 秒退避重试并按序回退 Apache 官方 archive/dlcdn 镜像（仍强制 SHA-512/SHA-256 校验）。
+- 最终 main CI run 51340457199（main @ d9090d5）9 作业全 success；随后重建 tag 触发本次 Release run 成功并生成上述三资产。

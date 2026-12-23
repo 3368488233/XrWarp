@@ -1,2 +1,2 @@
 # 复现命令：`bash verification/check-doc-paths.sh`
-无失效相对路径：README.md、VERIFICATION.md（已校验 205 个引用）
+无失效相对路径：README.md、VERIFICATION.md（已校验 208 个引用）

@@ -1,41 +1,41 @@
-# GitHub Actions 真实 CI 运行记录（r18）
-# 运行：https://github.com/3368488233/XrWarp/actions/runs/51335035003
+# GitHub Actions 真实 CI 运行记录（r18，最终提交）
+# 运行：https://github.com/3368488233/XrWarp/actions/runs/51340457199
 # 工作流：CI（.github/workflows/ci.yml，沿用 r17 提交 d53692e，本轮未改 workflow）
-# 提交：main @ 2e436a5b0f0e71eb0d7fe3a5493fd4974a8459d0
+# 提交：main @ d9090d5a632cbbcf5a531dc3853ca3a22625b4f3
 # 状态：completed / success；9 个作业全部 success
 
-- External MySQL 8.4 / MariaDB 11.4 storage smoke: completed/success (job_id=158591656666)
-- Real WorldGuard claim provider query matrix: completed/success (job_id=158591657236)
-- Bundled Minecraft protocol data reproducibility: completed/success (job_id=158591657251)
-- Verify & Security (JDK 21, Maven system-3.10.0): completed/success (job_id=158591657277)
-- Redis three-node cross-server security matrix: completed/success (job_id=158591657400)
-- Verify & Security (JDK 17, Maven system-3.10.0): completed/success (job_id=158591657429)
-- Verify & Security (JDK 21, Maven wrapper-3.9.16): completed/success (job_id=158591657466)
-- Verify & Security (JDK 17, Maven wrapper-3.9.16): completed/success (job_id=158591657596)
-- Real Paper 26.4 / Folia 26.3 headless server matrix: completed/success (job_id=158591657609)
+- Real Paper 26.4 / Folia 26.3 headless server matrix: completed/success (job_id=158610081518)
+- Real WorldGuard claim provider query matrix: completed/success (job_id=158610081838)
+- Bundled Minecraft protocol data reproducibility: completed/success (job_id=158610081881)
+- Redis three-node cross-server security matrix: completed/success (job_id=158610081890)
+- External MySQL 8.4 / MariaDB 11.4 storage smoke: completed/success (job_id=158610081920)
+- Verify & Security (JDK 17, Maven system-3.10.0): completed/success (job_id=158610081991)
+- Verify & Security (JDK 21, Maven system-3.10.0): completed/success (job_id=158610082052)
+- Verify & Security (JDK 17, Maven wrapper-3.9.16): completed/success (job_id=158610082085)
+- Verify & Security (JDK 21, Maven wrapper-3.9.16): completed/success (job_id=158610082123)
 
 - Artifacts: 12 个
-  - jacoco-jdk-21-wrapper-3.9.16 (1156873 字节, id=17664515532)
-  - verification-logs-jdk-17-system-3.10.0 (417785 字节, id=17664156823)
-  - verification-logs-jdk-21-system-3.10.0 (419301 字节, id=17663927310)
-  - verification-logs-jdk-17-wrapper-3.9.16 (407524 字节, id=17663796222)
-  - claim-matrix-logs (4989 字节, id=17663767674)
-  - server-matrix-logs (11323 字节, id=17663536862)
-  - jacoco-jdk-17-wrapper-3.9.16 (1158988 字节, id=17663167298)
-  - jacoco-jdk-21-system-3.10.0 (1156902 字节, id=17663157264)
-  - jacoco-jdk-17-system-3.10.0 (1159027 字节, id=17662703643)
-  - verification-logs-jdk-21-wrapper-3.9.16 (409514 字节, id=17662634703)
-  - cross-server-matrix-logs (1852 字节, id=17662513796)
-  - storage-smoke-logs (1355 字节, id=17662303415)
+  - claim-matrix-logs (4992 字节, id=17666635224)
+  - cross-server-matrix-logs (1849 字节, id=17666360779)
+  - jacoco-jdk-17-system-3.10.0 (1159006 字节, id=17666640396)
+  - jacoco-jdk-17-wrapper-3.9.16 (1159013 字节, id=17666581449)
+  - jacoco-jdk-21-system-3.10.0 (1156888 字节, id=17666620608)
+  - jacoco-jdk-21-wrapper-3.9.16 (1156890 字节, id=17664264190)
+  - server-matrix-logs (11309 字节, id=17666490416)
+  - storage-smoke-logs (1351 字节, id=17665916399)
+  - verification-logs-jdk-17-system-3.10.0 (420649 字节, id=17664169448)
+  - verification-logs-jdk-17-wrapper-3.9.16 (410241 字节, id=17665672248)
+  - verification-logs-jdk-21-system-3.10.0 (422397 字节, id=17666521690)
+  - verification-logs-jdk-21-wrapper-3.9.16 (412666 字节, id=17666565534)
 
 ## Artifact 下载核验证据（storage-smoke-logs）
 == [storage] 真实 mysql 存储冒烟（127.0.0.1:3306）==
 XRW2-EVIDENCE real-db: backend=mysql schema=OK migration_revision=OK first_join=PENDING+DONE cross_server_audit=SUCCESS
-[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.428 s -- in com.xrwarp.store.MySqlRealServerTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.206 s -- in com.xrwarp.store.MySqlRealServerTest
 [INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0
 == [storage] 真实 mariadb 存储冒烟（127.0.0.1:3307）==
 XRW2-EVIDENCE real-db: backend=mariadb schema=OK migration_revision=OK first_join=PENDING+DONE cross_server_audit=SUCCESS
-[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.681 s -- in com.xrwarp.store.MySqlRealServerTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.658 s -- in com.xrwarp.store.MySqlRealServerTest
 [INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0
 外部 MySQL/MariaDB 存储冒烟 PASS；日志：/tmp/storage-smoke.log
 
@@ -45,47 +45,60 @@ XRW2-EVIDENCE real-db: backend=mariadb schema=OK migration_revision=OK first_joi
 [claim] PASS 机器人进服 ClaimBot
 [claim] PASS 真实 WorldGuard provider 可用：§7- lands 可用=false 连续异常=0 §7- towny 可用=false 连续异常=0 §7- worldguard 可用=true 连续异常=0 §7- griefprevention 可用=false 连续异常=0 §7- residence 可用=false 连续异常=0 §7- redprotect 可用=false 连续异常=0 
 [claim] PASS 真实 WorldGuard 区域已创建
-[claim] PASS 区域覆盖时 /xrwarp rtp 被真实 WorldGuard 拒绝且未传送（坐标 -3.50 -60.00 -6.50）
+[claim] PASS 区域覆盖时 /xrwarp rtp 被真实 WorldGuard 拒绝且未传送（坐标 0.50 -60.00 -1.50）
 [claim] PASS 真实 WorldGuard 区域已删除
-[claim] PASS 删除区域后 /xrwarp rtp 正常传送并改变落点：before=[-3.50 -60.00 -6.50] after=[26.50 -60.00 -27.50]
+[claim] PASS 删除区域后 /xrwarp rtp 正常传送并改变落点：before=[0.50 -60.00 -1.50] after=[25.50 -60.00 24.50]
 真实领地插件查询矩阵 PASS；日志目录：/home/runner/work/_temp/claim-matrix
 
 ## Artifact 下载核验证据（server-matrix-logs）
+XrWarp 2.3.5 CI 无头服务端矩阵开始；工作目录 /tmp/xrwarp-ci-matrix.ISOGVe
+== [API] 真实 Paper 26.4 内嵌 API 签名断言 ==
+使用内嵌 paper-api：META-INF/libraries/io/papermc/paper/paper-api/26.4.build.71-alpha/paper-api-26.4.build.71-alpha.jar
 PASS io.papermc.paper.event.player.AsyncPlayerSpawnLocationEvent
 PASS io.papermc.paper.connection.PlayerConfigurationConnection
 PASS com.destroystokyo.paper.profile.PlayerProfile
 Paper 26.x 真实 API 签名断言通过
-===== [Paper-26.4] 启动真实服务端 (mc=26.4, port=57601, rcon=53995, player=CiPaper264) =====
-[Paper-26.4] PASS 插件加载/启用：[12:43:54 INFO]: [XrWarp] Enabling XrWarp v2.3.5
+===== [Paper-26.4] 启动真实服务端 (mc=26.4, port=48725, rcon=36365, player=CiPaper264) =====
+[Paper-26.4] PASS 插件加载/启用：[13:11:52 INFO]: [XrWarp] Enabling XrWarp v2.3.5
+[Paper-26.4] 机器人环境：v24.24.0 / /home/runner/work/_temp/xrwarp-bot/node_modules
 [Paper-26.4] PASS 机器人进服 CiPaper264
-[Paper-26.4] PASS 首次进服落点：12:43:58 MSG [XrWarp] 你已在新世界安家，这里就是你的出生点。
-[Paper-26.4] PASS 首次进服坐标：-35.50 -60.00 49.50（非默认出生点，位于矩阵范围）
+[Paper-26.4] PASS 首次进服落点：13:11:56 MSG [XrWarp] 你已在新世界安家，这里就是你的出生点。
+[Paper-26.4] PASS 首次进服坐标：-1.50 -60.00 -44.50（非默认出生点，位于矩阵范围）
 [Paper-26.4] PASS 未显式授权 OP 的 /xrwarpadmin 拒绝
 [Paper-26.4] PASS 未显式授权 OP 的 /xrwarp send 拒绝
 [Paper-26.4] PASS 命令可见性（/xrwarp 用法提示）
-[Paper-26.4] PASS RTP 落点坐标变化：before=[-35.50 -60.00 49.50] after=[13.50 -60.00 -13.50]
+[Paper-26.4] PASS RTP 落点坐标变化：before=[-1.50 -60.00 -44.50] after=[54.50 -60.00 -29.50]
 [Paper-26.4] PASS 控制台/RCON 执行 xrwarpadmin status
-[Paper-26.4] PASS 控制台执行 xrwarpadmin reload：[12:44:12 INFO]: [XrWarp] 配置、点池、领地 provider、跨服通道已重载；storage 段修改需要重启
-[Paper-26.4] PASS 显式授权后 /xrwarp send 提交：12:44:14 MSG [XrWarp] 已把 CiPaper264 提交传送到 server-2
-===== [Folia-26.3] 启动真实服务端 (mc=26.3, port=38543, rcon=40177, player=CiFolia263) =====
-[Folia-26.3] PASS 插件加载/启用：[12:44:28 INFO]: [XrWarp] Enabling XrWarp v2.3.5
+[Paper-26.4] PASS 控制台执行 xrwarpadmin reload：[13:12:11 INFO]: [XrWarp] 配置、点池、领地 provider、跨服通道已重载；storage 段修改需要重启
+[Paper-26.4] PASS 显式授权后 /xrwarp send 提交：13:12:12 MSG [XrWarp] 已把 CiPaper264 提交传送到 server-2
+[Paper-26.4] 全部烟测项 PASS；日志 /home/runner/work/XrWarp/XrWarp/verification/logs/ci-server-matrix-20261223-131138/Paper-26.4-/
+===== [Folia-26.3] 启动真实服务端 (mc=26.3, port=40097, rcon=40039, player=CiFolia263) =====
+[Folia-26.3] PASS 插件加载/启用：[13:12:25 INFO]: [XrWarp] Enabling XrWarp v2.3.5
+[Folia-26.3] 机器人环境：v24.24.0 / /home/runner/work/_temp/xrwarp-bot/node_modules
 [Folia-26.3] PASS 机器人进服 CiFolia263
-[Folia-26.3] PASS 首次进服落点：12:44:31 MSG [XrWarp] 你已在新世界安家，这里就是你的出生点。
-[Folia-26.3] PASS 首次进服坐标：9.50 -60.00 -55.50（非默认出生点，位于矩阵范围）
+[Folia-26.3] PASS 首次进服落点：13:12:28 MSG [XrWarp] 你已在新世界安家，这里就是你的出生点。
+[Folia-26.3] PASS 首次进服坐标：50.50 -60.00 42.50（非默认出生点，位于矩阵范围）
 [Folia-26.3] PASS 未显式授权 OP 的 /xrwarpadmin 拒绝
 [Folia-26.3] PASS 未显式授权 OP 的 /xrwarp send 拒绝
 [Folia-26.3] PASS 命令可见性（/xrwarp 用法提示）
-[Folia-26.3] PASS RTP 落点坐标变化：before=[9.50 -60.00 -55.50] after=[-42.50 -60.00 8.50]
+[Folia-26.3] PASS RTP 落点坐标变化：before=[50.50 -60.00 42.50] after=[6.50 -60.00 13.50]
 [Folia-26.3] PASS 控制台/RCON 执行 xrwarpadmin status
-[Folia-26.3] PASS 控制台执行 xrwarpadmin reload：[12:44:39 INFO]: [XrWarp] 配置、点池、领地 provider、跨服通道已重载；storage 段修改需要重启
-[Folia-26.3] PASS 显式授权后 /xrwarp send 提交：12:44:41 MSG [XrWarp] 已把 CiFolia263 提交传送到 server-2
-CI 服务端矩阵全部 PASS（Paper 26.4-71 + Folia 26.3-31）；日志目录：/home/runner/work/XrWarp/XrWarp/verification/logs/ci-server-matrix-20261223-124339
+[Folia-26.3] PASS 控制台执行 xrwarpadmin reload：[13:12:36 INFO]: [XrWarp] 配置、点池、领地 provider、跨服通道已重载；storage 段修改需要重启
+[Folia-26.3] PASS 显式授权后 /xrwarp send 提交：13:12:38 MSG [XrWarp] 已把 CiFolia263 提交传送到 server-2
+[Folia-26.3] 全部烟测项 PASS；日志 /home/runner/work/XrWarp/XrWarp/verification/logs/ci-server-matrix-20261223-131138/Folia-26.3-/
+CI 服务端矩阵全部 PASS（Paper 26.4-71 + Folia 26.3-31）；日志目录：/home/runner/work/XrWarp/XrWarp/verification/logs/ci-server-matrix-20261223-131138
 
 ## Artifact 下载核验证据（cross-server-matrix-logs）
 XRW2-EVIDENCE redis-auth: strong_secret_connected=true hmac_sha256=true plaintext_absent=true forged_rejected=true wrong_key_rejected=true expired_rejected=true replay_rejected=true constant_time_compare=true
 XRW2-EVIDENCE redis-auth: weak_secret_cases=4 weak_secret_fail_closed=true local_proxy=true
-[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.044 s -- in com.xrwarp.network.RedisAuthHardeningTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.494 s -- in com.xrwarp.network.RedisAuthHardeningTest
 XRW2-EVIDENCE three-node: A_SUCCESS=1 B_CONNECT=1 HLD=1 RES_OK=1 RES_FAIL=0 audit=SUCCESS early_result=deferred duplicate=settled-once nonholder=rejected timeout=once
-[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.021 s -- in com.xrwarp.network.RedisBusRealServerTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.065 s -- in com.xrwarp.network.CrossServerThreeNodeTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.055 s -- in com.xrwarp.network.RedisBusRealServerTest
 [INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0
-跨服三节点与 Redis 安全验收矩阵 PASS；日志：verification/logs/cross-server-matrix-20261223-124308.log
+跨服三节点与 Redis 安全验收矩阵 PASS；日志：verification/logs/cross-server-matrix-20261223-131326.log
+
+## 过程说明
+- 早期 CI run 51335035003（main @ 2e436a5）与最终提交前 CI run 51337485100（main @ 273f2b0）均 9 作业 success；本文件记录最终发布提交 d9090d5 的 CI run。
+- 中间 CI run 51339982728 因共享 runner 下载 Maven 3.9.16 遇 Maven Central HTTP 429 失败，已在 d9090d5 为 mvnw 增加退避重试与 Apache 官方镜像回退（仍校验 SHA-512/SHA-256）；最终 run 全部通过。

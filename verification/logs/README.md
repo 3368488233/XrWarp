@@ -14,11 +14,11 @@
 - `r18-mysql-missing-args.log`：`-Dxrwarp.real.mysql.exclude=none -Dtest=MySqlRealServerTest test` 缺参数退出码 1，输出含必需/可选系统属性、示例命令与 CI 强制真实执行说明的 `IllegalStateException`。
 - `r18-storage-smoke.log`：真实 MySQL 8.4.7 与 MariaDB 10.11.20 存储冒烟均 `XRW2-EVIDENCE real-db: backend=mysql/mariadb schema=OK migration_revision=OK first_join=PENDING+DONE cross_server_audit=SUCCESS`、`Tests run: 1` PASS；CI 以 `mysql:8.4` 与 `mariadb:11.4` service 运行同一脚本。
 - `r18-claim-matrix.log`：真实 Paper 26.4-71 + WorldGuard 7.0.22 + WorldEdit 7.4.7-beta-01 矩阵 PASS（provider 可用、区域内 `rtp` 拒绝且坐标不变、删区后落点变化 23.35 格）；Lands/Towny/GriefPrevention/Residence/RedProtect 无真实矩阵、仅单元测试覆盖的边界已写入 README/VERIFICATION/REMEDIATION_REPORT。
-- `r18-ci-server-matrix.log`：官方固定 SHA-256 的 Paper 26.4-71 与 Folia 26.3-31 无头矩阵全 PASS（API 签名 3 项、插件加载、机器人进服、首次落点/坐标、未授权 OP 拒绝、命令可见性、RTP 落点变化、RCON/控制台 status、reload、授权 send）。
+- `r18-ci-server-matrix.log`：官方固定 SHA-256 的 Paper 26.4-71 与 Folia 26.3-31 无头矩阵全 PASS（API 签名 3 项、插件加载、机器人进服、首次落点/坐标、未授权 OP 拒绝、命令可见性、RTP 落点变化、RCON/控制台 status、reload、授权 send）。`run-ci-server-matrix.sh` 对权限探针/命令可见性最多 2 次 ×15 秒等待仍强制断言拒绝或提示消息，失败时归档服务端/机器人日志；`mvnw` 对 Maven Central 429 退避重试并回退 Apache 官方镜像（仍 SHA-512/SHA-256 校验）。
 - `r18-cross-server-matrix.log`：三节点跨服协议 + 真实 Redis 冒烟 `Tests run: 2` PASS，含 `XRW2-EVIDENCE three-node` 与 `redis-auth`（HMAC-SHA256、常量时间、伪造/错密钥/过期/重放拒绝、弱密钥 fail-closed）。
 - 最终可复现 JAR：`target/XrWarp-2.3.5.jar`，5,820,794 字节，SHA-256 `25728a46ec07122c77394dacdb3b2fadbf2c087714999fbbb93bb37d9db07dba`（Maven 3.10.0/JDK21、Maven 3.9.16/JDK21、mvnw 三次一致）。
-- `r18-github-actions-ci.txt`：GitHub Actions 真实 CI 运行 run `51335035003`（`main @ 2e436a5`）completed/success，9 作业全 success（四组 Verify & Security、`mcdata-repro`、`storage-smoke` 真实 MySQL 8.4 + MariaDB 11.4 service、`claim-matrix`、`server-matrix`、`cross-server-matrix`），12 artifacts；文件内摘录下载 artifact 核验的 storage/claim/server/cross-server 真实证据行。
-- `r18-github-actions-release.txt`：发布后补齐真实 tag 触发的 Release run 与三资产下载校验记录（不伪造）。
+- `r18-github-actions-ci.txt`：最终 GitHub Actions CI 运行 run `51340457199`（`main @ d9090d5`）completed/success，9 作业全 success（四组 Verify & Security、`mcdata-repro`、`storage-smoke` 真实 MySQL 8.4 + MariaDB 11.4 service、`claim-matrix`、`server-matrix`、`cross-server-matrix`），12 artifacts；文件内摘录下载 artifact 核验的 storage/claim/server/cross-server 真实证据行（含 Paper/Folia 完整 PASS 摘要）。
+- `r18-github-actions-release.txt`：真实 tag `v2.3.5`（对象 `cc7b8959…` → `d9090d5`）触发的 Release run `51341380325` completed/success，8 作业全 success，Release id `494616848`；三资产下载校验（JAR 5,820,794 字节 SHA-256 `25728a46…7dba`、source zip 7,782,493 字节 SHA-256 `eb0007ac…9b93`、`SHA256SUMS.txt` 173 字节）`sha256sum -c` 2 项 OK、JAR 与本地逐字节一致且许可证通过；同时如实记录前序失败 run 的修复提交。
 
 ## 历史轮 r17 门禁与矩阵日志（2026-12-23，保留追溯）
 
