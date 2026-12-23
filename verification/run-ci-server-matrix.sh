@@ -144,6 +144,25 @@ wait_file_grep_count() {
   return 1
 }
 
+send_and_wait() {
+  local cmd="$1" pattern="$2" min="$3"
+  printf '%s\n' "$cmd" >> "$cmd_file"
+  local attempt
+  for attempt in 1 2; do
+    if wait_file_grep_count "$bot_log" "$pattern" "$min" 15; then return 0; fi
+    if [ "$attempt" = "1" ]; then
+      printf '%s\n' "$cmd" >> "$cmd_file"
+    fi
+  done
+  return 1
+}
+
+archive_run_logs() {
+  mkdir -p "$LOG_ROOT/$slug"
+  cp "$server_log" "$bot_log" "$work/events.log" "$LOG_ROOT/$slug/" 2>/dev/null || true
+  cp "$work/op.txt" "$LOG_ROOT/$slug/" 2>/dev/null || true
+}
+
 write_configs() {
   local work="$1"
   python3 - "$ROOT/src/main/resources/config.yml" "$ROOT/src/main/resources/worlds.yml" "$work/plugins/XrWarp/config.yml" "$work/plugins/XrWarp/worlds.yml" <<'PY'
@@ -321,28 +340,27 @@ PY
   echo "[${label}] PASS 首次进服落点：$(grep -F '你已在新世界安家' "$bot_log" | tail -1)" | tee -a "$SUMMARY"
   echo "[${label}] PASS 首次进服坐标：${join_pos}（非默认出生点，位于矩阵范围）" | tee -a "$SUMMARY"
 
-  local admin_before; admin_before="$(wc -l < "$bot_log")"
-  printf '/xrwarpadmin status\n' >> "$cmd_file"
-  if ! wait_file_grep_count "$bot_log" '你没有管理权限' 1 12; then
+  if ! send_and_wait "/xrwarpadmin status" '你没有管理权限' 1; then
     echo "[${label}] FAIL 未显式授予 xrwarp.admin 的 OP 未被拒绝" | tee -a "$SUMMARY"
     tail -15 "$bot_log" >&2 || true
+    archive_run_logs
     return 1
   fi
   echo "[${label}] PASS 未显式授权 OP 的 /xrwarpadmin 拒绝" | tee -a "$SUMMARY"
 
-  printf '/xrwarp send %s server-2\n' "$player" >> "$cmd_file"
-  if ! wait_file_grep_count "$bot_log" '没有跨服传送权限' 1 12; then
-    echo "[${label}] FAIL 未显式授权 OP 的 /xrwarp send 未被拒绝" | tee -a "$SUMMARY"
+  if ! send_and_wait "/xrwarp send ${player} server-2" '没有跨服传送权限' 1; then
+    echo "[${label}] FAIL 未显式授予 xrwarp send 的 OP 未被拒绝" | tee -a "$SUMMARY"
     tail -15 "$bot_log" >&2 || true
+    archive_run_logs
     return 1
   fi
   echo "[${label}] PASS 未显式授权 OP 的 /xrwarp send 拒绝" | tee -a "$SUMMARY"
 
   local usage_before; usage_before="$(grep -Fc '随机传送；' "$bot_log" 2>/dev/null || true)"
-  printf '/xrwarp\n' >> "$cmd_file"
-  if ! wait_file_grep_count "$bot_log" '随机传送；' $((usage_before + 1)) 12; then
+  if ! send_and_wait "/xrwarp" '随机传送；' $((usage_before + 1)); then
     echo "[${label}] FAIL /xrwarp 用法提示不可见" | tee -a "$SUMMARY"
     tail -20 "$bot_log" >&2 || true
+    archive_run_logs
     return 1
   fi
   echo "[${label}] PASS 命令可见性（/xrwarp 用法提示）" | tee -a "$SUMMARY"
