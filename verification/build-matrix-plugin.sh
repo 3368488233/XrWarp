@@ -33,7 +33,13 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 M2_REPO="${XRS_M2_REPO:-$HOME/.m2/repository}"
 M2_CP="$(find "$M2_REPO" -name '*.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar' 2>/dev/null | paste -sd: - || true)"
-CP="$PAPER_API_JAR:$XRWARP_JAR${M2_CP:+:$M2_CP}"
+# 真实 Paper 26 服务端 JAR 的 META-INF/libraries 内含 paper-api 所需完整 adventure 等传递依赖；
+# CI 无本机旧缓存时以该目录补齐 classpath，避免 javac 因缺少 PlayerHeadObjectContents/ObjectContentsLike 失败。
+PAPER_LIBS_CP=""
+if [ -n "${XRS_PAPER_LIBS_DIR:-}" ] && [ -d "$XRS_PAPER_LIBS_DIR" ]; then
+  PAPER_LIBS_CP="$(find "$XRS_PAPER_LIBS_DIR" -name '*.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar' 2>/dev/null | paste -sd: - || true)"
+fi
+CP="$PAPER_API_JAR:$XRWARP_JAR${PAPER_LIBS_CP:+:$PAPER_LIBS_CP}${M2_CP:+:$M2_CP}"
 "$JAVAC_BIN" -encoding UTF-8 -cp "$CP" -d "$TMP/classes" \
   "$SRC_DIR/src/matrix/MatrixGrantPlugin.java"
 cp "$SRC_DIR/plugin.yml" "$TMP/classes/plugin.yml"

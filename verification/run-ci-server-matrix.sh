@@ -96,8 +96,11 @@ fi
 PAPER_API_EXTRACT="$WORK_ROOT/paper-api-real.jar"
 API_ENTRY="$(unzip -Z1 "$PAPER_JAR" | grep -E '^META-INF/libraries/io/papermc/paper/paper-api/[^/]+/paper-api-[^/]+\.jar$' | head -1)"
 unzip -p "$PAPER_JAR" "$API_ENTRY" > "$PAPER_API_EXTRACT"
+PAPER_LIBS_EXTRACT="$WORK_ROOT/paper-libs"
+mkdir -p "$PAPER_LIBS_EXTRACT"
+unzip -q -o "$PAPER_JAR" 'META-INF/libraries/*' -d "$PAPER_LIBS_EXTRACT" || true
 MATRIX_PLUGIN_JAR="$WORK_ROOT/MatrixGrant-built.jar"
-XRS_PAPER_API_JAR="$PAPER_API_EXTRACT" XRS_XRWARP_JAR="$JAR" bash "$ROOT/verification/build-matrix-plugin.sh" "$MATRIX_PLUGIN_JAR" >/dev/null
+XRS_PAPER_API_JAR="$PAPER_API_EXTRACT" XRS_PAPER_LIBS_DIR="$PAPER_LIBS_EXTRACT/META-INF/libraries" XRS_XRWARP_JAR="$JAR" bash "$ROOT/verification/build-matrix-plugin.sh" "$MATRIX_PLUGIN_JAR" >/dev/null
 
 free_port() {
   python3 - <<'PY'
