@@ -37,36 +37,36 @@
 [INFO]  T E S T S
 [INFO] -------------------------------------------------------
 [INFO] Running com.xrwarp.ApiGuardTest
-[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.440 s -- in com.xrwarp.ApiGuardTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.300 s -- in com.xrwarp.ApiGuardTest
 [INFO] Running com.xrwarp.ArchitectureGuardTest
-[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.349 s -- in com.xrwarp.ArchitectureGuardTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.347 s -- in com.xrwarp.ArchitectureGuardTest
 [INFO] Running com.xrwarp.ConfigReloadFailureTest
-[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.095 s -- in com.xrwarp.ConfigReloadFailureTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.105 s -- in com.xrwarp.ConfigReloadFailureTest
 [INFO] Running com.xrwarp.DependencyLockTest
-[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.321 s -- in com.xrwarp.DependencyLockTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.317 s -- in com.xrwarp.DependencyLockTest
 [INFO] Running com.xrwarp.LicenseNoticeTest
 [INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.011 s -- in com.xrwarp.LicenseNoticeTest
 [INFO] Running com.xrwarp.PluginConfigFilesTest
-[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.126 s -- in com.xrwarp.PluginConfigFilesTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.127 s -- in com.xrwarp.PluginConfigFilesTest
 [INFO] Running com.xrwarp.PluginStartupLifecycleTest
 SLF4J: No SLF4J providers were found.
 SLF4J: Defaulting to no-operation (NOP) logger implementation
 SLF4J: See https://www.slf4j.org/codes.html#noProviders for further details.
-[PluginStartupLifecycleTest] onEnable=1ms prepareBlocked=52ms prepareAtomicWrite=8ms writeDoneToMainCallback=1237ms releaseToMainCallback=1245ms
-[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.553 s -- in com.xrwarp.PluginStartupLifecycleTest
+[PluginStartupLifecycleTest] onEnable=1ms prepareBlocked=52ms prepareAtomicWrite=9ms writeDoneToMainCallback=1312ms releaseToMainCallback=1322ms
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.697 s -- in com.xrwarp.PluginStartupLifecycleTest
 [INFO] Running com.xrwarp.ShutdownDrainTest
 ERROR StatusLogger Log4j2 could not find a logging implementation. Please add log4j-core to the classpath. Using SimpleLogger to log to the console...
-[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.383 s -- in com.xrwarp.ShutdownDrainTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.371 s -- in com.xrwarp.ShutdownDrainTest
 [INFO] Running com.xrwarp.StartupMainThreadIoTest
 [INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.008 s -- in com.xrwarp.StartupMainThreadIoTest
 [INFO] Running com.xrwarp.StartupReadinessRaceTest
 [StartupReadinessRaceTest] corruptStartup readyFailed=true listeners=0
 [StartupReadinessRaceTest] slowStartup>5s enableMs=1 replayMs=29 listeners=21
-[INFO] Tests run: 10, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 6.708 s -- in com.xrwarp.StartupReadinessRaceTest
+[INFO] Tests run: 10, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 6.852 s -- in com.xrwarp.StartupReadinessRaceTest
 [INFO] Running com.xrwarp.animation.AnimationCameraControllerTest
-[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.077 s -- in com.xrwarp.animation.AnimationCameraControllerTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.067 s -- in com.xrwarp.animation.AnimationCameraControllerTest
 [INFO] Running com.xrwarp.animation.AnimationLifecycleTest
-[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.258 s -- in com.xrwarp.animation.AnimationLifecycleTest
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.238 s -- in com.xrwarp.animation.AnimationLifecycleTest
 [INFO] Running com.xrwarp.animation.AnimationMathTest
 [通过] clamp 负数归零
 [通过] clamp 中间值保留
@@ -115,7 +115,7 @@ ERROR StatusLogger Log4j2 could not find a logging implementation. Please add lo
 [通过] 包相机相对移动超 7.5 格改重建假相机
 [通过] 包相机相对移动负向超限同样改重建假相机
 通过 46 项，失败 0 项
-[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.014 s -- in com.xrwarp.animation.AnimationMathTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.011 s -- in com.xrwarp.animation.AnimationMathTest
 [INFO] Running com.xrwarp.animation.AnimationRecoveryStoreTest
 [通过] 空表读取成功
 [通过] 空表大小为零
@@ -145,9 +145,9 @@ ERROR StatusLogger Log4j2 could not find a logging implementation. Please add lo
 [通过] 深层文件存在
 [通过] 清空后不留数据行
 AnimationRecoveryStoreTest 通过 27 项，失败 0 项
-[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.006 s -- in com.xrwarp.animation.AnimationRecoveryStoreTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.005 s -- in com.xrwarp.animation.AnimationRecoveryStoreTest
 [INFO] Running com.xrwarp.animation.MainThreadIoAffinityTest
-[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.346 s -- in com.xrwarp.animation.MainThreadIoAffinityTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.343 s -- in com.xrwarp.animation.MainThreadIoAffinityTest
 [INFO] Running com.xrwarp.animation.camera.CameraPlannerTest
 [通过] AUTO 无 PE 用真实相机
 [通过] AUTO 有 PE 用包相机
@@ -167,9 +167,9 @@ AnimationRecoveryStoreTest 通过 27 项，失败 0 项
 [INFO] Running com.xrwarp.animation.camera.NmsVersionAdapterTest
 [INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.001 s -- in com.xrwarp.animation.camera.NmsVersionAdapterTest
 [INFO] Running com.xrwarp.api.TeleportEventsTest
-[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.006 s -- in com.xrwarp.api.TeleportEventsTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.005 s -- in com.xrwarp.api.TeleportEventsTest
 [INFO] Running com.xrwarp.claim.ClaimProvidersFailClosedTest
-Dec 23, 2026 11:40:37 AM com.xrwarp.util.CatchLog suppressed
+Dec 23, 2026 12:09:36 PM com.xrwarp.util.CatchLog suppressed
 WARNING: [限流日志] WorldGuardProvider#可选兼容或清理路径 可选路径已隔离：NullPointerException: Cannot invoke "java.lang.Class.getMethod(String, java.lang.Class[])" because "clazz" is null
 java.lang.NullPointerException: Cannot invoke "java.lang.Class.getMethod(String, java.lang.Class[])" because "clazz" is null
 	at com.xrwarp.claim.provider.WorldGuardProvider.container(WorldGuardProvider.java:50)
@@ -251,11 +251,11 @@ java.lang.NullPointerException: Cannot invoke "java.lang.Class.getMethod(String,
 	at org.apache.maven.surefire.booter.ForkedBooter.run(ForkedBooter.java:507)
 	at org.apache.maven.surefire.booter.ForkedBooter.main(ForkedBooter.java:495)
 
-[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.081 s -- in com.xrwarp.claim.ClaimProvidersFailClosedTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.079 s -- in com.xrwarp.claim.ClaimProvidersFailClosedTest
 [INFO] Running com.xrwarp.claim.ClaimRegistryTest
-[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.025 s -- in com.xrwarp.claim.ClaimRegistryTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.028 s -- in com.xrwarp.claim.ClaimRegistryTest
 [INFO] Running com.xrwarp.claim.provider.ClaimProviderModernApiTest
-[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.017 s -- in com.xrwarp.claim.provider.ClaimProviderModernApiTest
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.018 s -- in com.xrwarp.claim.provider.ClaimProviderModernApiTest
 [INFO] Running com.xrwarp.claim.provider.ReflectStrictTest
 [通过] 正常无参方法返回结果
 [通过] 缺失方法返回 null
@@ -270,29 +270,29 @@ java.lang.NullPointerException: Cannot invoke "java.lang.Class.getMethod(String,
 通过 10 项，失败 0 项
 [INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.002 s -- in com.xrwarp.claim.provider.ReflectStrictTest
 [INFO] Running com.xrwarp.claim.provider.WorldGuardProviderTest
-[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.005 s -- in com.xrwarp.claim.provider.WorldGuardProviderTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.004 s -- in com.xrwarp.claim.provider.WorldGuardProviderTest
 [INFO] Running com.xrwarp.command.AdminClearAsyncTest
-[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.212 s -- in com.xrwarp.command.AdminClearAsyncTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.201 s -- in com.xrwarp.command.AdminClearAsyncTest
 [INFO] Running com.xrwarp.command.AdminCommandJournalTest
-Dec 23, 2026 11:40:37 AM com.xrwarp.module.PaidRtpJournal resolveManually
+Dec 23, 2026 12:09:36 PM com.xrwarp.module.PaidRtpJournal resolveManually
 INFO: 收费 RTP 记录经人工核验终结：op-journal-cli-1 BEGIN -> SUCCESS 说明=人工核验已到账
-[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.013 s -- in com.xrwarp.command.AdminCommandJournalTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.015 s -- in com.xrwarp.command.AdminCommandJournalTest
 [INFO] Running com.xrwarp.command.CommandPermissionTest
-[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.023 s -- in com.xrwarp.command.CommandPermissionTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.026 s -- in com.xrwarp.command.CommandPermissionTest
 [INFO] Running com.xrwarp.command.CommandTabTest
-[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.004 s -- in com.xrwarp.command.CommandTabTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.003 s -- in com.xrwarp.command.CommandTabTest
 [INFO] Running com.xrwarp.command.PaperCommandBridgeTest
 [INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.016 s -- in com.xrwarp.command.PaperCommandBridgeTest
 [INFO] Running com.xrwarp.command.XrWarpCommandTest
-[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.038 s -- in com.xrwarp.command.XrWarpCommandTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.026 s -- in com.xrwarp.command.XrWarpCommandTest
 [INFO] Running com.xrwarp.config.ConfigExtensionsTest
-[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.084 s -- in com.xrwarp.config.ConfigExtensionsTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.066 s -- in com.xrwarp.config.ConfigExtensionsTest
 [INFO] Running com.xrwarp.config.ConfigLayoutAndPricingTest
-[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.033 s -- in com.xrwarp.config.ConfigLayoutAndPricingTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.032 s -- in com.xrwarp.config.ConfigLayoutAndPricingTest
 [INFO] Running com.xrwarp.config.ConfigSecondsAndShapeTest
-[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.121 s -- in com.xrwarp.config.ConfigSecondsAndShapeTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.137 s -- in com.xrwarp.config.ConfigSecondsAndShapeTest
 [INFO] Running com.xrwarp.config.ConfigSnapshotTest
-[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.025 s -- in com.xrwarp.config.ConfigSnapshotTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.017 s -- in com.xrwarp.config.ConfigSnapshotTest
 [INFO] Running com.xrwarp.config.ConfigTest
 [通过] join 模块默认开启
 [通过] rtp 模块默认开启
@@ -388,7 +388,7 @@ INFO: 收费 RTP 记录经人工核验终结：op-journal-cli-1 BEGIN -> SUCCESS
 [通过] 存储默认时区 UTC
 [通过] IANA 时区原样保留
 [通过] GMT 偏移时区原样保留
-Dec 23, 2026 11:40:37 AM com.xrwarp.config.NetworkSettingsLoader sqlTimezone
+Dec 23, 2026 12:09:37 PM com.xrwarp.config.NetworkSettingsLoader sqlTimezone
 WARNING: storage.sql.server-timezone 非法，已回退 UTC：Asia Shanghai
 [通过] 非法时区回退 UTC
 [通过] 跨服默认关闭
@@ -416,7 +416,7 @@ WARNING: storage.sql.server-timezone 非法，已回退 UTC：Asia Shanghai
 [通过] CMI 开关可读取
 [通过] CMI 总闸开、分闸全关时监听器不工作
 [通过] 跨世界 skip 解析（大小写不敏感）
-Dec 23, 2026 11:40:37 AM com.xrwarp.config.NetworkSettingsLoader integrations
+Dec 23, 2026 12:09:37 PM com.xrwarp.config.NetworkSettingsLoader integrations
 WARNING: integrations.cross-world 非法，已回退 arrival：乱填
 [通过] 非法跨世界值回退 arrival
 [通过] reload 前读到旧缓存
@@ -430,15 +430,15 @@ WARNING: integrations.cross-world 非法，已回退 arrival：乱填
 [通过] 第三方传送动画有中文注释
 [通过] 第三方传送门开关有中文注释
 通过 131 项，失败 0 项
-[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.157 s -- in com.xrwarp.config.ConfigTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.146 s -- in com.xrwarp.config.ConfigTest
 [INFO] Running com.xrwarp.config.WorldConfigFlatFormatTest
 [INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.053 s -- in com.xrwarp.config.WorldConfigFlatFormatTest
 [INFO] Running com.xrwarp.config.WorldConfigSplitTest
-[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.074 s -- in com.xrwarp.config.WorldConfigSplitTest
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.101 s -- in com.xrwarp.config.WorldConfigSplitTest
 [INFO] Running com.xrwarp.config.WorldFirstEntryConfigTest
-[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.028 s -- in com.xrwarp.config.WorldFirstEntryConfigTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.024 s -- in com.xrwarp.config.WorldFirstEntryConfigTest
 [INFO] Running com.xrwarp.economy.EconomyBridgeTest
-Dec 23, 2026 11:40:38 AM com.xrwarp.util.CatchLog suppressed
+Dec 23, 2026 12:09:37 PM com.xrwarp.util.CatchLog suppressed
 WARNING: [限流日志] EconomyBridge#可选回执字段读取 可选路径已隔离：InvocationTargetException
 java.lang.reflect.InvocationTargetException
 	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
@@ -523,7 +523,7 @@ Caused by: java.lang.IllegalStateException: tx
 	at com.xrwarp.economy.EconomyBridgeTest$TxThrowResponse.getTransactionId(EconomyBridgeTest.java:310)
 	... 78 more
 
-[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.040 s -- in com.xrwarp.economy.EconomyBridgeTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.058 s -- in com.xrwarp.economy.EconomyBridgeTest
 [INFO] Running com.xrwarp.integration.IntegrationTest
 [通过] CMI 帧识别为 CMI
 [通过] CMI 子包识别为 CMI
@@ -574,9 +574,9 @@ Caused by: java.lang.IllegalStateException: tx
 [通过] null 配置不接管
 [通过] null 来源不接管
 通过 48 项，失败 0 项
-[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.017 s -- in com.xrwarp.integration.IntegrationTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.018 s -- in com.xrwarp.integration.IntegrationTest
 [INFO] Running com.xrwarp.integration.TeleportTakeoverTest
-[INFO] Tests run: 11, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.136 s -- in com.xrwarp.integration.TeleportTakeoverTest
+[INFO] Tests run: 11, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.130 s -- in com.xrwarp.integration.TeleportTakeoverTest
 [INFO] Running com.xrwarp.model.FirstJoinPlanTest
 [通过] 新建计划在有效期内
 [通过] 计划在 TTL 边界有效
@@ -603,64 +603,64 @@ Caused by: java.lang.IllegalStateException: tx
 [通过] NaN 记录非法
 [通过] 俯仰越界记录非法
 通过 24 项，失败 0 项
-[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.002 s -- in com.xrwarp.model.FirstJoinPlanTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.001 s -- in com.xrwarp.model.FirstJoinPlanTest
 [INFO] Running com.xrwarp.module.DelayedRtpLandingRecheckTest
-[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.149 s -- in com.xrwarp.module.DelayedRtpLandingRecheckTest
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.138 s -- in com.xrwarp.module.DelayedRtpLandingRecheckTest
 [INFO] Running com.xrwarp.module.FirstJoinServiceTest
-Dec 23, 2026 11:40:38 AM com.xrwarp.store.Database open
-INFO: 存储后端已连接：H2 文件 /tmp/xrwarp-test-10320066787518464248/data/xrwarp，表前缀=fj_
-Dec 23, 2026 11:40:38 AM com.xrwarp.store.FirstJoinStore load
-INFO: 首次进服记录按 UUID 查询（不预载全表），后端=H2 文件 /tmp/xrwarp-test-10320066787518464248/data/xrwarp，当前记录=0 条，读缓存上限=4096 TTL=300000ms
-Dec 23, 2026 11:40:38 AM com.xrwarp.store.Database open
-INFO: 存储后端已连接：H2 文件 /tmp/xrwarp-test-16168012267470225753/data/xrwarp，表前缀=fj_
-Dec 23, 2026 11:40:38 AM com.xrwarp.store.FirstJoinStore load
-INFO: 首次进服记录按 UUID 查询（不预载全表），后端=H2 文件 /tmp/xrwarp-test-16168012267470225753/data/xrwarp，当前记录=0 条，读缓存上限=4096 TTL=300000ms
-Dec 23, 2026 11:40:38 AM com.xrwarp.store.Database open
-INFO: 存储后端已连接：H2 文件 /tmp/xrwarp-test-16292592504876325300/data/xrwarp，表前缀=fj_
-Dec 23, 2026 11:40:38 AM com.xrwarp.store.FirstJoinStore load
-INFO: 首次进服记录按 UUID 查询（不预载全表），后端=H2 文件 /tmp/xrwarp-test-16292592504876325300/data/xrwarp，当前记录=0 条，读缓存上限=4096 TTL=300000ms
-Dec 23, 2026 11:40:43 AM com.xrwarp.store.Database open
-INFO: 存储后端已连接：H2 文件 /tmp/xrwarp-test-14071494358334739623/data/xrwarp，表前缀=fj_
-Dec 23, 2026 11:40:43 AM com.xrwarp.store.FirstJoinStore load
-INFO: 首次进服记录按 UUID 查询（不预载全表），后端=H2 文件 /tmp/xrwarp-test-14071494358334739623/data/xrwarp，当前记录=0 条，读缓存上限=4096 TTL=300000ms
-Dec 23, 2026 11:40:43 AM com.xrwarp.store.Database open
-INFO: 存储后端已连接：H2 文件 /tmp/xrwarp-test-5947903848765009751/data/xrwarp，表前缀=fj_
-Dec 23, 2026 11:40:43 AM com.xrwarp.store.FirstJoinStore load
-INFO: 首次进服记录按 UUID 查询（不预载全表），后端=H2 文件 /tmp/xrwarp-test-5947903848765009751/data/xrwarp，当前记录=0 条，读缓存上限=4096 TTL=300000ms
-Dec 23, 2026 11:40:43 AM com.xrwarp.store.Database open
-INFO: 存储后端已连接：H2 文件 /tmp/xrwarp-test-5074815432236242075/data/xrwarp，表前缀=fj_
-Dec 23, 2026 11:40:43 AM com.xrwarp.store.FirstJoinStore load
-INFO: 首次进服记录按 UUID 查询（不预载全表），后端=H2 文件 /tmp/xrwarp-test-5074815432236242075/data/xrwarp，当前记录=0 条，读缓存上限=4096 TTL=300000ms
-[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 4.971 s -- in com.xrwarp.module.FirstJoinServiceTest
+Dec 23, 2026 12:09:37 PM com.xrwarp.store.Database open
+INFO: 存储后端已连接：H2 文件 /tmp/xrwarp-test-11080971356993195782/data/xrwarp，表前缀=fj_
+Dec 23, 2026 12:09:37 PM com.xrwarp.store.FirstJoinStore load
+INFO: 首次进服记录按 UUID 查询（不预载全表），后端=H2 文件 /tmp/xrwarp-test-11080971356993195782/data/xrwarp，当前记录=0 条，读缓存上限=4096 TTL=300000ms
+Dec 23, 2026 12:09:38 PM com.xrwarp.store.Database open
+INFO: 存储后端已连接：H2 文件 /tmp/xrwarp-test-10660264698261294197/data/xrwarp，表前缀=fj_
+Dec 23, 2026 12:09:38 PM com.xrwarp.store.FirstJoinStore load
+INFO: 首次进服记录按 UUID 查询（不预载全表），后端=H2 文件 /tmp/xrwarp-test-10660264698261294197/data/xrwarp，当前记录=0 条，读缓存上限=4096 TTL=300000ms
+Dec 23, 2026 12:09:38 PM com.xrwarp.store.Database open
+INFO: 存储后端已连接：H2 文件 /tmp/xrwarp-test-10198865489510207975/data/xrwarp，表前缀=fj_
+Dec 23, 2026 12:09:38 PM com.xrwarp.store.FirstJoinStore load
+INFO: 首次进服记录按 UUID 查询（不预载全表），后端=H2 文件 /tmp/xrwarp-test-10198865489510207975/data/xrwarp，当前记录=0 条，读缓存上限=4096 TTL=300000ms
+Dec 23, 2026 12:09:42 PM com.xrwarp.store.Database open
+INFO: 存储后端已连接：H2 文件 /tmp/xrwarp-test-16157646277442670624/data/xrwarp，表前缀=fj_
+Dec 23, 2026 12:09:42 PM com.xrwarp.store.FirstJoinStore load
+INFO: 首次进服记录按 UUID 查询（不预载全表），后端=H2 文件 /tmp/xrwarp-test-16157646277442670624/data/xrwarp，当前记录=0 条，读缓存上限=4096 TTL=300000ms
+Dec 23, 2026 12:09:42 PM com.xrwarp.store.Database open
+INFO: 存储后端已连接：H2 文件 /tmp/xrwarp-test-9747005145240180478/data/xrwarp，表前缀=fj_
+Dec 23, 2026 12:09:42 PM com.xrwarp.store.FirstJoinStore load
+INFO: 首次进服记录按 UUID 查询（不预载全表），后端=H2 文件 /tmp/xrwarp-test-9747005145240180478/data/xrwarp，当前记录=0 条，读缓存上限=4096 TTL=300000ms
+Dec 23, 2026 12:09:42 PM com.xrwarp.store.Database open
+INFO: 存储后端已连接：H2 文件 /tmp/xrwarp-test-15626055350778709335/data/xrwarp，表前缀=fj_
+Dec 23, 2026 12:09:42 PM com.xrwarp.store.FirstJoinStore load
+INFO: 首次进服记录按 UUID 查询（不预载全表），后端=H2 文件 /tmp/xrwarp-test-15626055350778709335/data/xrwarp，当前记录=0 条，读缓存上限=4096 TTL=300000ms
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 4.973 s -- in com.xrwarp.module.FirstJoinServiceTest
 [INFO] Running com.xrwarp.module.PaidRtpCrashRecoveryTest
-[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.514 s -- in com.xrwarp.module.PaidRtpCrashRecoveryTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.512 s -- in com.xrwarp.module.PaidRtpCrashRecoveryTest
 [INFO] Running com.xrwarp.module.PaidRtpRecoveryThreadAffinityTest
-[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.398 s -- in com.xrwarp.module.PaidRtpRecoveryThreadAffinityTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.399 s -- in com.xrwarp.module.PaidRtpRecoveryThreadAffinityTest
 [INFO] Running com.xrwarp.module.PaidRtpWithdrawUnknownTest
-[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.893 s -- in com.xrwarp.module.PaidRtpWithdrawUnknownTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.023 s -- in com.xrwarp.module.PaidRtpWithdrawUnknownTest
 [INFO] Running com.xrwarp.module.RtpFinalAuthorizationTest
-[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.154 s -- in com.xrwarp.module.RtpFinalAuthorizationTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.151 s -- in com.xrwarp.module.RtpFinalAuthorizationTest
 [INFO] Running com.xrwarp.module.TeleportCountdownServiceTest
-[INFO] Tests run: 10, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.096 s -- in com.xrwarp.module.TeleportCountdownServiceTest
+[INFO] Tests run: 10, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.094 s -- in com.xrwarp.module.TeleportCountdownServiceTest
 [INFO] Running com.xrwarp.module.TeleportServiceTest
-[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.073 s -- in com.xrwarp.module.TeleportServiceTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.072 s -- in com.xrwarp.module.TeleportServiceTest
 [INFO] Running com.xrwarp.module.WorldFirstEntryServiceTest
-[INFO] Tests run: 17, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 5.190 s -- in com.xrwarp.module.WorldFirstEntryServiceTest
+[INFO] Tests run: 17, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 5.243 s -- in com.xrwarp.module.WorldFirstEntryServiceTest
 [INFO] Running com.xrwarp.network.CrossServerBukkitPathTest
-[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.097 s -- in com.xrwarp.network.CrossServerBukkitPathTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.413 s -- in com.xrwarp.network.CrossServerBukkitPathTest
 [INFO] Running com.xrwarp.network.CrossServerServiceProtocolTest
-[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.180 s -- in com.xrwarp.network.CrossServerServiceProtocolTest
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.170 s -- in com.xrwarp.network.CrossServerServiceProtocolTest
 [INFO] Running com.xrwarp.network.CrossServerThreeNodeTest
 XRW2-EVIDENCE three-node: A_SUCCESS=1 B_CONNECT=1 HLD=1 RES_OK=1 RES_FAIL=0 audit=SUCCESS early_result=deferred duplicate=settled-once nonholder=rejected timeout=once
-[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.073 s -- in com.xrwarp.network.CrossServerThreeNodeTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.112 s -- in com.xrwarp.network.CrossServerThreeNodeTest
 [INFO] Running com.xrwarp.network.RedisAuthHardeningTest
 XRW2-EVIDENCE redis-auth: strong_secret_connected=true hmac_sha256=true plaintext_absent=true forged_rejected=true wrong_key_rejected=true expired_rejected=true replay_rejected=true constant_time_compare=true
 XRW2-EVIDENCE redis-auth: weak_secret_cases=4 weak_secret_fail_closed=true local_proxy=true
-[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.073 s -- in com.xrwarp.network.RedisAuthHardeningTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.095 s -- in com.xrwarp.network.RedisAuthHardeningTest
 [INFO] Running com.xrwarp.network.RedisFailClosedTest
-[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.371 s -- in com.xrwarp.network.RedisFailClosedTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.366 s -- in com.xrwarp.network.RedisFailClosedTest
 [INFO] Running com.xrwarp.network.RedisTlsAndAclTest
-Dec 23, 2026 11:40:52 AM com.xrwarp.network.RedisBus enterFailClosed
+Dec 23, 2026 12:09:52 PM com.xrwarp.network.RedisBus enterFailClosed
 WARNING: Redis 订阅连接认证/配置应答校验失败，已按 fail-closed 停止重试并禁用跨服发送：Redis 错误应答：WRONGPASS invalid username-password pair
 com.xrwarp.network.RedisBus$RedisReplyException: Redis 错误应答：WRONGPASS invalid username-password pair
 	at com.xrwarp.network.RedisBus$Resp.read(RedisBus.java:344)
@@ -669,29 +669,27 @@ com.xrwarp.network.RedisBus$RedisReplyException: Redis 错误应答：WRONGPASS 
 	at com.xrwarp.network.RedisBus.lambda$start$2(RedisBus.java:87)
 	at java.base/java.lang.Thread.run(Thread.java:840)
 
-Dec 23, 2026 11:40:52 AM com.xrwarp.network.RedisBus subscribeLoop
-WARNING: Redis 连接断开，3 秒后重试：Remote host terminated the handshake
-Dec 23, 2026 11:40:52 AM com.xrwarp.network.RedisBus start
+Dec 23, 2026 12:09:52 PM com.xrwarp.network.RedisBus start
 WARNING: Redis ACL 用户名已配置但密码为空，拒绝连接（fail-closed）
-[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.265 s -- in com.xrwarp.network.RedisTlsAndAclTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.258 s -- in com.xrwarp.network.RedisTlsAndAclTest
 [INFO] Running com.xrwarp.random.AsyncBukkitApiGuardTest
-[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.053 s -- in com.xrwarp.random.AsyncBukkitApiGuardTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.048 s -- in com.xrwarp.random.AsyncBukkitApiGuardTest
 [INFO] Running com.xrwarp.random.AsyncWorldLookupProbeTest
-[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.019 s -- in com.xrwarp.random.AsyncWorldLookupProbeTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.018 s -- in com.xrwarp.random.AsyncWorldLookupProbeTest
 [INFO] Running com.xrwarp.random.BadSpotLedgerTtlTest
-Dec 23, 2026 11:40:55 AM com.xrwarp.random.BadSpotLedger load
+Dec 23, 2026 12:09:55 PM com.xrwarp.random.BadSpotLedger load
 INFO: 坏点记忆已载入 2400 条
-[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.270 s -- in com.xrwarp.random.BadSpotLedgerTtlTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.269 s -- in com.xrwarp.random.BadSpotLedgerTtlTest
 [INFO] Running com.xrwarp.random.DimensionSafetyTest
-[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.064 s -- in com.xrwarp.random.DimensionSafetyTest
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.061 s -- in com.xrwarp.random.DimensionSafetyTest
 [INFO] Running com.xrwarp.random.FastSpotLookupTest
-[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.050 s -- in com.xrwarp.random.FastSpotLookupTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.049 s -- in com.xrwarp.random.FastSpotLookupTest
 [INFO] Running com.xrwarp.random.FoliaRegionOwnershipTest
-[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.173 s -- in com.xrwarp.random.FoliaRegionOwnershipTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.168 s -- in com.xrwarp.random.FoliaRegionOwnershipTest
 [INFO] Running com.xrwarp.random.LedgerTest
 [通过] 标记后命中
 [通过] 不同区块不命中
-Dec 23, 2026 11:40:55 AM com.xrwarp.random.BadSpotLedger load
+Dec 23, 2026 12:09:55 PM com.xrwarp.random.BadSpotLedger load
 INFO: 坏点记忆已载入 2 条
 [通过] 重启后世界名含竖线仍可读
 [通过] 重启后普通世界可读
@@ -700,7 +698,7 @@ INFO: 坏点记忆已载入 2 条
 通过 6 项，失败 0 项
 [INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.003 s -- in com.xrwarp.random.LedgerTest
 [INFO] Running com.xrwarp.random.NewMechanicsTest
-[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.051 s -- in com.xrwarp.random.NewMechanicsTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.045 s -- in com.xrwarp.random.NewMechanicsTest
 [INFO] Running com.xrwarp.random.RtpEngineTest
 [通过] 圆形采样全部落在环内
 [通过] 圆形面积均匀均值合理
@@ -710,7 +708,7 @@ INFO: 坏点记忆已载入 2 条
 [通过] 方形中心空洞不命中
 [通过] 方形外点不命中
 [通过] 方形采样点全部自洽
-[通过] 方形面积均匀边缘分布（|x|≤R/2 为 50.1%）
+[通过] 方形面积均匀边缘分布（|x|≤R/2 为 50.3%）
 [通过] 圆环内边界命中
 [通过] 圆环外边界命中
 [通过] 圆环内侧拒绝
@@ -736,12 +734,12 @@ INFO: 坏点记忆已载入 2 条
 [通过] 权重最大为 1.0
 [通过] 权重减半
 [通过] 未列出的群系按 1.0
-基准：圆形采样 2602.5 万次/秒（38 ns/次），多边形采样 2702.5 万次/秒（37 ns/次）
+基准：圆形采样 2545.3 万次/秒（39 ns/次），多边形采样 2787.5 万次/秒（36 ns/次）
 [通过] 圆形采样吞吐 > 500 万次/秒（3 轮取最快）
 通过 35 项，失败 0 项
-[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.297 s -- in com.xrwarp.random.RtpEngineTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.309 s -- in com.xrwarp.random.RtpEngineTest
 [INFO] Running com.xrwarp.random.SafetyGateBoundaryTest
-[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.013 s -- in com.xrwarp.random.SafetyGateBoundaryTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.012 s -- in com.xrwarp.random.SafetyGateBoundaryTest
 [INFO] Running com.xrwarp.random.SafetyHeightTest
 [通过] 317 + 2 格 < 320 允许
 [通过] 318 + 2 格 = 320 拒绝
@@ -781,9 +779,9 @@ INFO: 坏点记忆已载入 2 条
 [通过] WorldGuard 多区域任一 blocked 即拒绝
 [通过] WorldGuard 空区域 id 放行
 通过 37 项，失败 0 项
-[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.001 s -- in com.xrwarp.random.SafetyHeightTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.004 s -- in com.xrwarp.random.SafetyHeightTest
 [INFO] Running com.xrwarp.random.SpotPoolConcurrencyTest
-[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.126 s -- in com.xrwarp.random.SpotPoolConcurrencyTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.138 s -- in com.xrwarp.random.SpotPoolConcurrencyTest
 [INFO] Running com.xrwarp.random.SpotPoolTest
 [通过] 入队后可取
 [通过] 取空返回 null
@@ -810,7 +808,7 @@ INFO: 坏点记忆已载入 2 条
 通过 22 项，失败 0 项
 [INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.353 s -- in com.xrwarp.random.SpotPoolTest
 [INFO] Running com.xrwarp.scheduler.ChunkTicketLeaseTest
-[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.002 s -- in com.xrwarp.scheduler.ChunkTicketLeaseTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.004 s -- in com.xrwarp.scheduler.ChunkTicketLeaseTest
 [INFO] Running com.xrwarp.store.DatabaseUrlTest
 [通过] 使用 mysql 协议
 [通过] IANA 时区原样拼接
@@ -822,94 +820,94 @@ INFO: 坏点记忆已载入 2 条
 [通过] 开启 SSL 时不再允许公钥检索
 [通过] GMT 偏移原样拼接
 DatabaseUrlTest 通过 9 项，失败 0 项
-[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.003 s -- in com.xrwarp.store.DatabaseUrlTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.004 s -- in com.xrwarp.store.DatabaseUrlTest
 [INFO] Running com.xrwarp.store.FirstJoinStoreMemoryTest
-FirstJoinStoreMemoryTest 准备 1,000,000 行耗时 4532 ms
-[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 4.603 s -- in com.xrwarp.store.FirstJoinStoreMemoryTest
+FirstJoinStoreMemoryTest 准备 1,000,000 行耗时 4601 ms
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 4.675 s -- in com.xrwarp.store.FirstJoinStoreMemoryTest
 [INFO] Running com.xrwarp.store.FirstJoinStoreTest
-Dec 23, 2026 11:41:00 AM com.xrwarp.store.Database open
-INFO: 存储后端已连接：H2 文件 /tmp/xrwarp-first-join-sql-test1373439796093171820/data/xrwarp，表前缀=test_first_
-Dec 23, 2026 11:41:00 AM com.xrwarp.store.FirstJoinStore load
-INFO: 首次进服记录按 UUID 查询（不预载全表），后端=H2 文件 /tmp/xrwarp-first-join-sql-test1373439796093171820/data/xrwarp，当前记录=0 条，读缓存上限=4096 TTL=300000ms
+Dec 23, 2026 12:10:01 PM com.xrwarp.store.Database open
+INFO: 存储后端已连接：H2 文件 /tmp/xrwarp-first-join-sql-test11215518312070085124/data/xrwarp，表前缀=test_first_
+Dec 23, 2026 12:10:01 PM com.xrwarp.store.FirstJoinStore load
+INFO: 首次进服记录按 UUID 查询（不预载全表），后端=H2 文件 /tmp/xrwarp-first-join-sql-test11215518312070085124/data/xrwarp，当前记录=0 条，读缓存上限=4096 TTL=300000ms
 [通过] 空表可载入
 [通过] 空表数量为 0
 [通过] PENDING 同步写入成功
 [通过] PENDING 可立即读取
-Dec 23, 2026 11:41:00 AM com.xrwarp.store.FirstJoinStore load
-INFO: 首次进服记录按 UUID 查询（不预载全表），后端=H2 文件 /tmp/xrwarp-first-join-sql-test1373439796093171820/data/xrwarp，当前记录=1 条，读缓存上限=4096 TTL=300000ms
+Dec 23, 2026 12:10:01 PM com.xrwarp.store.FirstJoinStore load
+INFO: 首次进服记录按 UUID 查询（不预载全表），后端=H2 文件 /tmp/xrwarp-first-join-sql-test11215518312070085124/data/xrwarp，当前记录=1 条，读缓存上限=4096 TTL=300000ms
 [通过] 重启后 PENDING 可读
 [通过] 重启后坐标一致
-Dec 23, 2026 11:41:00 AM com.xrwarp.store.FirstJoinStore load
-INFO: 首次进服记录按 UUID 查询（不预载全表），后端=H2 文件 /tmp/xrwarp-first-join-sql-test1373439796093171820/data/xrwarp，当前记录=1 条，读缓存上限=4096 TTL=300000ms
+Dec 23, 2026 12:10:01 PM com.xrwarp.store.FirstJoinStore load
+INFO: 首次进服记录按 UUID 查询（不预载全表），后端=H2 文件 /tmp/xrwarp-first-join-sql-test11215518312070085124/data/xrwarp，当前记录=1 条，读缓存上限=4096 TTL=300000ms
 [通过] DONE 异步写入可读
 [通过] 第二条记录写入
 [通过] 删除记录成功
-Dec 23, 2026 11:41:00 AM com.xrwarp.store.FirstJoinStore load
-INFO: 首次进服记录按 UUID 查询（不预载全表），后端=H2 文件 /tmp/xrwarp-first-join-sql-test1373439796093171820/data/xrwarp，当前记录=1 条，读缓存上限=4096 TTL=300000ms
+Dec 23, 2026 12:10:01 PM com.xrwarp.store.FirstJoinStore load
+INFO: 首次进服记录按 UUID 查询（不预载全表），后端=H2 文件 /tmp/xrwarp-first-join-sql-test11215518312070085124/data/xrwarp，当前记录=1 条，读缓存上限=4096 TTL=300000ms
 [通过] 删除后重启不复活
 [通过] 非法世界名拒绝写入
 [通过] 同 UUID 可覆盖
-Dec 23, 2026 11:41:00 AM com.xrwarp.store.FirstJoinStore load
-INFO: 首次进服记录按 UUID 查询（不预载全表），后端=H2 文件 /tmp/xrwarp-first-join-sql-test1373439796093171820/data/xrwarp，当前记录=2 条，读缓存上限=4096 TTL=300000ms
+Dec 23, 2026 12:10:01 PM com.xrwarp.store.FirstJoinStore load
+INFO: 首次进服记录按 UUID 查询（不预载全表），后端=H2 文件 /tmp/xrwarp-first-join-sql-test11215518312070085124/data/xrwarp，当前记录=2 条，读缓存上限=4096 TTL=300000ms
 [通过] 覆盖后重启仍为新值
-Dec 23, 2026 11:41:00 AM com.xrwarp.store.FirstJoinStore load
-INFO: 首次进服记录按 UUID 查询（不预载全表），后端=H2 文件 /tmp/xrwarp-first-join-sql-test1373439796093171820/data/xrwarp，当前记录=2 条，读缓存上限=4096 TTL=300000ms
+Dec 23, 2026 12:10:01 PM com.xrwarp.store.FirstJoinStore load
+INFO: 首次进服记录按 UUID 查询（不预载全表），后端=H2 文件 /tmp/xrwarp-first-join-sql-test11215518312070085124/data/xrwarp，当前记录=2 条，读缓存上限=4096 TTL=300000ms
 [通过] 并发测试存储可载入
-Dec 23, 2026 11:41:00 AM com.xrwarp.store.FirstJoinStore load
-INFO: 首次进服记录按 UUID 查询（不预载全表），后端=H2 文件 /tmp/xrwarp-first-join-sql-test1373439796093171820/data/xrwarp，当前记录=66 条，读缓存上限=4096 TTL=300000ms
+Dec 23, 2026 12:10:01 PM com.xrwarp.store.FirstJoinStore load
+INFO: 首次进服记录按 UUID 查询（不预载全表），后端=H2 文件 /tmp/xrwarp-first-join-sql-test11215518312070085124/data/xrwarp，当前记录=66 条，读缓存上限=4096 TTL=300000ms
 [通过] 并发 PENDING/DONE 最终为 DONE
 [通过] 并发后总数正确
-Dec 23, 2026 11:41:00 AM com.xrwarp.store.FirstJoinStore load
-INFO: 首次进服记录按 UUID 查询（不预载全表），后端=H2 文件 /tmp/xrwarp-first-join-sql-test1373439796093171820/data/xrwarp，当前记录=66 条，读缓存上限=4096 TTL=300000ms
+Dec 23, 2026 12:10:01 PM com.xrwarp.store.FirstJoinStore load
+INFO: 首次进服记录按 UUID 查询（不预载全表），后端=H2 文件 /tmp/xrwarp-first-join-sql-test11215518312070085124/data/xrwarp，当前记录=66 条，读缓存上限=4096 TTL=300000ms
 [通过] 竞态测试存储可载入
-Dec 23, 2026 11:41:00 AM com.xrwarp.store.FirstJoinStore load
-INFO: 首次进服记录按 UUID 查询（不预载全表），后端=H2 文件 /tmp/xrwarp-first-join-sql-test1373439796093171820/data/xrwarp，当前记录=106 条，读缓存上限=4096 TTL=300000ms
+Dec 23, 2026 12:10:01 PM com.xrwarp.store.FirstJoinStore load
+INFO: 首次进服记录按 UUID 查询（不预载全表），后端=H2 文件 /tmp/xrwarp-first-join-sql-test11215518312070085124/data/xrwarp，当前记录=106 条，读缓存上限=4096 TTL=300000ms
 [通过] 异步 DONE 不会复活已删除记录
 [通过] 新 PENDING 不得覆盖已 DONE 记录
-Dec 23, 2026 11:41:00 AM com.xrwarp.store.FirstJoinStore load
-INFO: 首次进服记录按 UUID 查询（不预载全表），后端=H2 文件 /tmp/xrwarp-first-join-sql-test1373439796093171820/data/xrwarp，当前记录=106 条，读缓存上限=4096 TTL=300000ms
+Dec 23, 2026 12:10:01 PM com.xrwarp.store.FirstJoinStore load
+INFO: 首次进服记录按 UUID 查询（不预载全表），后端=H2 文件 /tmp/xrwarp-first-join-sql-test11215518312070085124/data/xrwarp，当前记录=106 条，读缓存上限=4096 TTL=300000ms
 [通过] 迁移前存储可载入
-Dec 23, 2026 11:41:01 AM com.xrwarp.store.FirstJoinStore migrateLegacy
+Dec 23, 2026 12:10:01 PM com.xrwarp.store.FirstJoinStore migrateLegacy
 WARNING: 旧 first-join.tsv 有 1 行无效，已跳过
-Dec 23, 2026 11:41:01 AM com.xrwarp.store.FirstJoinStore migrateLegacy
+Dec 23, 2026 12:10:01 PM com.xrwarp.store.FirstJoinStore migrateLegacy
 INFO: 已从旧 first-join.tsv 迁移 1 条记录
 [通过] 旧 TSV 迁移一条
 [通过] 旧 TSV 记录可读
 [通过] 迁移后旧文件改名
 [通过] 重复迁移不重复写入
 通过 24 项，失败 0 项
-[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.070 s -- in com.xrwarp.store.FirstJoinStoreTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.068 s -- in com.xrwarp.store.FirstJoinStoreTest
 [INFO] Running com.xrwarp.store.InMemoryStorageTest
-[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.053 s -- in com.xrwarp.store.InMemoryStorageTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.049 s -- in com.xrwarp.store.InMemoryStorageTest
 [INFO] Running com.xrwarp.store.LegacyH2MigratorTest
-Dec 23, 2026 11:41:01 AM com.xrwarp.store.Database open
-INFO: 存储后端已连接：H2 文件 /tmp/xrwarp-legacy-corrupt-test18270001840263673013/data/xrwarp，表前缀=c_
-Dec 23, 2026 11:41:01 AM com.xrwarp.store.FirstJoinStore load
-INFO: 首次进服记录按 UUID 查询（不预载全表），后端=H2 文件 /tmp/xrwarp-legacy-corrupt-test18270001840263673013/data/xrwarp，当前记录=0 条，读缓存上限=4096 TTL=300000ms
-Dec 23, 2026 11:41:01 AM com.xrwarp.store.LegacyH2Migrator migrateAll
-WARNING: 旧 2.1 H2 迁移存在未导入项（原文件已保留）：扫描旧 H2 文件 1 个，导入 0 条，已存在跳过 0 条，无效 0 条，失败文件 1 个；xrwarp.mv.db：直接读取失败（Reading from file sun.nio.ch.FileChannelImpl@3dfd110d failed at 10 (length 10), read 10, remaining 8182 [2.3.232/1]），Recover 也失败（旧库中没有 xrwarp_anchor 或 xrwarp_first_join 表）；原文件保留，可先用旧 2.1 插件打开或手工备份
-Dec 23, 2026 11:41:01 AM com.xrwarp.store.Database open
-INFO: 存储后端已连接：H2 文件 /tmp/xrwarp-legacy-h2-test4451487638234690317/data/xrwarp，表前缀=u_
-Dec 23, 2026 11:41:01 AM com.xrwarp.store.FirstJoinStore load
-INFO: 首次进服记录按 UUID 查询（不预载全表），后端=H2 文件 /tmp/xrwarp-legacy-h2-test4451487638234690317/data/xrwarp，当前记录=0 条，读缓存上限=4096 TTL=300000ms
-Dec 23, 2026 11:41:01 AM com.xrwarp.store.LegacyH2Migrator migrateAll
+Dec 23, 2026 12:10:01 PM com.xrwarp.store.Database open
+INFO: 存储后端已连接：H2 文件 /tmp/xrwarp-legacy-corrupt-test13996132944398229529/data/xrwarp，表前缀=c_
+Dec 23, 2026 12:10:01 PM com.xrwarp.store.FirstJoinStore load
+INFO: 首次进服记录按 UUID 查询（不预载全表），后端=H2 文件 /tmp/xrwarp-legacy-corrupt-test13996132944398229529/data/xrwarp，当前记录=0 条，读缓存上限=4096 TTL=300000ms
+Dec 23, 2026 12:10:01 PM com.xrwarp.store.LegacyH2Migrator migrateAll
+WARNING: 旧 2.1 H2 迁移存在未导入项（原文件已保留）：扫描旧 H2 文件 1 个，导入 0 条，已存在跳过 0 条，无效 0 条，失败文件 1 个；xrwarp.mv.db：直接读取失败（Reading from file sun.nio.ch.FileChannelImpl@75806ef3 failed at 10 (length 10), read 10, remaining 8182 [2.3.232/1]），Recover 也失败（旧库中没有 xrwarp_anchor 或 xrwarp_first_join 表）；原文件保留，可先用旧 2.1 插件打开或手工备份
+Dec 23, 2026 12:10:01 PM com.xrwarp.store.Database open
+INFO: 存储后端已连接：H2 文件 /tmp/xrwarp-legacy-h2-test17596706849213024896/data/xrwarp，表前缀=u_
+Dec 23, 2026 12:10:01 PM com.xrwarp.store.FirstJoinStore load
+INFO: 首次进服记录按 UUID 查询（不预载全表），后端=H2 文件 /tmp/xrwarp-legacy-h2-test17596706849213024896/data/xrwarp，当前记录=0 条，读缓存上限=4096 TTL=300000ms
+Dec 23, 2026 12:10:01 PM com.xrwarp.store.LegacyH2Migrator migrateAll
 INFO: 旧 2.1 H2 迁移完成：扫描旧 H2 文件 1 个，导入 1 条，已存在跳过 1 条，无效 0 条，失败文件 0 个，导出备份 1 份
-Dec 23, 2026 11:41:01 AM com.xrwarp.store.LegacyH2Migrator relocateLegacyTargetIfNeeded
+Dec 23, 2026 12:10:01 PM com.xrwarp.store.LegacyH2Migrator relocateLegacyTargetIfNeeded
 INFO: 检测到 2.1 旧 H2 库位于当前目标路径，已改名为 xrwarp.mv.db.legacy-2.1.mv.db，稍后自动导入新库
-Dec 23, 2026 11:41:01 AM com.xrwarp.store.Database open
-INFO: 存储后端已连接：H2 文件 /tmp/xrwarp-legacy-target-test1671527855339240215/data/xrwarp，表前缀=box_
-Dec 23, 2026 11:41:01 AM com.xrwarp.store.FirstJoinStore load
-INFO: 首次进服记录按 UUID 查询（不预载全表），后端=H2 文件 /tmp/xrwarp-legacy-target-test1671527855339240215/data/xrwarp，当前记录=0 条，读缓存上限=4096 TTL=300000ms
-Dec 23, 2026 11:41:01 AM com.xrwarp.store.LegacyH2Migrator migrateAll
+Dec 23, 2026 12:10:01 PM com.xrwarp.store.Database open
+INFO: 存储后端已连接：H2 文件 /tmp/xrwarp-legacy-target-test11901707773239823786/data/xrwarp，表前缀=box_
+Dec 23, 2026 12:10:01 PM com.xrwarp.store.FirstJoinStore load
+INFO: 首次进服记录按 UUID 查询（不预载全表），后端=H2 文件 /tmp/xrwarp-legacy-target-test11901707773239823786/data/xrwarp，当前记录=0 条，读缓存上限=4096 TTL=300000ms
+Dec 23, 2026 12:10:01 PM com.xrwarp.store.LegacyH2Migrator migrateAll
 INFO: 旧 2.1 H2 迁移完成：扫描旧 H2 文件 1 个，导入 1 条，已存在跳过 0 条，无效 0 条，失败文件 0 个，导出备份 1 份
-[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.144 s -- in com.xrwarp.store.LegacyH2MigratorTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.133 s -- in com.xrwarp.store.LegacyH2MigratorTest
 [INFO] Running com.xrwarp.store.MainThreadStorageAffinityTest
-[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 10.53 s -- in com.xrwarp.store.MainThreadStorageAffinityTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 10.64 s -- in com.xrwarp.store.MainThreadStorageAffinityTest
 [INFO] Running com.xrwarp.store.MultiServerFirstJoinStoreTest
-[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.019 s -- in com.xrwarp.store.MultiServerFirstJoinStoreTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.154 s -- in com.xrwarp.store.MultiServerFirstJoinStoreTest
 [INFO] Running com.xrwarp.store.TransferRepositoryTest
-Dec 23, 2026 11:41:12 AM com.xrwarp.store.Database open
-INFO: 存储后端已连接：H2 文件 /tmp/xrwarp-transfer-test12031949268534741280/db/store，表前缀=test_transfer_
+Dec 23, 2026 12:10:13 PM com.xrwarp.store.Database open
+INFO: 存储后端已连接：H2 文件 /tmp/xrwarp-transfer-test1776439210725725305/db/store，表前缀=test_transfer_
 [通过] 审计存储可用
 [通过] 审计表行数正确
 [通过] 同一请求结果覆盖为 SUCCESS
@@ -918,13 +916,13 @@ INFO: 存储后端已连接：H2 文件 /tmp/xrwarp-transfer-test120319492685347
 [通过] 迟到记录可补全玩家 UUID
 [通过] 不可用仓库安全降级
 通过 7 项，失败 0 项
-[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.025 s -- in com.xrwarp.store.TransferRepositoryTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.034 s -- in com.xrwarp.store.TransferRepositoryTest
 [INFO] Running com.xrwarp.store.TransferRepositoryTransactionTest
-Dec 23, 2026 11:41:12 AM com.xrwarp.store.Database open
-INFO: 存储后端已连接：H2 文件 /tmp/xrwarp-transfer-tx9691666565071177296/db/store，表前缀=tx_transfer_
-[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.019 s -- in com.xrwarp.store.TransferRepositoryTransactionTest
+Dec 23, 2026 12:10:13 PM com.xrwarp.store.Database open
+INFO: 存储后端已连接：H2 文件 /tmp/xrwarp-transfer-tx15729765815603789644/db/store，表前缀=tx_transfer_
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.015 s -- in com.xrwarp.store.TransferRepositoryTransactionTest
 [INFO] Running com.xrwarp.store.WorldVisitStoreTest
-[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.043 s -- in com.xrwarp.store.WorldVisitStoreTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.083 s -- in com.xrwarp.store.WorldVisitStoreTest
 [INFO] Running com.xrwarp.util.BlockSpacesTest
 [通过] 空气放行（禁止树叶时也放行）
 [通过] 空气放行（允许树叶时同样放行）
@@ -937,9 +935,9 @@ INFO: 存储后端已连接：H2 文件 /tmp/xrwarp-transfer-tx96916665650711772
 [通过] 水在禁止树叶模式仍放行
 [通过] 16 种组合与规则一致
 通过 10 项，失败 0 项
-[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.002 s -- in com.xrwarp.util.BlockSpacesTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.001 s -- in com.xrwarp.util.BlockSpacesTest
 [INFO] Running com.xrwarp.util.CatchLogTest
-Dec 23, 2026 11:41:12 AM com.xrwarp.util.CatchLog suppressed
+Dec 23, 2026 12:10:13 PM com.xrwarp.util.CatchLog suppressed
 WARNING: [限流日志] CatchLogTest#可选 可选路径已隔离：IllegalStateException: boom
 java.lang.IllegalStateException: boom
 	at com.xrwarp.util.CatchLogTest.suppressedLogsAreRateLimitedPerCallSite(CatchLogTest.java:32)
@@ -1015,7 +1013,7 @@ java.lang.IllegalStateException: boom
 	at org.apache.maven.surefire.booter.ForkedBooter.run(ForkedBooter.java:507)
 	at org.apache.maven.surefire.booter.ForkedBooter.main(ForkedBooter.java:495)
 
-Dec 23, 2026 11:41:12 AM com.xrwarp.util.CatchLog suppressed
+Dec 23, 2026 12:10:13 PM com.xrwarp.util.CatchLog suppressed
 WARNING: [限流日志] CatchLogTest#另一路径 可选路径已隔离：IllegalStateException: boom2
 java.lang.IllegalStateException: boom2
 	at com.xrwarp.util.CatchLogTest.suppressedLogsAreRateLimitedPerCallSite(CatchLogTest.java:35)
@@ -1091,11 +1089,11 @@ java.lang.IllegalStateException: boom2
 	at org.apache.maven.surefire.booter.ForkedBooter.run(ForkedBooter.java:507)
 	at org.apache.maven.surefire.booter.ForkedBooter.main(ForkedBooter.java:495)
 
-[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.005 s -- in com.xrwarp.util.CatchLogTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.003 s -- in com.xrwarp.util.CatchLogTest
 [INFO] Running com.xrwarp.util.MessagesDisplayTest
-[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.009 s -- in com.xrwarp.util.MessagesDisplayTest
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.005 s -- in com.xrwarp.util.MessagesDisplayTest
 [INFO] Running com.xrwarp.util.MessagesPlaceholderInjectionTest
-[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.004 s -- in com.xrwarp.util.MessagesPlaceholderInjectionTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.003 s -- in com.xrwarp.util.MessagesPlaceholderInjectionTest
 [INFO] 
 [INFO] Results:
 [INFO] 
@@ -1196,6 +1194,6 @@ OSV 依赖漏洞扫描通过：4 个运行时依赖，0 个已知漏洞
 [INFO] ------------------------------------------------------------------------
 [INFO] BUILD SUCCESS
 [INFO] ------------------------------------------------------------------------
-[INFO] Total time:  01:42 min
-[INFO] Finished at: 2026-12-23T11:41:40+08:00
+[INFO] Total time:  01:41 min
+[INFO] Finished at: 2026-12-23T12:10:39+08:00
 [INFO] ------------------------------------------------------------------------

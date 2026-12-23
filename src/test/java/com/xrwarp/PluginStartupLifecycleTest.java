@@ -182,13 +182,43 @@ public final class PluginStartupLifecycleTest {
             // 预热一次完整的 onEnable/onDisable 代码路径（独立临时目录），消除测试 JVM 首次
             // 类加载/JIT/代理调用开销，使计时只反映慢盘阻塞下的主线程回调本身。
             Path warmDir = Files.createTempDirectory("xrwarp-lifecycle-warm-");
+            Logger warmLogger = Logger.getLogger("XrWarpLifecycleWarm-" + System.nanoTime());
+            warmLogger.setUseParentHandlers(false);
+            Queue<Runnable> warmQueue = new ConcurrentLinkedQueue<>();
+            BukkitScheduler warmScheduler = (BukkitScheduler) Proxy.newProxyInstance(
+                    BukkitScheduler.class.getClassLoader(), new Class<?>[]{BukkitScheduler.class},
+                    (p, m, a) -> switch (m.getName()) {
+                        case "runTask" -> {
+                            warmQueue.add((Runnable) a[1]);
+                            yield null;
+                        }
+                        case "runTaskLater", "runTaskAsynchronously", "cancelTasks" -> null;
+                        default -> Fakes.defaultValue(m.getReturnType());
+                    });
+            PluginManager warmManager = (PluginManager) Proxy.newProxyInstance(
+                    PluginManager.class.getClassLoader(), new Class<?>[]{PluginManager.class},
+                    (p, m, a) -> Fakes.defaultValue(m.getReturnType()));
+            Server warmServer = (Server) Proxy.newProxyInstance(Server.class.getClassLoader(),
+                    new Class<?>[]{Server.class}, (p, m, a) -> switch (m.getName()) {
+                        case "getScheduler" -> warmScheduler;
+                        case "getPluginManager" -> warmManager;
+                        case "getPluginCommand" -> null;
+                        case "getMinecraftVersion" -> "1.21.4";
+                        case "getName" -> "LifecycleWarmServer";
+                        case "getLogger" -> warmLogger;
+                        case "isPrimaryThread" -> true;
+                        case "toString" -> "LifecycleWarmServer";
+                        case "hashCode" -> System.identityHashCode(p);
+                        case "equals" -> p == a[0];
+                        default -> Fakes.defaultValue(m.getReturnType());
+                    });
             XrWarpPlugin warmPlugin = UnsafeAllocator.allocate(XrWarpPlugin.class);
             setField(warmPlugin, "dataFolder", warmDir.toFile());
-            setField(warmPlugin, "logger", logger);
+            setField(warmPlugin, "logger", warmLogger);
             setField(warmPlugin, "classLoader", XrWarpPlugin.class.getClassLoader());
             setField(warmPlugin, "description", new PluginDescriptionFile(
                     "XrWarp", "2.3.2", "com.xrwarp.XrWarpPlugin"));
-            setField(warmPlugin, "server", serverProxy);
+            setField(warmPlugin, "server", warmServer);
             setField(warmPlugin, "disabling", new AtomicBoolean(false));
             setField(warmPlugin, "enabled", new AtomicBoolean(false));
             warmPlugin.setStartupConfigPreparer(new ConfigFilePreparer(warmPlugin) {
@@ -196,9 +226,12 @@ public final class PluginStartupLifecycleTest {
                     return true;
                 }
             });
+            serverField.set(null, warmServer);
             warmPlugin.onEnable();
             warmPlugin.onDisable();
             warmPlugin.shutdownDrainFuture().get(10, TimeUnit.SECONDS);
+            warmQueue.clear();
+            serverField.set(null, serverProxy);
             long startNanos = System.nanoTime();
             plugin.onEnable();
             long elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
