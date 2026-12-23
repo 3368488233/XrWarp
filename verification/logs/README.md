@@ -10,14 +10,15 @@
 - `r18-mvnw-jdk21-verify.log`、`r18-mvnw-version.log`、`r18-mvnw-download-test.log`：`./mvnw -B clean verify` 实际运行 Maven 3.9.16、302 tests；全新 HOME 下载 Maven 3.9.16 经 SHA-512/SHA-256 校验后解压。
 - `r18-m310-jdk21-security-verify.log`：`-Psecurity clean verify`，输出“SECURITY 严格档附加门禁通过：运行时依赖 4 项与 dependency-lock 冻结一致，0 个 SNAPSHOT，7 个入库二进制 SHA-256 校验通过（含 2 个协议数据归档）”，`BugInstance size is 0`，302 tests，BUILD SUCCESS。
 - `r18-license-verify.log`、`r18-osv.log`、`r18-lgpl-sha256.log`、`r18-mcdata-sha256.log`、`r18-tracked-binaries.txt`：LICENSE 校验通过（NOTICE 2.3.5 与 pom 一致）；OSV 4 个运行时依赖 0 漏洞；LGPL 重定位源码 zip `OK`；`build-mcdata.sh` 重建 2 个固定协议归档均 `OK`（SHA-512 上游包复用）；入库二进制清单 5 项。
-- `r18-doc-paths.log`：`bash verification/check-doc-paths.sh` 输出“无失效相对路径：README.md、VERIFICATION.md（已校验 204 个引用）”。
+- `r18-doc-paths.log`：`bash verification/check-doc-paths.sh` 输出“无失效相对路径：README.md、VERIFICATION.md（已校验 205 个引用）”。
 - `r18-mysql-missing-args.log`：`-Dxrwarp.real.mysql.exclude=none -Dtest=MySqlRealServerTest test` 缺参数退出码 1，输出含必需/可选系统属性、示例命令与 CI 强制真实执行说明的 `IllegalStateException`。
 - `r18-storage-smoke.log`：真实 MySQL 8.4.7 与 MariaDB 10.11.20 存储冒烟均 `XRW2-EVIDENCE real-db: backend=mysql/mariadb schema=OK migration_revision=OK first_join=PENDING+DONE cross_server_audit=SUCCESS`、`Tests run: 1` PASS；CI 以 `mysql:8.4` 与 `mariadb:11.4` service 运行同一脚本。
 - `r18-claim-matrix.log`：真实 Paper 26.4-71 + WorldGuard 7.0.22 + WorldEdit 7.4.7-beta-01 矩阵 PASS（provider 可用、区域内 `rtp` 拒绝且坐标不变、删区后落点变化 23.35 格）；Lands/Towny/GriefPrevention/Residence/RedProtect 无真实矩阵、仅单元测试覆盖的边界已写入 README/VERIFICATION/REMEDIATION_REPORT。
 - `r18-ci-server-matrix.log`：官方固定 SHA-256 的 Paper 26.4-71 与 Folia 26.3-31 无头矩阵全 PASS（API 签名 3 项、插件加载、机器人进服、首次落点/坐标、未授权 OP 拒绝、命令可见性、RTP 落点变化、RCON/控制台 status、reload、授权 send）。
 - `r18-cross-server-matrix.log`：三节点跨服协议 + 真实 Redis 冒烟 `Tests run: 2` PASS，含 `XRW2-EVIDENCE three-node` 与 `redis-auth`（HMAC-SHA256、常量时间、伪造/错密钥/过期/重放拒绝、弱密钥 fail-closed）。
 - 最终可复现 JAR：`target/XrWarp-2.3.5.jar`，5,820,794 字节，SHA-256 `25728a46ec07122c77394dacdb3b2fadbf2c087714999fbbb93bb37d9db07dba`（Maven 3.10.0/JDK21、Maven 3.9.16/JDK21、mvnw 三次一致）。
-- GitHub Actions CI/Release 记录见 `r18-github-actions-ci.txt`、`r18-github-actions-release.txt`（发布后补齐真实 run/资产校验记录，不伪造）。
+- `r18-github-actions-ci.txt`：GitHub Actions 真实 CI 运行 run `51335035003`（`main @ 2e436a5`）completed/success，9 作业全 success（四组 Verify & Security、`mcdata-repro`、`storage-smoke` 真实 MySQL 8.4 + MariaDB 11.4 service、`claim-matrix`、`server-matrix`、`cross-server-matrix`），12 artifacts；文件内摘录下载 artifact 核验的 storage/claim/server/cross-server 真实证据行。
+- `r18-github-actions-release.txt`：发布后补齐真实 tag 触发的 Release run 与三资产下载校验记录（不伪造）。
 
 ## 历史轮 r17 门禁与矩阵日志（2026-12-23，保留追溯）
 

@@ -63,6 +63,7 @@
 - OSV：`bash verification/security-scan.sh target/runtime-dependencies.txt` → 4 个运行时依赖（HikariCP 5.1.0、H2 2.3.232、mysql-connector-j 8.4.0、mariadb-java-client 3.5.11）均 0 漏洞，总通过（`verification/logs/r18-osv.log`）。
 - LGPL 源码包与协议归档：`sha256sum -c verification/lgpl/SHA256SUMS` → OK（`verification/logs/r18-lgpl-sha256.log`）；`build-mcdata.sh` + `sha256sum -c verification/mcdata/SHA256SUMS` → 两归档 `OK`（`verification/logs/r18-mcdata-sha256.log`，SHA-512 上游包复用）。
 - 可复现 JAR：`target/XrWarp-2.3.5.jar`，5,820,794 字节，SHA-256 `25728a46ec07122c77394dacdb3b2fadbf2c087714999fbbb93bb37d9db07dba`（Maven 3.10.0/JDK21、Maven 3.9.16/JDK21、mvnw 一致）。
+- **GitHub Actions CI**：run `51335035003`（`main @ 2e436a5`，workflow 沿用 r17 `d53692e`）completed/success，9 个作业全部 success（四组 Verify & Security、`mcdata-repro`、`storage-smoke`（MySQL 8.4 + MariaDB 11.4 service）、`claim-matrix`、`server-matrix`、`cross-server-matrix`），12 个 artifacts 已列出并下载核验 `storage-smoke-logs`/`claim-matrix-logs`/`server-matrix-logs`/`cross-server-matrix-logs` 证据（`verification/logs/r18-github-actions-ci.txt`）。
 
 ### 4. 兼容矩阵结果
 
@@ -70,14 +71,14 @@
 - Folia 26.3-31（CI 无头真实服务端）：**PASS**，同上全项 PASS（`verification/logs/r18-ci-server-matrix.log`）。
 - Redis 三节点 + 真实 Redis 冒烟：**PASS**，`Tests run: 2`，三节点成功/重复幂等/非持有者拒绝/超时一次/审计 SUCCESS；HMAC-SHA256、常量时间、过期/伪造/错密钥/重放拒绝、弱密钥 4 例 fail-closed（`verification/logs/r18-cross-server-matrix.log`）。
 - MySQL 8.4.7：**PASS**，迁移 revision/首登 PENDING+DONE/跨服审计 SUCCESS（`verification/logs/r18-storage-smoke.log`）。
-- MariaDB：本地 10.11.20 实例 **PASS**，证据同上（`verification/logs/r18-storage-smoke.log`）；严格 MariaDB 11.4 由 CI `storage-smoke` service 运行（GitHub Actions 结果见后续 CI 记录）。
+- MariaDB：本地 10.11.20 实例 **PASS**（`verification/logs/r18-storage-smoke.log`）；严格 MariaDB 11.4 + MySQL 8.4 service 由 GitHub Actions CI run `51335035003` 的 `External MySQL 8.4 / MariaDB 11.4 storage smoke` 作业真实运行 **PASS**，artifact 证据见 `verification/logs/r18-github-actions-ci.txt`。
 - 领地插件：WorldGuard 7.0.22 + WorldEdit 7.4.7-beta-01 真实 Paper 矩阵 **PASS**（`verification/logs/r18-claim-matrix.log`）；Lands/Towny/GriefPrevention/Residence/RedProtect **无真实矩阵，仅单元测试覆盖**（`README.md`/`VERIFICATION.md` 已明示覆盖边界）。
 
 ### 5. 剩余风险与未验证边界
 
 - 五个非 WorldGuard 领地 provider 缺真实插件矩阵，仅 fake/反射单测与历史手动证据；升级需回归验证。
 - WAL 压缩在磁盘/文件系统 `fsync` 挂死时无法提供进程内硬实时上界；当前以有界记录、单线程串行、健康指标、连续失败 SEVERE 告警与退避重试兜底，需运维监控。
-- 本地 MariaDB 为 10.11.20，非 11.4；11.4 由 CI service 验证（不伪造本地 11.4 结果）。
+- 本地 MariaDB 为 10.11.20；11.4 已由 GitHub Actions `storage-smoke` service 在 CI run `51335035003` 真实运行通过（`r18-github-actions-ci.txt`），本地不伪造 11.4 结果。
 - `com.xrwarp:xrwarp:2.3.5` 未发布 Maven Central，第三方 SPI 需本地 install/systemPath 并保证版本一致；不可见时 fail-closed 为 UNKNOWN 保留未决。
 - 第三方真实 Vault 经济提供者的类加载器可达性仅由文档契约与单测覆盖，无真实第三方提供者矩阵。
 
