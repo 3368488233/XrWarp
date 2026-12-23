@@ -1,0 +1,40 @@
+XrWarp 2.3.5 CI 无头服务端矩阵开始；工作目录 /tmp/xrwarp-ci-matrix.bUlcjJ
+复用已校验服务端：Paper 26.4-71 (78efd34434bd…)
+复用已校验服务端：Folia 26.3-31 (c6c4db65d72c…)
+== [API] 真实 Paper 26.4 内嵌 API 签名断言 ==
+使用内嵌 paper-api：META-INF/libraries/io/papermc/paper/paper-api/26.4.build.71-alpha/paper-api-26.4.build.71-alpha.jar
+PASS io.papermc.paper.event.player.AsyncPlayerSpawnLocationEvent
+PASS io.papermc.paper.connection.PlayerConfigurationConnection
+PASS com.destroystokyo.paper.profile.PlayerProfile
+Paper 26.x 真实 API 签名断言通过
+===== [Paper-26.4] 启动真实服务端 (mc=26.4, port=32989, rcon=44059, player=CiPaper264) =====
+[Paper-26.4] PASS 插件加载/启用：[17:19:09 INFO]: [XrWarp] Enabling XrWarp v2.3.5
+[Paper-26.4] 机器人环境：v26.13.1 / /home/user/tools/bot/node_modules
+[Paper-26.4] PASS 机器人进服 CiPaper264
+[Paper-26.4] PASS 首次进服落点：09:19:16 MSG [XrWarp] 你已在新世界安家，这里就是你的出生点。
+[Paper-26.4] PASS 首次进服坐标：49.50 -60.00 -20.50（非默认出生点，位于矩阵范围）
+[Paper-26.4] PASS 未显式授权 OP 的 /xrwarpadmin 拒绝
+[Paper-26.4] PASS 未显式授权 OP 的 /xrwarp send 拒绝
+[Paper-26.4] PASS 命令可见性（/xrwarp 用法提示）
+RTP 坐标变化距离=40.20
+[Paper-26.4] PASS RTP 落点坐标变化：before=[49.50 -60.00 -20.50] after=[53.50 -60.00 -60.50]
+[Paper-26.4] PASS 控制台/RCON 执行 xrwarpadmin status
+[Paper-26.4] PASS 控制台执行 xrwarpadmin reload：[17:19:31 INFO]: [XrWarp] 配置、点池、领地 provider、跨服通道已重载；storage 段修改需要重启
+[Paper-26.4] PASS 显式授权后 /xrwarp send 提交：09:19:33 MSG [XrWarp] 已把 CiPaper264 提交传送到 server-2
+[Paper-26.4] 全部烟测项 PASS；日志 /tmp/r17-server-matrix/Paper-26.4-/
+===== [Folia-26.3] 启动真实服务端 (mc=26.3, port=57045, rcon=45035, player=CiFolia263) =====
+[Folia-26.3] PASS 插件加载/启用：[17:19:53 INFO]: [XrWarp] Enabling XrWarp v2.3.5
+[Folia-26.3] 机器人环境：v26.13.1 / /home/user/tools/bot/node_modules
+[Folia-26.3] PASS 机器人进服 CiFolia263
+[Folia-26.3] PASS 首次进服落点：09:20:00 MSG [XrWarp] 你已在新世界安家，这里就是你的出生点。
+[Folia-26.3] PASS 首次进服坐标：0.50 -60.00 33.50（非默认出生点，位于矩阵范围）
+[Folia-26.3] PASS 未显式授权 OP 的 /xrwarpadmin 拒绝
+[Folia-26.3] PASS 未显式授权 OP 的 /xrwarp send 拒绝
+[Folia-26.3] PASS 命令可见性（/xrwarp 用法提示）
+RTP 坐标变化距离=45.25
+[Folia-26.3] PASS RTP 落点坐标变化：before=[0.50 -60.00 33.50] after=[32.50 -60.00 1.50]
+[Folia-26.3] PASS 控制台/RCON 执行 xrwarpadmin status
+[Folia-26.3] PASS 控制台执行 xrwarpadmin reload：[17:20:09 INFO]: [XrWarp] 配置、点池、领地 provider、跨服通道已重载；storage 段修改需要重启
+[Folia-26.3] PASS 显式授权后 /xrwarp send 提交：09:20:11 MSG [XrWarp] 已把 CiFolia263 提交传送到 server-2
+[Folia-26.3] 全部烟测项 PASS；日志 /tmp/r17-server-matrix/Folia-26.3-/
+CI 服务端矩阵全部 PASS（Paper 26.4-71 + Folia 26.3-31）；日志目录：/tmp/r17-server-matrix

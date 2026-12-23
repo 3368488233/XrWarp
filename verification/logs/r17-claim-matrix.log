@@ -1,0 +1,13 @@
+复用已校验：Paper 26.4-71
+复用已校验：WorldGuard 7.0.22
+复用已校验：WorldEdit 7.4.7-beta-01
+== [claim] 启动真实 Paper 26.4 + WorldGuard 7.0.22 + WorldEdit 7.4.7-beta-01 ==
+[claim] PASS 真实 Paper 26.4 + WorldGuard + XrWarp 插件加载
+[claim] PASS 机器人进服 ClaimBot
+[claim] PASS 真实 WorldGuard provider 可用：§7- lands 可用=false 连续异常=0 §7- towny 可用=false 连续异常=0 §7- worldguard 可用=true 连续异常=0 §7- griefprevention 可用=false 连续异常=0 §7- residence 可用=false 连续异常=0 §7- redprotect 可用=false 连续异常=0 
+[claim] PASS 真实 WorldGuard 区域已创建
+[claim] PASS 区域覆盖时 /xrwarp rtp 被真实 WorldGuard 拒绝且未传送（坐标 -2.50 -60.00 5.50）
+[claim] PASS 真实 WorldGuard 区域已删除
+删除区域后 RTP 坐标变化距离=24.19
+[claim] PASS 删除区域后 /xrwarp rtp 正常传送并改变落点：before=[-2.50 -60.00 5.50] after=[21.50 -60.00 2.50]
+真实领地插件查询矩阵 PASS；日志目录：/tmp/r17-claim-matrix

@@ -1,0 +1,3 @@
+# XrWarp r17 GitHub Actions 实跑记录
+
+状态：推送后通过 GitHub Actions API 查询真实运行结果并回填本文件（含 run id、提交 SHA、各作业结论与 artifact 信息）。

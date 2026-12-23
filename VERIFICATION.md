@@ -2,6 +2,55 @@
 
 本文件只记录有可复现命令与日志证据的结论，并明确区分**最终代码复跑**、**历史发布证据**与**未验证边界**。当前被测版本：XrWarp 2.3.5（`pom.xml` / `plugin.yml` 均为 2.3.5）。2.3.5 秒单位、四形状与默认方形 0..10000 验收见第 0.0 节，2.3.4 随机落点极速化验收见第 0.01 节，2.3.3 配置排版与单世界定价验收见第 0.1 节；历史 2.3.1/2.3.2 记录保留。2.3.2 Release 的 commit/tag/资产哈希与下载校验见第 0.5 节、`REMEDIATION_REPORT.md` 第 8 节与 `git show b24dd7f:verification/logs/github-actions-release-2.3.2.txt`（以下 0.5/8 节发布记录为 main 文档补记，不写入 tag 内 source zip，避免自引用哈希）。所有日志位于 `verification/logs/`。
 
+## 0.0.0-r17 第四轮 2.3.5 仓库 100 分验收整改（2026-12-23 r17）
+
+本轮针对基线 `fed61554f40ea255f8e28b05decb18d67a245e51`（A 级 93.5，0 个 P0 阻断；P2-1~3、P3-1~4）完成一次性最小改动整改。版本保持 2.3.5；公共 API、既有配置键、命令、权限节点与存储结构保持向后兼容（新增配置键均有默认值）；未删除任何现有测试，未跳过任何门禁，未降低 HMAC、时间窗、nonce 或 fail-closed 安全标准；默认套件由 283 增至 **295 tests / 91 个默认测试类**（新增/扩展 12 项回归；另有 `RedisBusRealServerTest` 2 项与 `MySqlRealServerTest` 1 项由矩阵启用）。
+
+### 关键整改
+
+- **P2-1 扣费核验解析严格化 + 显式可选 SPI 默认关闭**：新增 `com.xrwarp.economy.WithdrawalQuery`（单一方法 `Object queryWithdrawal(String credential)`）；`EconomyBridge` 删除 `withdrawalQueryMethod()` 方法名反射探测（不再尝试 `queryWithdrawal`/`getWithdrawalStatus`/`queryTransaction`），仅在 `economy.withdrawal-query.enabled: true` 显式启用且当前 Vault 提供者 `instanceof WithdrawalQuery` 时调用，否则返回 `UNKNOWN`。`parseWithdrawalVerification(Object)` 改为严格解析：仅接受 `Boolean`（`true`→`CHARGED`、`false`→`NOT_CHARGED`）、`WithdrawalVerification` 枚举原样、与白名单完全相等（大小写无关）的 `CHARGED`/`NOT_CHARGED` 字符串；删除 `contains(...)` 与 `String.valueOf` 猜测，`uncharged`/`recharged`/`CHARGED_BACK`/空串/null/任意对象（含 `toString()` 含 `CHARGED`）/未知字符串一律 `UNKNOWN`。`PaidRtpRecovery` 只有精确 `CHARGED` 才补写 `PAID` 并自动退款，`UNKNOWN` 保持 `BEGIN` 未决且不退款。`config.yml` 新增 `economy.withdrawal-query.enabled: false` 与中文注释；`XrWarpPlugin` 与 `PluginReloadCoordinator` 在启动/重载时同步应用开关。新增 `WithdrawalVerificationStrictTest` 2 项与扩展 `PaidRtpWithdrawUnknownTest` 至 11 项，覆盖上述边界、默认关闭、显式启用、仅精确 `CHARGED` 退款。
+- **P2-2 收费日志按时间主动压缩与失败退避重试**：`PaidRtpJournal` 新增 `MAINTENANCE_INTERVAL_MILLIS = 6 小时` 周期维护任务（专用 `XrWarp-PaidRtp-WAL` 单线程调度器，随 WAL 关闭取消任务），检查终态记录是否超过 7 天保留期或 4096 上限并执行原子压缩；压缩失败保留旧文件并 WARNING，置 `retryPending` 并通过 `scheduleRetryLocked()` 按 5 分钟起、倍增、上限 6 小时指数退避重试，直到成功或插件关闭；保留每 4096 次终态写入触发与启动压缩入口，未决记录始终完整保留。包级 7 参构造支持测试注入保留期/间隔/退避基数；`PaidRtpJournalRetentionTest` 由 3 项扩展至 5 项，验证到期终态在时间调度后被压缩移除且未决完整保留、失败两次后保留旧文件并退避重试至成功（`attempts >= 3`、每次失败均有告警）。
+- **P2-3 外部 MySQL/MariaDB 与真实领地插件纳入 CI/Release 强制门禁**：新增 `verification/run-ci-storage-smoke.sh` 与 `src/test/java/com/xrwarp/store/MySqlRealServerTest.java`（默认被 surefire 排除，仅在 `-Dxrwarp.real.mysql.exclude=none` 时启用），对 MySQL 与 MariaDB 分别执行建表、迁移版本、首登 `PENDING → DONE` 写入、跨服审计写入并断言固定 `XRW2-EVIDENCE real-db` 证据行；新增 `verification/run-ci-claim-matrix.sh` 并在 `MatrixGrantPlugin` 增加 `pollRegion()` 反射调用 WorldGuard API 创建/移除真实区域，固定 SHA-512/SHA-256 下载 Paper 26.4-71、WorldGuard 7.0.22 与 WorldEdit 7.4.7-beta-01，启动真实服务端并断言 provider 可用、区域覆盖时 `/xrwarp rtp` 被拒绝且坐标不变、移除区域后 RTP 正常改变落点。`.github/workflows/ci.yml` 与 `.github/workflows/release.yml` 新增 `mcdata-repro`、`storage-smoke`（MySQL 8.4 + MariaDB 11.4 容器）、`claim-matrix` 作业；`release.yml` 的 `publish.needs` 扩展为 `[gate, server-matrix, cross-server-matrix, mcdata-repro, storage-smoke, claim-matrix]`，任一失败阻断发布；真实服务端/机器人/存储日志通过 artifact 上传。
+- **P3-1 命令限速配置化**：`config.yml` 新增顶层 `commands.max-per-window`（默认 `10`，允许 `1..1000`）与 `commands.window-seconds`（默认 `10.0`，允许 `0.1..3600`）及中文注释与越界回退说明；`XrConfig` 新增 `CommandRateLimitSettings` 与严格解析 `parseCommandRateLimit`，越界/非整数/非法类型拒绝并回退默认且记录 WARNING；`XrWarpCommand` 新增 `(RtpModule, CrossServerService, XrConfig)` 公共构造并动态读取配置阈值，保留原 2 参构造兼容；`messages.yml` 保留 `command.rate-limited` 并加注释说明可覆盖。新增 `CommandRateLimitConfigTest` 2 项与扩展 `XrWarpCommandTest`（配置动态生效、越界拒绝）。
+- **P3-2 限速窗口 LRU 硬上界**：`XrWarpCommand` 的每玩家窗口表改为 `LinkedHashMap<>(..., accessOrder=true)`，每次访问刷新最近使用顺序，规模超过硬上界 `MAX_TRACKED_WINDOWS = 2048` 时淘汰最久未使用项，并保证 `trackedWindowCount() <= 2048`（约 300 KB 内存上界）；README 已说明上界依据；`XrWarpCommandTest` 新增大量活跃窗口下规模不超过声明上界的断言。
+- **P3-3 入库协议归档可独立复现**：新增 `verification/build-mcdata.sh` 与可读补丁 `verification/mcdata/patches/minecraft-data.patch`、`verification/mcdata/patches/bot-protocol.patch`；脚本固定 SHA-512 校验并复用/下载上游 npm tgz（`minecraft-data@3.119.0`、`mineflayer@4.39.0`、`minecraft-protocol@1.68.0`、`prismarine-chunk@1.41.0`、`prismarine-physics@1.11.1`），在确定性排序/时间戳/权限参数下打补丁并重建两个 tar.gz；更新 `verification/mcdata/SHA256SUMS`（`minecraft-data-pc-26.3-26.4.tar.gz` SHA-256 `68e4994c12f4e8f9cd19c6738e729d7f748fc669384d93090284edbb7bb6ef76`、`bot-protocol-26.3-26.4-overlay.tar.gz` SHA-256 `421197ad38849fd9676baacc75306bc8fe97f9047a048d847fc3d138ad56058a`），连续两次重建哈希一致；CI/Release 新增 `mcdata-repro` 重建并 `git diff --exit-code -- verification/mcdata` 比对。
+- **P3-4 验证日志精简与完整日志走 CI artifact**：`verification/logs/` 历史 r15/r16 的 10 个约 83 KB 完整构建日志已压缩为摘要级记录（保留结论、测试数、门禁结果、时间与当轮 JAR 哈希；完整原文可从对应历史提交查阅），本轮新增仅摘要级 `r17-*` 日志与矩阵摘要；目录体积由约 960 KB 降至约 236 KB（< 500 KB）；`verification/logs/README.md` 已更新 r17 索引与追溯说明，`DocRelativePathTest`/`verification/check-doc-paths.sh` 保持一致；CI 上传完整日志 artifact。
+
+### 自动化门禁真实结果（全部由入库源码实际执行）
+
+| 命令 | 结果 | 日志（`verification/logs/`） |
+|---|---|---|
+| Maven 3.10.0 + JDK21 `mvn -B -s .mvn/settings.xml clean verify` | **BUILD SUCCESS**；**295 tests / 0 failures / 0 errors / 0 skipped**；JaCoCo 全部门槛通过；SpotBugs 0；OSV 4 依赖 0 漏洞；许可证通过；无 `must be unique` | `r17-m310-jdk21-verify.log` |
+| Maven 3.10.0 + JDK17 同上命令 | **BUILD SUCCESS**；295 tests / 0/0/0；许可证通过 | `r17-m310-jdk17-verify.log` |
+| Maven 3.9.16 + JDK21 同上命令 | **BUILD SUCCESS**；295 tests / 0/0/0；许可证通过 | `r17-m3916-jdk21-verify.log` |
+| JDK21 `./mvnw -B clean verify`（锁定 3.9.16）与 `./mvnw -v` | **BUILD SUCCESS**；295 tests / 0/0/0；`./mvnw -v` 输出 Apache Maven 3.9.16；干净 HOME 下载校验通过 | `r17-mvnw-jdk21-verify.log`、`r17-mvnw-version.log`、`r17-mvnw-download-test.log` |
+| Maven 3.10.0 + JDK21 `mvn -B -s .mvn/settings.xml -Psecurity clean verify` | **BUILD SUCCESS**；295 tests；`SECURITY 严格档附加门禁通过：运行时依赖 4 项与 dependency-lock 冻结一致，0 个 SNAPSHOT，7 个入库二进制 SHA-256 校验通过（含 2 个协议数据归档）`；SpotBugs Medium 0；OSV 0；许可证通过 | `r17-m310-jdk21-security-verify.log` |
+| `mvn help:effective-pom` | `exec-maven-plugin` 声明计数 **1**，含 `verify-shaded-license`、`osv-vulnerability-scan`、`security-frozen-dependencies` 三个 execution | `r17-effective-pom.txt` |
+| `bash verification/verify-license.sh target/XrWarp-2.3.5.jar` | `LICENSE 校验通过：target/XrWarp-2.3.5.jar`（NOTICE 2.3.5 与 pom 一致） | `r17-license-verify.log` |
+| `bash verification/security-scan.sh target/runtime-dependencies.txt` | `OSV 依赖漏洞扫描通过：4 个运行时依赖，0 个已知漏洞` | `r17-osv.log` |
+| `sha256sum -c verification/lgpl/SHA256SUMS` | 1 项 OK | `r17-lgpl-sha256.log` |
+| `bash verification/build-mcdata.sh && sha256sum -c verification/mcdata/SHA256SUMS` | 2 项 OK，重建哈希与入库归档逐字节一致 | `r17-mcdata-sha256.log` |
+| `bash verification/check-doc-paths.sh` | 校验通过（README/VERIFICATION 全部仓库相对路径与历史引用存在） | `r17-doc-paths.log` |
+| `git ls-files | grep -E '\.(jar|zip|tar\.gz)$'` | 5 个入库二进制：2 个固定 Paper API JAR + 1 个 LGPL relocated zip + 2 个固定 SHA-256 协议归档 | `r17-tracked-binaries.txt` |
+
+最终 JDK21 可复现构建产物：`target/XrWarp-2.3.5.jar`，**5,804,551 字节**，SHA-256 `6f5baca0312a49b641078d2f110639816651fa019712b231914d08f5ce3acfbd`。
+
+### 真实服务端、外部数据库、真实领地插件与跨服矩阵（r17）
+
+- **Paper 26.4-71 + Folia 26.3-31 无头矩阵**：`CI=true XRS_HEADLESS_CI=1 XRS_MATRIX_JAVA=<jdk25> JAVA_HOME=<jdk25> bash verification/run-server-matrix.sh` 退出码 0，日志 `r17-ci-server-matrix.log`。命令直接运行 `verification/run-server-matrix.sh` 即可复现（无头环境自动选择 CI 脚本，也可清空 `XRS_CI_MATRIX_LOG_DIR` 使其写入 `verification/logs/`；完整原始服务端日志由 CI artifact 上传）。Paper 26.4：真实内嵌 Paper API 3 类签名 PASS；`Enabling XrWarp v2.3.5`；机器人 `CiPaper264` 进服；首登提示“你已在新世界安家”+ 坐标 `49.50 -60.00 -20.50`；未授权 OP `/xrwarpadmin`、`/xrwarp send` 拒绝；`/xrwarp` 可见；RTP 坐标 `[49.50 -60.00 -20.50] -> [53.50 -60.00 -60.50]`（距离 40.20）；RCON `xrwarpadmin status`；控制台 `xrwarpadmin reload`；授权后 `/xrwarp send` 提交成功。Folia 26.3：全项 PASS（首登 `0.50 -60.00 33.50`，RTP `[0.50 -60.00 33.50] -> [32.50 -60.00 1.50]`，距离 45.25）。
+- **真实领地插件（WorldGuard 7.0.22 + WorldEdit 7.4.7-beta-01）**：`bash verification/run-ci-claim-matrix.sh` 退出码 0（需 JDK25、Node 与固定版本 bot 依赖；完整日志 `verification/logs/r17-claim-matrix.log`）。真实 Paper 26.4 + WorldGuard 加载 XrWarp 成功；`xrwarpadmin providers` 输出 `worldguard 可用=true 连续异常=0`；机器人 `ClaimBot` 进服；创建真实 WorldGuard 区域后 `/xrwarp rtp` 被拒绝且坐标保持 `-2.50 -60.00 5.50`；删除区域后 `/xrwarp rtp` 成功且落点变为 `21.50 -60.00 2.50`（距离 24.19）。
+- **外部 MySQL 8.4.7 / MariaDB 10.11.20 存储冒烟**：`MVN=<maven> bash verification/run-ci-storage-smoke.sh` 退出码 0，日志 `verification/logs/r17-storage-smoke.log`。两后端均输出 `XRW2-EVIDENCE real-db: backend=mysql/mariadb schema=OK migration_revision=OK first_join=PENDING+DONE cross_server_audit=SUCCESS`，`MySqlRealServerTest` 1 test PASS ×2；CI 使用官方 `mysql:8.4` 与 `mariadb:11.4` 服务容器运行同一脚本。
+- **跨服三节点 + 真实 Redis 7.2.5**：`bash verification/run-cross-server-matrix.sh` 退出码 0，日志 `verification/logs/r17-cross-server-matrix.log`；证据 `A_SUCCESS=1 B_CONNECT=1 HLD=1 RES_OK=1 RES_FAIL=0 audit=SUCCESS early_result=deferred duplicate=settled-once nonholder=rejected timeout=once`；强密钥 `hmac_sha256=true plaintext_absent=true forged_rejected=true wrong_key_rejected=true expired_rejected=true replay_rejected=true constant_time_compare=true`；弱密钥 4 例 `weak_secret_fail_closed=true`；真实 Redis 上 `RedisBusRealServerTest` 2 tests 通过。
+- **GitHub Actions**：`.github/workflows/ci.yml` 与 `.github/workflows/release.yml` 已加入 `mcdata-repro`、`storage-smoke`、`claim-matrix` 作业及 release `publish` 强制 `needs`；推送后真实 CI 实跑结果记录于 `verification/logs/r17-github-actions-ci.txt`（见 `verification/logs/README.md`）。
+
+### 剩余风险与边界
+
+- 本轮本地外部数据库冒烟使用 MySQL 8.4.7 与 MariaDB 10.11.20（CI 容器为 `mysql:8.4` 与 `mariadb:11.4`）；未覆盖更老的 5.7/10.3 版本，旧版兼容性依赖 JDBC 驱动与既有测试，不作为本轮已验证范围。
+- 真实领地插件本轮覆盖 WorldGuard 7.0.22（+ WorldEdit 7.4.7-beta-01）；Lands/Towny/GriefPrevention/Residence/RedProtect 未在本轮重新实机复跑，保留历史 r14/r15/r16 记录，不冒充 r17 新证据。
+- 真实图形客户端矩阵与 Velocity 代理三节点端到端本轮未重跑；本机无头矩阵已覆盖真实 Paper/Folia 服务端核心烟测，真实客户端与代理三节点历史证据保留。
+- OSV 漏洞扫描、PaperMC/WorldGuard/WorldEdit 与 npm 上游依赖下载依赖外部网络；所有下载均固定 SHA-256/SHA-512 校验或失败关闭，网络异常不会跳过门禁。
+- `verification/logs/` 按 P3-4 仅保留摘要级记录（约 236 KB，< 500 KB）；R15/R16 原始完整构建日志已压缩为摘要（可从对应历史提交 `git show <commit>:verification/logs/...` 追溯），完整 surefire/JaCoCo、真实服务端、存储与领地矩阵日志由 CI artifact 上传。
+
 ## 0.0.0-r16 第三轮 2.3.5 仓库 100 分验收整改（2026-12-23 r16）
 
 本轮针对 `https://github.com/3368488233/XrWarp` `main` 基线 `1ef896d`（B 级 88.0，无 P0 阻断；P1-1、P2-1~5、P3-1~4）完成一次性最小改动整改。版本保持 2.3.5；公共 API、配置键、命令、权限节点与存储结构保持向后兼容；未删除任何现有测试，未跳过任何门禁；默认套件由 269 增至 **283 tests / 89 个默认测试类**（新增 5 个测试类、14 项回归，另有 `RedisBusRealServerTest` 2 项由跨服矩阵显式启用）。

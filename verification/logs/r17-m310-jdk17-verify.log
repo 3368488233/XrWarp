@@ -1,0 +1,10 @@
+# XrWarp r17 构建验证摘要日志（摘要级记录；完整构建日志不随 main 入库，由 CI artifact 上传）
+# 复现环境：Maven 3.10.0 + JDK17
+# 复现命令：`mvn -B -s .mvn/settings.xml clean verify`
+[INFO] Tests run: 295, Failures: 0, Errors: 0, Skipped: 0
+JaCoCo 全部门槛通过；SpotBugs 0；OSV 4 个运行时依赖 0 漏洞；LICENSE 校验通过；无 `must be unique`
+[INFO] BUILD SUCCESS
+[INFO] Total time:  01:54 min
+[INFO] Finished at: 2026-12-23T17:38:43+08:00
+# 当轮可复现 JAR：target/XrWarp-2.3.5.jar，5,804,551 字节，SHA-256 7fba7752c2ef75a1c6fd804cf914494b0a6165cf014dc83f6a7c7de2753e8934
+# 说明：本文件只保留结论、测试数、门禁结果与哈希；完整 surefire/JaCoCo/构建输出可从历史提交或 CI artifact 追溯。

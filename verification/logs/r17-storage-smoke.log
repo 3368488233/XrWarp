@@ -1,0 +1,103 @@
+== [storage] 真实 mysql 存储冒烟（127.0.0.1:3306）==
+[INFO] Scanning for projects...
+[INFO] 
+[INFO] -------------------------< com.xrwarp:XrWarp >--------------------------
+[INFO] Building XrWarp 2.3.5
+[INFO]   from pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] Loaded 25021 auto-discovered prefixes for remote repository central (prefixes-central.txt)
+[INFO] Loaded 64 auto-discovered prefixes for remote repository apache.snapshots (prefixes-apache.snapshots.txt)
+[INFO] Loaded 50 auto-discovered prefixes for remote repository ow2-snapshot (prefixes-ow2-snapshot.txt)
+[INFO] 
+[INFO] --- jacoco:0.8.12:prepare-agent (prepare-agent) @ XrWarp ---
+[INFO] argLine set to -javaagent:/home/user/.m2/repository/org/jacoco/org.jacoco.agent/0.8.12/org.jacoco.agent-0.8.12-runtime.jar=destfile=/home/user/Doubao/chats/38453971317871106/XrWarp/target/jacoco.exec
+[INFO] 
+[INFO] --- dependency:3.6.1:list (list-runtime-dependencies) @ XrWarp ---
+[INFO] 
+[INFO] --- resources:3.5.0:resources (default-resources) @ XrWarp ---
+[INFO] Copying 15 resources from src/main/resources to target/classes
+[INFO] 
+[INFO] --- compiler:3.13.0:compile (default-compile) @ XrWarp ---
+[INFO] Nothing to compile - all classes are up to date.
+[INFO] 
+[INFO] --- resources:3.5.0:testResources (default-testResources) @ XrWarp ---
+[INFO] skip non existing resourceDirectory /home/user/Doubao/chats/38453971317871106/XrWarp/src/test/resources
+[INFO] 
+[INFO] --- compiler:3.13.0:testCompile (default-testCompile) @ XrWarp ---
+[INFO] Nothing to compile - all classes are up to date.
+[INFO] 
+[INFO] --- surefire:3.2.5:test (default-test) @ XrWarp ---
+[INFO] Using auto detected provider org.apache.maven.surefire.junitplatform.JUnitPlatformProvider
+[INFO] 
+[INFO] -------------------------------------------------------
+[INFO]  T E S T S
+[INFO] -------------------------------------------------------
+[INFO] Running com.xrwarp.store.MySqlRealServerTest
+SLF4J: No SLF4J providers were found.
+SLF4J: Defaulting to no-operation (NOP) logger implementation
+SLF4J: See https://www.slf4j.org/codes.html#noProviders for further details.
+XRW2-EVIDENCE real-db: backend=mysql schema=OK migration_revision=OK first_join=PENDING+DONE cross_server_audit=SUCCESS
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.267 s -- in com.xrwarp.store.MySqlRealServerTest
+[INFO] 
+[INFO] Results:
+[INFO] 
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0
+[INFO] 
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD SUCCESS
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  15.104 s
+[INFO] Finished at: 2026-12-23T17:13:01+08:00
+[INFO] ------------------------------------------------------------------------
+== [storage] 真实 mariadb 存储冒烟（127.0.0.1:3307）==
+[INFO] Scanning for projects...
+[INFO] 
+[INFO] -------------------------< com.xrwarp:XrWarp >--------------------------
+[INFO] Building XrWarp 2.3.5
+[INFO]   from pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] Loaded 25021 auto-discovered prefixes for remote repository central (prefixes-central.txt)
+[INFO] Loaded 64 auto-discovered prefixes for remote repository apache.snapshots (prefixes-apache.snapshots.txt)
+[INFO] Loaded 50 auto-discovered prefixes for remote repository ow2-snapshot (prefixes-ow2-snapshot.txt)
+[INFO] 
+[INFO] --- jacoco:0.8.12:prepare-agent (prepare-agent) @ XrWarp ---
+[INFO] argLine set to -javaagent:/home/user/.m2/repository/org/jacoco/org.jacoco.agent/0.8.12/org.jacoco.agent-0.8.12-runtime.jar=destfile=/home/user/Doubao/chats/38453971317871106/XrWarp/target/jacoco.exec
+[INFO] 
+[INFO] --- dependency:3.6.1:list (list-runtime-dependencies) @ XrWarp ---
+[INFO] 
+[INFO] --- resources:3.5.0:resources (default-resources) @ XrWarp ---
+[INFO] Copying 15 resources from src/main/resources to target/classes
+[INFO] 
+[INFO] --- compiler:3.13.0:compile (default-compile) @ XrWarp ---
+[INFO] Nothing to compile - all classes are up to date.
+[INFO] 
+[INFO] --- resources:3.5.0:testResources (default-testResources) @ XrWarp ---
+[INFO] skip non existing resourceDirectory /home/user/Doubao/chats/38453971317871106/XrWarp/src/test/resources
+[INFO] 
+[INFO] --- compiler:3.13.0:testCompile (default-testCompile) @ XrWarp ---
+[INFO] Nothing to compile - all classes are up to date.
+[INFO] 
+[INFO] --- surefire:3.2.5:test (default-test) @ XrWarp ---
+[INFO] Using auto detected provider org.apache.maven.surefire.junitplatform.JUnitPlatformProvider
+[INFO] 
+[INFO] -------------------------------------------------------
+[INFO]  T E S T S
+[INFO] -------------------------------------------------------
+[INFO] Running com.xrwarp.store.MySqlRealServerTest
+SLF4J: No SLF4J providers were found.
+SLF4J: Defaulting to no-operation (NOP) logger implementation
+SLF4J: See https://www.slf4j.org/codes.html#noProviders for further details.
+XRW2-EVIDENCE real-db: backend=mariadb schema=OK migration_revision=OK first_join=PENDING+DONE cross_server_audit=SUCCESS
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.072 s -- in com.xrwarp.store.MySqlRealServerTest
+[INFO] 
+[INFO] Results:
+[INFO] 
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0
+[INFO] 
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD SUCCESS
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  10.789 s
+[INFO] Finished at: 2026-12-23T17:13:14+08:00
+[INFO] ------------------------------------------------------------------------
+外部 MySQL/MariaDB 存储冒烟 PASS；日志：/home/user/Doubao/chats/38453971317871106/XrWarp/verification/logs/storage-smoke-20261223-171243.log

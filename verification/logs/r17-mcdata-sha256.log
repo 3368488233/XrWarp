@@ -1,0 +1,10 @@
+复用已校验上游包：minecraft-data@3.119.0（SHA-512 匹配）
+复用已校验上游包：mineflayer@4.39.0（SHA-512 匹配）
+复用已校验上游包：minecraft-protocol@1.68.0（SHA-512 匹配）
+复用已校验上游包：prismarine-chunk@1.41.0（SHA-512 匹配）
+复用已校验上游包：prismarine-physics@1.11.1（SHA-512 匹配）
+协议归档重建完成：
+68e4994c12f4e8f9cd19c6738e729d7f748fc669384d93090284edbb7bb6ef76  /home/user/Doubao/chats/38453971317871106/XrWarp/verification/mcdata/minecraft-data-pc-26.3-26.4.tar.gz
+421197ad38849fd9676baacc75306bc8fe97f9047a048d847fc3d138ad56058a  /home/user/Doubao/chats/38453971317871106/XrWarp/verification/mcdata/bot-protocol-26.3-26.4-overlay.tar.gz
+verification/mcdata/minecraft-data-pc-26.3-26.4.tar.gz: OK
+verification/mcdata/bot-protocol-26.3-26.4-overlay.tar.gz: OK
