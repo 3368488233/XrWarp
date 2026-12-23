@@ -1,0 +1,61 @@
+XrWarp 2.3.5 r16 GitHub Actions CI 真实运行记录（API 查询输出整理）
+run_id=51280388812 workflow=CI head_sha=e97187a4329f260d8d79b1f457c0eaf534ff2179 status=completed conclusion=success
+url=https://github.com/3368488233/XrWarp/actions/runs/51280388812 created_at=2026-12-23T07:52:49Z updated_at=2026-12-23T07:56:09Z
+jobs:
+  - Real Paper 26.4 / Folia 26.3 headless server matrix | job_id=158406351046 | completed | success | started=2026-12-23T07:52:56Z completed=2026-12-23T07:54:52Z
+  - Redis three-node cross-server security matrix | job_id=158406351566 | completed | success | started=2026-12-23T07:53:07Z completed=2026-12-23T07:54:01Z
+  - Verify & Security (JDK 17, Maven system-3.10.0) | job_id=158406351572 | completed | success | started=2026-12-23T07:52:55Z completed=2026-12-23T07:56:06Z
+  - Verify & Security (JDK 17, Maven wrapper-3.9.16) | job_id=158406351926 | completed | success | started=2026-12-23T07:53:03Z completed=2026-12-23T07:55:55Z
+  - Verify & Security (JDK 21, Maven system-3.10.0) | job_id=158406351543 | completed | success | started=2026-12-23T07:53:04Z completed=2026-12-23T07:56:08Z
+  - Verify & Security (JDK 21, Maven wrapper-3.9.16) | job_id=158406351686 | completed | success | started=2026-12-23T07:52:54Z completed=2026-12-23T07:55:25Z
+
+== server-matrix artifact 摘要（artifact_id=17639054810，从下载的 server-matrix-logs/summary.txt 提取） ==
+XrWarp 2.3.5 CI 无头服务端矩阵开始；工作目录 /tmp/xrwarp-ci-matrix.Tx8ALo
+== [API] 真实 Paper 26.4 内嵌 API 签名断言 ==
+使用内嵌 paper-api：META-INF/libraries/io/papermc/paper/paper-api/26.4.build.71-alpha/paper-api-26.4.build.71-alpha.jar
+PASS io.papermc.paper.event.player.AsyncPlayerSpawnLocationEvent
+PASS io.papermc.paper.connection.PlayerConfigurationConnection
+PASS com.destroystokyo.paper.profile.PlayerProfile
+Paper 26.x 真实 API 签名断言通过
+===== [Paper-26.4] 启动真实服务端 (mc=26.4, port=56527, rcon=43109, player=CiPaper264) =====
+[Paper-26.4] PASS 插件加载/启用：[07:53:53 INFO]: [XrWarp] Enabling XrWarp v2.3.5
+[Paper-26.4] 机器人环境：v24.24.0 / /home/runner/work/_temp/xrwarp-bot/node_modules
+[Paper-26.4] PASS 机器人进服 CiPaper264
+[Paper-26.4] PASS 首次进服落点：07:53:58 MSG [XrWarp] 你已在新世界安家，这里就是你的出生点。
+[Paper-26.4] PASS 首次进服坐标：32.50 -60.00 24.50（非默认出生点，位于矩阵范围）
+[Paper-26.4] PASS 未显式授权 OP 的 /xrwarpadmin 拒绝
+[Paper-26.4] PASS 未显式授权 OP 的 /xrwarp send 拒绝
+[Paper-26.4] PASS 命令可见性（/xrwarp 用法提示）
+[Paper-26.4] PASS RTP 落点坐标变化：before=[32.50 -60.00 24.50] after=[-30.50 -60.00 0.50]
+[Paper-26.4] PASS 控制台/RCON 执行 xrwarpadmin status
+[Paper-26.4] PASS 控制台执行 xrwarpadmin reload：[07:54:12 INFO]: [XrWarp] 配置、点池、领地 provider、跨服通道已重载；storage 段修改需要重启
+[Paper-26.4] PASS 显式授权后 /xrwarp send 提交：07:54:14 MSG [XrWarp] 已把 CiPaper264 提交传送到 server-2
+[Paper-26.4] 全部烟测项 PASS；日志 /home/runner/work/XrWarp/XrWarp/verification/logs/ci-server-matrix-20261223-075332/Paper-26.4-/
+===== [Folia-26.3] 启动真实服务端 (mc=26.3, port=45897, rcon=57887, player=CiFolia263) =====
+[Folia-26.3] PASS 插件加载/启用：[07:54:32 INFO]: [XrWarp] Enabling XrWarp v2.3.5
+[Folia-26.3] 机器人环境：v24.24.0 / /home/runner/work/_temp/xrwarp-bot/node_modules
+[Folia-26.3] PASS 机器人进服 CiFolia263
+[Folia-26.3] PASS 首次进服落点：07:54:36 MSG [XrWarp] 你已在新世界安家，这里就是你的出生点。
+[Folia-26.3] PASS 首次进服坐标：36.50 -60.00 25.50（非默认出生点，位于矩阵范围）
+[Folia-26.3] PASS 未显式授权 OP 的 /xrwarpadmin 拒绝
+[Folia-26.3] PASS 未显式授权 OP 的 /xrwarp send 拒绝
+[Folia-26.3] PASS 命令可见性（/xrwarp 用法提示）
+[Folia-26.3] PASS RTP 落点坐标变化：before=[36.50 -60.00 25.50] after=[26.50 -60.00 -18.50]
+[Folia-26.3] PASS 控制台/RCON 执行 xrwarpadmin status
+[Folia-26.3] PASS 控制台执行 xrwarpadmin reload：[07:54:44 INFO]: [XrWarp] 配置、点池、领地 provider、跨服通道已重载；storage 段修改需要重启
+[Folia-26.3] PASS 显式授权后 /xrwarp send 提交：07:54:46 MSG [XrWarp] 已把 CiFolia263 提交传送到 server-2
+[Folia-26.3] 全部烟测项 PASS；日志 /home/runner/work/XrWarp/XrWarp/verification/logs/ci-server-matrix-20261223-075332/Folia-26.3-/
+CI 服务端矩阵全部 PASS（Paper 26.4-71 + Folia 26.3-31）；日志目录：/home/runner/work/XrWarp/XrWarp/verification/logs/ci-server-matrix-20261223-075332
+
+== cross-server-matrix artifact 尾部（artifact_id=17641105041，从下载的 cross-server-matrix-*.log 提取） ==
+XRW2-EVIDENCE redis-auth: strong_secret_connected=true hmac_sha256=true plaintext_absent=true forged_rejected=true wrong_key_rejected=true expired_rejected=true replay_rejected=true constant_time_compare=true
+XRW2-EVIDENCE redis-auth: weak_secret_cases=4 weak_secret_fail_closed=true local_proxy=true
+XRW2-EVIDENCE three-node: A_SUCCESS=1 B_CONNECT=1 HLD=1 RES_OK=1 RES_FAIL=0 audit=SUCCESS early_result=deferred duplicate=settled-once nonholder=rejected timeout=once
+[INFO] 
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD SUCCESS
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  2.988 s
+[INFO] Finished at: 2026-12-23T07:53:57Z
+[INFO] ------------------------------------------------------------------------
+跨服三节点与 Redis 安全验收矩阵 PASS；日志：verification/logs/cross-server-matrix-20261223-075339.log

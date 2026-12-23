@@ -14,7 +14,7 @@
 - **P2-1 收费 RTP 日志内存与文件有界、可压缩**：`PaidRtpJournal` 新增终态保留窗口 7 天、终态记录硬上限 4096、每 4096 次终态写入触发压缩；内存索引只淘汰最旧终态记录、绝不淘汰未决记录；`load()` 改流式 `BufferedReader`；`compact()` 在单线程 writer 队列中与追加写严格串行，写同目录临时文件 + `force(true)` + `ATOMIC_MOVE`（失败回退普通原子替换），压缩失败保留旧文件并 WARNING；新增 `retainedRecordCount()`、`retainedTerminalCount()`、`compact()` 与包级 `setCompactionHook(Consumer<Path>)` 测试入口（`volatile`，SpotBugs 严格档 0）；旧构造与 `inMemory()` 兼容。`PaidRtpJournalRetentionTest` 3 项断言 100,000 条终态记录后内存索引 ≤ 上限、TSV 文件被压缩且仅保留未决 + 窗口内终态、未决记录完整保留、压缩半途崩溃不丢失未决记录。
 - **P2-2 Paper 26 关键 API 真实签名与显式降级**：`FirstJoinSpawnApi.bind(Class,Class,Class,Logger)` 与 `StartupEventBuffer.bindAsyncSpawn(...)` 增加包级测试绑定点；绑定失败输出含“绑定失败 / 显式降级旧版出生事件”的 WARNING 并明确走旧版 `PlayerSpawnLocationEvent` 降级路径，不静默。新增 `verification/verify-paper-api.sh`，从真实 Paper 26.x 服务端 JAR 提取内嵌 `paper-api` 后用 `javap` 断言 `AsyncPlayerSpawnLocationEvent`、`PlayerConfigurationConnection`、`PlayerProfile` 公开签名；新增 `FirstJoinSpawnApiBindingTest` 2 项与 `StartupEventBufferBindingTest` 1 项断言失败告警与降级。CI `server-matrix` 作业对官方 Paper 26.4-71 与 Folia 26.3-31 真实服务端运行该脚本。
 - **P2-3 真实服务端/Redis 矩阵纳入 CI 与发布门禁**：新增 `verification/run-ci-server-matrix.sh`、`verification/matrix-smoke-bot.js`、`verification/matrix-rcon.py`；脚本固定下载官方 Paper 26.4-71（SHA-256 `78efd34434bddbce82c796b2a5829ecebe1a7ef96260ecb66d380e0da5c69ddd`）与 Folia 26.3-31（SHA-256 `c6c4db65d72cad13f3c6b3ebb994298c787db4b71e849ce44153876b349a086e`），校验 Java 25+，用内嵌真实 paper-api 编译 MatrixGrant，执行 API 签名断言、插件加载、机器人进服、首登提示与 JOIN 坐标、未授权 OP `/xrwarpadmin` 与 `/xrwarp send` 拒绝、`/xrwarp` 可见、RTP 坐标变化、RCON status、控制台 reload、授权 send 提交。由于固定版本 `mineflayer@4.39.0`/`minecraft-protocol@1.68.0`/`minecraft-data@3.119.0` 发布包尚未内置 26.3/26.4 协议，新增入库且按 `verification/mcdata/SHA256SUMS` 锁定的 `verification/mcdata/minecraft-data-pc-26.3-26.4.tar.gz` 与 `bot-protocol-26.3-26.4-overlay.tar.gz`，脚本每次运行前校验 SHA-256 后叠加到机器人依赖目录；已用全新干净 npm 安装目录实测本脚本 Paper/Folia 全 PASS。`run-server-matrix.sh` 在 `CI=true` 且无真实客户端或 `XRS_HEADLESS_CI=1` 时自动 exec 进入该矩阵。`.github/workflows/ci.yml` 新增 `server-matrix`（JDK25，固定 npm `mineflayer@4.39.0`/`minecraft-protocol@1.68.0`/`minecraft-data@3.119.0`，上传原始矩阵日志 artifact）与 `cross-server-matrix`（安装 redis-server 并运行 `MVN=./mvnw bash verification/run-cross-server-matrix.sh`）；`.github/workflows/release.yml` 新增同名作业且 `publish` 的 `needs` 为 `[gate, server-matrix, cross-server-matrix]`，任一失败阻断发布；全部 checkout `fetch-depth: 0`。
-- **P2-4 README/VERIFICATION 失效相对路径清零**：20 处指向已移除日志文件的引用已替换为 `git show <commit>:verification/logs/...` 或现存文件/目录引用；新增 `verification/check-doc-paths.sh`（校验反引号内 `verification/`、`src/`、`third_party/`、`.mvn/`、`.github/` 路径与 `git show <commit>:<path>` 历史引用）和 `DocRelativePathTest`（测试内直接执行脚本）；当前 `bash verification/check-doc-paths.sh` 输出“无失效相对路径：README.md、VERIFICATION.md（已校验 137 个引用）”。
+- **P2-4 README/VERIFICATION 失效相对路径清零**：20 处指向已移除日志文件的引用已替换为 `git show <commit>:verification/logs/...` 或现存文件/目录引用；新增 `verification/check-doc-paths.sh`（校验反引号内 `verification/`、`src/`、`third_party/`、`.mvn/`、`.github/` 路径与 `git show <commit>:<path>` 历史引用）和 `DocRelativePathTest`（测试内直接执行脚本）；当前 `bash verification/check-doc-paths.sh` 输出“无失效相对路径：README.md、VERIFICATION.md（已校验 139 个引用）”。
 - **P2-5 历史章节废止标注**：`VERIFICATION.md` 第 0.0.0 节顶部加入“历史记录（已于 r15 被取代，r16 再次复核，仅作追溯）”，原“在 IO 线程完成 Vault 余额查询/退款恢复”改写为历史描述并指向当前实现；原 P0-1 bullet 标注“历史描述”；r15 节 64 把条带锁标注为 r15 历史实现并指向 r16 实例级 UUID 锁；README 第 25 行旧“按扣费前余额核对”加注 r15/r16 废止与当前提供者凭据核验行为。不存在与当前实现相反且未标注的描述。
 - **P3-1 经济锁实例级 UUID 细粒度化**：`EconomyBridge` 删除静态 `ReentrantLock[64]` 条带锁，改实例级 `Map<UUID, AccountLock>`：同一 UUID 通过引用计数锁对象串行（余额查询/扣费/退款并发峰值恒 1），不同 UUID 并行；锁表硬上限 1024，引用计数 + 最近使用时间淘汰空闲锁；无跨插件实例共享静态锁状态，避免热重载类加载器驻留与跨实例串行。`EconomyBridgeLockTest` 2 项断言不同 UUID 调用不互相阻塞、不同 EconomyBridge 实例同 UUID 不共享静态锁、锁表淘汰后规模 ≤ 1024。
 - **P3-2 注释与实现一致**：`TeleportService` 与 `EconomyBridge` 注释/日志统一改为“提供者可选取交易查询凭据核验、绝不凭余额推断”；源码 grep “按余额核对”为空。
@@ -27,6 +27,10 @@
 - 测试：新增 `src/test/java/com/xrwarp/module/PaidRtpJournalRetentionTest.java`（3）、`src/test/java/com/xrwarp/module/FirstJoinSpawnApiBindingTest.java`（2）、`src/test/java/com/xrwarp/StartupEventBufferBindingTest.java`（1）、`src/test/java/com/xrwarp/economy/EconomyBridgeLockTest.java`（2）、`src/test/java/com/xrwarp/DocRelativePathTest.java`（1）；扩展 `src/test/java/com/xrwarp/module/PaidRtpWithdrawUnknownTest.java`（4→7）、`src/test/java/com/xrwarp/module/PaidRtpRecoveryThreadAffinityTest.java`（5→6）、`src/test/java/com/xrwarp/command/XrWarpCommandTest.java`（2→3）。
 - 验证与 CI 脚本：新增 `verification/check-doc-paths.sh`、`verification/verify-paper-api.sh`、`verification/matrix-smoke-bot.js`、`verification/matrix-rcon.py`、`verification/run-ci-server-matrix.sh`；修改 `verification/run-server-matrix.sh`（无头 CI 自动切换）；修改 `.github/workflows/ci.yml`、`.github/workflows/release.yml`（新增真实矩阵作业、fetch-depth 0、release publish 强制 needs）。
 - 文档与日志：`README.md`、`CHANGELOG.md`、`VERIFICATION.md`、`REMEDIATION_REPORT.md`、`verification/logs/README.md` 及 `verification/logs/r16-*`（15 个摘要/日志文件）；r15 16 个历史日志保留不改。
+
+### CI 真实运行与测试夹具竞态修复
+
+推送 `e70bd6a` 后 GitHub Actions run `51277890137` 中 `server-matrix`（真实 Paper 26.4/Folia 26.3 全 PASS）与 `cross-server-matrix` 均成功，但 `Verify & Security (JDK 21, Maven system-3.10.0)` 暴露 `PaidRtpCrashRecoveryTest.settle()` 只在入口执行一次 `journal.flush()`，WAL 写线程上 `whenComplete` 回调追加到调度队列的退款步骤偶发晚于 80ms 静默窗口（`crashBeforeAndAfterRefundNeverDoubleCreditsOrRetainsOnDisabledVault:196 expected REFUNDED but was REFUNDING`）。提交 `e97187a` 仅在测试夹具中把每次 `flush()` 作为队列栅栏并在其后继续排空调度队列至稳定，未修改生产代码、未删除测试或弱化断言；定向 `PaidRtpCrashRecoveryTest` 连续 5 次通过。随后 CI run `51280388812` 六作业全部 completed/success，记录见 `verification/logs/r16-github-actions-ci.txt`。
 
 ### 构建/测试/静态检查/安全扫描结果（全部由入库源码实际执行）
 
@@ -41,9 +45,10 @@
 | `bash verification/verify-license.sh target/XrWarp-2.3.5.jar` | `LICENSE 校验通过：target/XrWarp-2.3.5.jar`（NOTICE 2.3.5 与 pom 一致） | `verification/logs/r16-license-verify.log` |
 | `bash verification/security-scan.sh target/runtime-dependencies.txt` | `OSV 依赖漏洞扫描通过：4 个运行时依赖，0 个已知漏洞` | `verification/logs/r16-osv.log` |
 | `sha256sum -c verification/lgpl/SHA256SUMS` | `mariadb-java-client-3.5.11-sources.relocated.zip: OK` | `verification/logs/r16-lgpl-sha256.log` |
-| `bash verification/check-doc-paths.sh` | `无失效相对路径：README.md、VERIFICATION.md（已校验 137 个引用）` | `verification/logs/r16-doc-paths.log` |
+| `bash verification/check-doc-paths.sh` | `无失效相对路径：README.md、VERIFICATION.md（已校验 139 个引用）` | `verification/logs/r16-doc-paths.log` |
 | `sha256sum -c verification/mcdata/SHA256SUMS` | 2 项 OK：`minecraft-data-pc-26.3-26.4.tar.gz`、`bot-protocol-26.3-26.4-overlay.tar.gz` | `verification/logs/r16-mcdata-sha256.log` |
 | `git ls-files | grep -E '\.(jar|zip|tar\.gz)$'` | 5 个入库二进制：2 个固定 Paper API JAR + 1 个 LGPL relocated zip + 2 个固定 SHA-256 协议数据归档 | `verification/logs/r16-tracked-binaries.txt` |
+| GitHub Actions CI run `51280388812`（`main @ e97187a`） | **completed/success**：6 个作业全部 success（JDK17/21 × wrapper-3.9.16/system-3.10.0 四组 Verify & Security、真实 Paper 26.4/Folia 26.3 `server-matrix`、真实 Redis `cross-server-matrix`） | `verification/logs/r16-github-actions-ci.txt` |
 
 最终可复现产物：`target/XrWarp-2.3.5.jar`，**5,799,786 字节**，SHA-256 `043a6eda01dcb3d5d8b216b7f1d30f53e0d8e6a75ac0a7758f922746529a83c0`（由 JDK21/JDK17 的 Maven 3.10.0 最终 clean verify 产物记录）。
 
@@ -53,6 +58,7 @@
 |---|---|---|
 | Paper 26.4-71（官方固定 SHA-256，真实服务端 + mineflayer 无头机器人） | **全项 PASS**：真实 Paper API 签名断言 3 类；插件 `Enabling XrWarp v2.3.5`；机器人 `CiPaper264` 进服；首登提示“你已在新世界安家”+ JOIN 坐标 `22.50,-60.00,-0.50`；未授权 OP `/xrwarpadmin`、`/xrwarp send` 拒绝；`/xrwarp` 用法可见；RTP 坐标 `[22.50,-60.00,-0.50] -> [4.50,-60.00,-4.50]`；RCON status、控制台 reload；授权 `grant.txt` 后 `/xrwarp send` 提交成功 | `verification/logs/r16-ci-server-matrix.log` |
 | Folia 26.3-31（官方固定 SHA-256，真实服务端 + 无头机器人） | **全项 PASS**：API 签名断言；插件加载；机器人 `CiFolia263` 进服；首登提示 + JOIN 坐标 `48.50,-60.00,33.50`；未授权 OP admin/send 拒绝；命令可见；RTP 坐标 `[48.50,-60.00,33.50] -> [19.50,-60.00,37.50]`；RCON/控制台与授权 send 全 PASS | `verification/logs/r16-ci-server-matrix.log` |
+| GitHub Actions 真实 CI（`server-matrix` + `cross-server-matrix`） | **六作业全部 success**：`CI` run `51280388812`（`e97187a`）；真实 runner 干净 npm + 仓库固定协议归档下 Paper/Folia 矩阵全 PASS（Paper 首登 `32.50,-60.00,24.50` -> RTP `[-30.50,-60.00,0.50]`；Folia 首登 `36.50,-60.00,25.50` -> RTP `[26.50,-60.00,-18.50]`）；Redis 矩阵 `A_SUCCESS=1 ... weak_secret_fail_closed=true`；artifact `server-matrix-logs`（`17639054810`）、`cross-server-matrix-logs`（`17641105041`） | `verification/logs/r16-github-actions-ci.txt` |
 | 跨服三节点 + 真实 Redis 7.2.5 | **PASS**：`A_SUCCESS=1 B_CONNECT=1 HLD=1 RES_OK=1 RES_FAIL=0 audit=SUCCESS early_result=deferred duplicate=settled-once nonholder=rejected timeout=once`；强密钥 HMAC-SHA256/常量时间/伪造/错密钥/过期/重放全部拒绝；弱密钥 4 例 fail-closed；真实 Redis `RedisBusRealServerTest` 2 tests 通过 | `verification/logs/r16-cross-server-matrix.log` |
 | JDK 17 / JDK 21 | **PASS**：Maven 3.10.0 clean verify 均 283 tests / 0/0/0 | `verification/logs/r16-m310-jdk17-verify.log`、`verification/logs/r16-m310-jdk21-verify.log` |
 | Maven 3.9.16 / 3.10.0 / Wrapper 3.9.16 | **PASS**：均 BUILD SUCCESS，`exec-maven-plugin` 声明 1 次，无 `must be unique` | `verification/logs/r16-m3916-jdk21-verify.log`、`verification/logs/r16-m310-jdk21-verify.log`、`verification/logs/r16-mvnw-jdk21-verify.log`、`verification/logs/r16-effective-pom.txt` |
@@ -60,7 +66,7 @@
 
 ### 回滚方案（按变更分组）
 
-本轮改动按可独立回滚的提交分组：核心生产代码与回归测试（P1-1、P2-1、P2-2 绑定告警、P3-1~4）提交 `316a268`；验证/矩阵脚本、文档与 r16 日志（P2-2、P2-3、P2-4、P2-5）提交 `2cb6b45`；CI/Release workflow（P2-2、P2-3）经已登录 GitHub 网页上传落地提交 `40602df`；JDK25 `-Werror` 编译兼容修正（`RtpModule` 单行注释）提交 `e180f5f`。回滚时按对应提交 `git revert <提交>`，或仅回退某组文件（`git checkout <基线提交> -- <对应文件列表>`）并重跑 `mvn -B -s .mvn/settings.xml clean verify` 与 `bash verification/check-doc-paths.sh`。所有改动不涉及外部数据库结构迁移，回滚无需数据修复脚本；已写入的 `PaidRtpJournal` TSV 记录格式向后兼容。
+本轮改动按可独立回滚的提交分组：核心生产代码与回归测试（P1-1、P2-1、P2-2 绑定告警、P3-1~4）提交 `316a268`；验证/矩阵脚本、文档与 r16 日志（P2-2、P2-3、P2-4、P2-5）提交 `2cb6b45`；CI/Release workflow（P2-2、P2-3）经已登录 GitHub 网页上传落地提交 `40602df`；JDK25 `-Werror` 编译兼容修正（`RtpModule` 单行注释）提交 `e180f5f`；矩阵测试插件编译补齐 Paper 内嵌 libraries classpath（`build-matrix-plugin.sh`/`run-ci-server-matrix.sh`）提交 `ae5c062`；CI 无头机器人固定协议数据归档与安全门禁校验（`verification/mcdata/*`、`run-ci-server-matrix.sh`、`security-frozen-check.sh`）提交 `e70bd6a`；消除 `PaidRtpCrashRecoveryTest` 测试夹具 WAL 回调竞态提交 `e97187a`。回滚时按对应提交 `git revert <提交>`，或仅回退某组文件（`git checkout <基线提交> -- <对应文件列表>`）并重跑 `mvn -B -s .mvn/settings.xml clean verify` 与 `bash verification/check-doc-paths.sh`。所有改动不涉及外部数据库结构迁移，回滚无需数据修复脚本；已写入的 `PaidRtpJournal` TSV 记录格式向后兼容。
 
 ### 满分验收清单逐项证据（20 项）
 
@@ -82,16 +88,16 @@
 | 14 | 审计写入事务原子性 | 同上 | **通过**：`TransferRepositoryTransactionTest` 在 r16 默认套件全绿（失败零残留） |
 | 15 | 权限、补全与速率限制 | 同上 | **通过**：权限默认非 op/无权限补全为空/控制台 RCON 可在 `CommandTabTest`、`AdminCommandJournalTest`、`XrWarpCommandTest`（新增限流与窗口恢复）全绿；`r16-ci-server-matrix.log` 真实服务端未授权 OP 拒绝与控制台操作 PASS |
 | 16 | 玩家输入不注入颜色码/控制字符 | 同上 | **通过**：`MessagesPlaceholderInjectionTest` 在 r16 默认套件全绿 |
-| 17 | Paper 26 关键 API 经真实依赖或真实服务端验证 | CI 新增作业 / `bash verification/verify-paper-api.sh` | **通过**：`r16-ci-server-matrix.log` 记录对官方 Paper 26.4-71 内嵌 paper-api 的 3 类真实签名断言 PASS；`FirstJoinSpawnApiBindingTest`、`StartupEventBufferBindingTest` 绑定失败 WARNING + 降级全绿 |
-| 18 | 真实服务端/Redis/代理矩阵纳入 CI 或发布强制门禁 | CI 工作流 | **通过（配置与本地实跑）**：`.github/workflows/ci.yml` 含 `server-matrix`/`cross-server-matrix`；`release.yml` `publish needs [gate, server-matrix, cross-server-matrix]`；本地 `r16-ci-server-matrix.log` 与 `r16-cross-server-matrix.log` 全 PASS；GitHub Actions 实际运行记录待推送后补记（不冒充已运行） |
-| 19 | 文档无失效相对路径且历史不被回改 | `bash verification/check-doc-paths.sh` / `DocRelativePathTest` | **通过**：`r16-doc-paths.log` 输出“无失效相对路径：README.md、VERIFICATION.md（已校验 137 个引用）”；README 历史条目 220 项/71 类与 r15 记录保持原样 |
+| 17 | Paper 26 关键 API 经真实依赖或真实服务端验证 | CI 新增作业 / `bash verification/verify-paper-api.sh` | **通过**：`r16-ci-server-matrix.log` 与 CI artifact `r16-github-actions-ci.txt` 均记录对官方 Paper 26.4-71 内嵌 paper-api 的 3 类真实签名断言 PASS；`FirstJoinSpawnApiBindingTest`、`StartupEventBufferBindingTest` 绑定失败 WARNING + 降级全绿 |
+| 18 | 真实服务端/Redis/代理矩阵纳入 CI 或发布强制门禁 | CI 工作流 + GitHub Actions 实际运行 | **通过**：`.github/workflows/ci.yml` 含 `server-matrix`/`cross-server-matrix`；`release.yml` `publish needs [gate, server-matrix, cross-server-matrix]`；GitHub Actions 真实 CI run `51280388812`（`e97187a`）六作业全部 completed/success（含真实 Paper 26.4/Folia 26.3 无头矩阵、真实 Redis 跨服矩阵），artifact 摘要见 `r16-github-actions-ci.txt`；本地 `r16-ci-server-matrix.log` 与 `r16-cross-server-matrix.log` 同步全 PASS |
+| 19 | 文档无失效相对路径且历史不被回改 | `bash verification/check-doc-paths.sh` / `DocRelativePathTest` | **通过**：`r16-doc-paths.log` 输出“无失效相对路径：README.md、VERIFICATION.md（已校验 139 个引用）”；README 历史条目 220 项/71 类与 r15 记录保持原样 |
 | 20 | 依赖锁定、许可证与入库二进制完整 | `-Psecurity clean verify`、`verify-license.sh`、`security-scan.sh`、`sha256sum -c` | **通过**：`r16-m310-jdk21-security-verify.log` 冻结依赖 4 项一致/0 SNAPSHOT/7 个入库二进制 SHA-256 通过（含 2 个协议数据归档）；`r16-license-verify.log` NOTICE 2.3.5 一致；`r16-osv.log` 0 漏洞；`r16-tracked-binaries.txt` 5 个入库二进制清单；`r16-lgpl-sha256.log` 与 `r16-mcdata-sha256.log` OK |
 
 ### 剩余风险与阻塞说明
 
 - 本轮未重跑本地真实图形客户端矩阵（`/home/user/tools/server264` 约 17 GB，`/tmp` 空间不足无法复制），已以官方固定 SHA-256 的 Paper 26.4-71/Folia 26.3-31 真实服务端 + 无头机器人矩阵覆盖核心烟测（首登、命令、权限、RTP、跨服提交）；真实图形客户端证据保留 r15 历史记录，不冒充 r16 结果。
 - Velocity 三节点代理端到端、外部 MySQL/MariaDB、第三方真实领地插件本轮未复跑（本轮未改相关生产代码，历史证据保留），环境依赖属于外部限制。
-- GitHub Actions 上新增的 `server-matrix`/`cross-server-matrix` 作业与 release `needs` 门禁需推送后在真实 GitHub 环境运行验证；本地已用与 CI 相同脚本、相同官方固定服务端/Redis 实跑通过，不以入库日志代替 CI 门禁；Workflow 变更因 token 无 `workflow` scope 需经已登录 GitHub 网页上传落地。
+- GitHub Actions 真实 CI run `51280388812`（`e97187a`）六个作业全部 success，含真实 runner 上的 `server-matrix` 与 `cross-server-matrix`；首次 CI 暴露的 `PaidRtpCrashRecoveryTest` 夹具 WAL 回调时序竞态已在 `e97187a` 修复（定向连续 5 次与全量套件通过），不以入库日志代替 CI 门禁。初始 workflow 变更因 token 无 `workflow` scope 经已登录 GitHub 网页上传落地。
 - 依赖外部网络的门禁（OSV、PaperMC 下载、mineflayer npm 包）均为失败关闭或 SHA-256/固定版本锁定，网络异常不会跳过门禁。
 
 ## 0.0.0-r15 第二轮 2.3.5 仓库 100 分验收整改（2026-12-23 r15）
@@ -138,6 +144,7 @@
 |---|---|---|
 | Paper 26.4（真实客户端/服务端） | **PASS**：首登落点/命令可见性/RTP 坐标变化/2s 延迟 RTP 实测 10s/未授权 OP send 拒绝/授权 send 提交/admin status+reload/退服重进无重复首登/正常退服/DONE=1/H2 28672 字节 | `verification/logs/r15-server-matrix.log` |
 | Folia 26.3（真实客户端/服务端） | **PASS**：首登落点/命令可见性/RTP 坐标变化/2s 延迟 RTP 实测 4s/未授权 OP send 拒绝/授权 send 提交/admin status+reload/退服重进无重复首登/正常退服/DONE=1/H2 28672 字节 | `verification/logs/r15-server-matrix.log` |
+| GitHub Actions 真实 CI（`server-matrix` + `cross-server-matrix`） | **六作业全部 success**：`CI` run `51280388812`（`e97187a`）；真实 runner 干净 npm + 仓库固定协议归档下 Paper/Folia 矩阵全 PASS（Paper 首登 `32.50,-60.00,24.50` -> RTP `[-30.50,-60.00,0.50]`；Folia 首登 `36.50,-60.00,25.50` -> RTP `[26.50,-60.00,-18.50]`）；Redis 矩阵 `A_SUCCESS=1 ... weak_secret_fail_closed=true`；artifact `server-matrix-logs`（`17639054810`）、`cross-server-matrix-logs`（`17641105041`） | `verification/logs/r16-github-actions-ci.txt` |
 | 跨服三节点 + 真实 Redis 7.2.5 | **PASS**：三节点协议、早到结果、重复去重、非持有者拒绝、超时只结算一次、弱密钥 fail-closed、强密钥 HMAC/时间窗/nonce/伪造/过期/重放拒绝、真实 Redis `RedisBusRealServerTest` 2 tests | `verification/logs/r15-cross-server-matrix.log` |
 | JDK 17 / JDK 21 | **PASS**：Maven 3.10.0 clean verify 均 269 tests | `r15-m310-jdk17-verify.log`、`r15-m310-jdk21-verify.log` |
 | Maven 3.9.16 / 3.10.0 / Wrapper 3.9.16 | **PASS**：均 BUILD SUCCESS，无 `must be unique` | `r15-m3916-jdk21-verify.log`、`r15-m310-jdk21-verify.log`、`r15-mvnw-jdk21-verify.log`、`r15-effective-pom.txt` |

@@ -16,6 +16,7 @@
 - `r16-doc-paths.log`：`bash verification/check-doc-paths.sh` 输出“无失效相对路径：README.md、VERIFICATION.md”；README/VERIFICATION 所有仓库相对路径与 `git show` 历史引用均校验通过。
 - `r16-ci-server-matrix.log`：官方固定 SHA-256 的 Paper 26.4-71 与 Folia 26.3-31 真实服务端无头矩阵全 PASS（真实 Paper API 签名断言、插件加载、机器人首登提示与 JOIN 坐标、未授权 OP `/xrwarpadmin` 与 `/xrwarp send` 拒绝、`/xrwarp` 命令可见、RTP 坐标变化、RCON `xrwarpadmin status`、控制台 `xrwarpadmin reload`、授权后 `/xrwarp send` 提交）。
 - `r16-cross-server-matrix.log`：三节点跨服协议 + 真实 Redis 7.2.5 矩阵 PASS（含弱密钥 fail-closed、HMAC/时间窗/nonce/伪造/过期/重放拒绝、真实 Redis `RedisBusRealServerTest` 2 tests）。
+- `r16-github-actions-ci.txt`：GitHub Actions 真实 CI run `51280388812`（`main @ e97187a`）API 查询整理：6 个作业（JDK17/21 × Maven wrapper-3.9.16/system-3.10.0、真实 Paper 26.4/Folia 26.3 `server-matrix`、真实 Redis `cross-server-matrix`）全部 completed/success，并附下载的 `server-matrix-logs`/`cross-server-matrix-logs` artifact 摘要。
 - 最终可复现 JAR：`target/XrWarp-2.3.5.jar`，5,799,786 字节，SHA-256 `043a6eda01dcb3d5d8b216b7f1d30f53e0d8e6a75ac0a7758f922746529a83c0`。
 
 ## 历史轮 r15 日志（2026-12-23 r15，保留追溯）
