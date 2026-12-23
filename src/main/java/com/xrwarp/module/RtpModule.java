@@ -635,7 +635,7 @@ public final class RtpModule implements Listener {
         return config.rtp().effectiveCooldown(player::hasPermission);
     }
 
-    /** 给点池令牌的释放动作绑定临时区块票据；重复调用只释放一次，避免误关别的尝试的票据。 */
+    // 给点池令牌的释放动作绑定临时区块票据；重复调用只释放一次，避免误关别的尝试的票据。
     /** 提示统一回到实体线程并通过消息中心按配置位置（聊天栏/动作栏/标题）发送。 */
     private void notifyRendered(Player player, String rendered) {
         if (player == null || rendered == null) return;
