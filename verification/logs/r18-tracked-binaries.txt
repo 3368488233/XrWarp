@@ -1,0 +1,5 @@
+third_party/maven-repo/io/papermc/paper/paper-api/1.20.4-R0.1-pinned176/paper-api-1.20.4-R0.1-pinned176.jar
+third_party/maven-repo/io/papermc/paper/paper-api/1.20.6-R0.1-pinned127/paper-api-1.20.6-R0.1-pinned127.jar
+verification/lgpl/mariadb-java-client-3.5.11-sources.relocated.zip
+verification/mcdata/bot-protocol-26.3-26.4-overlay.tar.gz
+verification/mcdata/minecraft-data-pc-26.3-26.4.tar.gz

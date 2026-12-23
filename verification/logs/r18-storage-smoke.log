@@ -1,0 +1,9 @@
+== [storage] 真实 mysql 存储冒烟（127.0.0.1:3306）==
+XRW2-EVIDENCE real-db: backend=mysql schema=OK migration_revision=OK first_join=PENDING+DONE cross_server_audit=SUCCESS
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.221 s -- in com.xrwarp.store.MySqlRealServerTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0
+== [storage] 真实 mariadb 存储冒烟（127.0.0.1:3307）==
+XRW2-EVIDENCE real-db: backend=mariadb schema=OK migration_revision=OK first_join=PENDING+DONE cross_server_audit=SUCCESS
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.007 s -- in com.xrwarp.store.MySqlRealServerTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0
+外部 MySQL/MariaDB 存储冒烟 PASS；日志：/tmp/r18-storage-smoke.log

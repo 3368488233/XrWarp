@@ -1,0 +1,6 @@
+# 复现命令：`mvn -B -s .mvn/settings.xml -Dxrwarp.real.mysql.exclude=none -Dtest=MySqlRealServerTest test`
+# 预期：缺少数据库参数时退出非 0 并输出完整必需/可选属性清单、示例命令与 CI 强制真实执行说明（不是裸 AssertionError）
+[ERROR] Tests run: 1, Failures: 0, Errors: 1, Skipped: 0, Time elapsed: 0.130 s <<< FAILURE! -- in com.xrwarp.store.MySqlRealServerTest
+java.lang.IllegalStateException: 未提供真实外部数据库参数 -xrwarp.real.db.type：存储冒烟不会跳过，也不会伪造通过。必需系统属性：-Dxrwarp.real.db.type=mysql|mariadb、-Dxrwarp.real.db.port=<1..65535>；可选属性：-Dxrwarp.real.db.host=127.0.0.1、-Dxrwarp.real.db.name=xrwarp_smoke、-Dxrwarp.real.db.user=root、-Dxrwarp.real.db.password=test。示例命令：mvn -B -s .mvn/settings.xml -Dxrwarp.real.mysql.exclude=none -Dxrwarp.real.db.type=mysql -Dxrwarp.real.db.host=127.0.0.1 -Dxrwarp.real.db.port=3306 -Dxrwarp.real.db.name=xrwarp_smoke -Dxrwarp.real.db.user=root -Dxrwarp.real.db.password=test test -Dtest=MySqlRealServerTest。CI 由 verification/run-ci-storage-smoke.sh 注入全部参数并强制断言真实执行，绝不被跳过。
+[ERROR] Tests run: 1, Failures: 0, Errors: 1, Skipped: 0
+[ERROR] BUILD FAILURE

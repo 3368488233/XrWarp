@@ -2,6 +2,70 @@
 
 本文件只记录有可复现命令与日志证据的结论，并明确区分**最终代码复跑**、**历史发布证据**与**未验证边界**。当前被测版本：XrWarp 2.3.5（`pom.xml` / `plugin.yml` 均为 2.3.5）。2.3.5 秒单位、四形状与默认方形 0..10000 验收见第 0.0 节，2.3.4 随机落点极速化验收见第 0.01 节，2.3.3 配置排版与单世界定价验收见第 0.1 节；历史 2.3.1/2.3.2 记录保留。2.3.2 Release 的 commit/tag/资产哈希与下载校验见第 0.5 节、`REMEDIATION_REPORT.md` 第 8 节与 `git show b24dd7f:verification/logs/github-actions-release-2.3.2.txt`（以下 0.5/8 节发布记录为 main 文档补记，不写入 tag 内 source zip，避免自引用哈希）。所有日志位于 `verification/logs/`。
 
+## 0.0.0-r18（2026-12-23，r18 第五轮 100 分整改）
+
+**范围**：仅修复 r18 问题清单（P2-1、P2-2、P3-1、P3-2、P3-3、P3-4）及对应测试/文档/摘要日志；不改无关模块，公共 API/配置键/命令/权限保持向后兼容（仅新增）。版本仍为 `2.3.5`，默认完整套件 **302 tests / 93 个默认测试类**（另有 `RedisBusRealServerTest` 2 项与 `MySqlRealServerTest` 1 项由矩阵脚本启用），测试数未减少、无跳过。
+
+### r18 逐项整改与验收证据
+
+| 项 | 改动与证据 | 验收命令 / 日志 |
+|---|---|---|
+| P2-1 终态人工覆盖 | `/xrwarpadmin journal override <操作编号> <success\|refunded\|failed> <核验说明>` 仅 `xrwarp.admin`/控制台/RCON 可用，写入操作者/时间/原状态/新状态/说明审计日志与 WAL `override:` 凭据；拒绝未决与已 `REFUNDED` 再次退款；`PaidRtpTerminalOverrideTest` 覆盖拒绝/授权/审计/防重复退款/持久化。 | `mvn -B -s .mvn/settings.xml clean verify`；`verification/logs/r18-m310-jdk21-verify.log` |
+| P2-1 Boolean 语义显式化 | `economy.withdrawal-query.boolean-means: unknown\|charged` 默认 `unknown`，缺省/非法按未声明处理；未声明 `Boolean` 一律 `UNKNOWN` 保留未决；仅 `charged` 映射 `true→CHARGED`/`false→NOT_CHARGED`。`WithdrawalVerificationStrictTest`（4 项）与 `PaidRtpWithdrawUnknownTest`（12 项）覆盖默认/显式/非法值/字符串不受开关影响/提供者原始值/异常凭据。 | 同上；`verification/logs/r18-m310-jdk21-verify.log` |
+| P2-1 核验凭据留痕 | 自动终结（`FAILED`/`PAID`）前必须先将 `WithdrawalCheck` 原始返回值、提供者标识、调用时间通过 `PaidRtpJournal.recordVerificationEvidence` 写入 WAL（15 列兼容旧 11/12 列）；留痕落盘失败不终结；`UNKNOWN` 有原始值也先留痕再保留未决；管理 `journal list` 显示未决原始值/提供者/时间。 | 同上；`verification/logs/r18-m310-jdk21-verify.log` |
+| P2-2 领地矩阵覆盖边界 | 仅 **WorldGuard 7.0.22 + WorldEdit 7.4.7-beta-01** 有真实 Paper 26.4 CI 矩阵（provider 可用、区域内拒绝且坐标不变、区外/删区后放行 PASS）；Lands/Towny/GriefPrevention/Residence/RedProtect **仅单元测试（fake/反射）覆盖**，无真实插件矩阵且不冒充 CI 门禁；历史 2.3.1/2.3.2 手动记录保留但不构成当前 CI 门禁。 | `bash verification/run-ci-claim-matrix.sh`；`verification/logs/r18-claim-matrix.log` |
+| P3-1 SPI 类加载器/坐标 | `WithdrawalQuery` javadoc、`config.yml` 注释、README 均写明第三方提供者需 `depend/softdepend: [XrWarp]`、编译期 `com.xrwarp:xrwarp:2.3.5` provided 坐标（未上 Central 时的 `mvn install:install-file` 或本地 `systemPath`）、版本同步策略与不可复制接口；不满足时 `instanceof` 失败恒 `UNKNOWN` 保留未决、不自动终结/退款。 | 人工核对 `src/main/resources/config.yml`、`WithdrawalQuery.java`、`README.md`；`mvn -B -s .mvn/settings.xml clean verify` |
+| P3-2 WAL 压缩与追加延迟 | 抽取 `PaidRtpJournalCodec`/`CompactionMonitor`；单写线程串行保证未决不丢失；延迟模型 `L ≤ Q×T_append + D_compact`（N≤4096 终态+P 未决）；`PaidRtpJournalRetentionTest` 注入 150ms 压缩阻塞并断言未决 `markPaid` 完成耗时 ≤ `COMPACTION_APPEND_TEST_BOUND_MILLIS`（3000ms）；生产实测耗时通过 `compactionHealth().lastDurationMillis()/lastSuccessAt()` 可观测。任意磁盘 fsync 挂死无进程内硬实时上界，已如实列为剩余风险。 | 同上；`verification/logs/r18-m310-jdk21-verify.log` |
+| P3-3 数据库冒烟缺参数指引 | `MySqlRealServerTest` 缺参数不再抛裸 `AssertionError`，改为 `IllegalStateException`，包含必需/可选系统属性清单、完整示例命令、CI 强制真实执行说明；新增 `MySqlRealServerTestMessageTest`。CI `storage-smoke` 始终 `-Dxrwarp.real.mysql.exclude=none` 并注入参数，缺参数即失败。 | `mvn -B -s .mvn/settings.xml -Dxrwarp.real.mysql.exclude=none -Dtest=MySqlRealServerTest test`（预期非 0）；`verification/logs/r18-mysql-missing-args.log`；`bash verification/run-ci-storage-smoke.sh`；`verification/logs/r18-storage-smoke.log` |
+| P3-4 压缩失败升级告警 | 连续失败阈值 `COMPACTION_SEVERE_FAILURE_THRESHOLD=3`：第 3 次输出 `SEVERE`，`CompactionHealth`/`compactionStatusLine()` 暴露连续失败数/总失败数/最近失败时间/最近成功时间/耗时/是否升级，`/xrwarpadmin status` 与 `/xrwarpadmin journal list` 可见；成功后连续计数清零、总失败与最近成功/耗时保留；`PaidRtpJournalRetentionTest` 断言日志含 SEVERE、命令输出可见、成功恢复后清零。 | 同上；`verification/logs/r18-m310-jdk21-verify.log` |
+
+### r18 构建、门禁与兼容矩阵原始结果摘要
+
+- **Maven 3.10.0 + JDK21**：`mvn -B -s .mvn/settings.xml clean verify` → 302 tests / 0 failures / 0 errors / 0 skipped，JaCoCo 全门槛通过，SpotBugs 0，OSV 4 个运行时依赖 0 漏洞，LICENSE 通过，无 `must be unique`，`BUILD SUCCESS`（1:53）。日志 `verification/logs/r18-m310-jdk21-verify.log`。
+- **JDK17（Maven 3.10.0）**：同命令 → 302 tests 全绿，`BUILD SUCCESS`（1:53）。日志 `verification/logs/r18-m310-jdk17-verify.log`。
+- **Maven 3.9.16 + JDK21**：同命令 → 302 tests 全绿，`BUILD SUCCESS`（1:48）。日志 `verification/logs/r18-m3916-jdk21-verify.log`；`effective-pom`：`exec-maven-plugin declarations: 1`，executions `verify-shaded-license, osv-vulnerability-scan, security-frozen-dependencies`（`verification/logs/r18-effective-pom.txt`）。
+- **Wrapper**：`./mvnw -v` 实际 `Apache Maven 3.9.16`（`verification/logs/r18-mvnw-version.log`）；全新 HOME 下载日志 `verification/logs/r18-mvnw-download-test.log`（脚本按 `maven-wrapper.properties` 的 SHA-512/SHA-256 校验后解压）；`./mvnw -B clean verify` → 302 tests 全绿 `BUILD SUCCESS`（`verification/logs/r18-mvnw-jdk21-verify.log`）。
+- **严格安全档**：`mvn -B -s .mvn/settings.xml -Psecurity clean verify` → 302 tests 全绿，输出 `SECURITY 严格档附加门禁通过：运行时依赖 4 项与 dependency-lock 冻结一致，0 个 SNAPSHOT，7 个入库二进制 SHA-256 校验通过（含 2 个协议数据归档）`，`BugInstance size is 0`，`BUILD SUCCESS`（1:52）。日志 `verification/logs/r18-m310-jdk21-security-verify.log`。
+- **许可证 / OSV / LGPL / 入库二进制**：`bash verification/verify-license.sh target/XrWarp-2.3.5.jar` → `LICENSE 校验通过`（`verification/logs/r18-license-verify.log`）；`bash verification/security-scan.sh target/runtime-dependencies.txt` → `OSV 依赖漏洞扫描通过：4 个运行时依赖，0 个已知漏洞`（`verification/logs/r18-osv.log`）；`sha256sum -c verification/lgpl/SHA256SUMS` → `OK`（`verification/logs/r18-lgpl-sha256.log`）；`bash verification/build-mcdata.sh && sha256sum -c verification/mcdata/SHA256SUMS` → 两协议归档哈希 `68e4994c...ef76`、`421197ad...058a` 均 `OK`（`verification/logs/r18-mcdata-sha256.log`）；入库二进制清单 5 项（`verification/logs/r18-tracked-binaries.txt`，连同 2 个 GitHub 固定校验和上游包在安全档共 7 项校验）。
+- **服务端矩阵（CI 无头）**：`bash verification/run-ci-server-matrix.sh` → Paper 26.4-71（SHA-256 校验）+ Folia 26.3-31（SHA-256 校验）全部 PASS：插件加载、Paper API 签名（3 项）、机器人进服、首次进服落点与坐标、未授权 OP `/xrwarpadmin` 与 `/xrwarp send` 拒绝、命令可见性、RTP 落点变化、控制台/RCON `status`、控制台 `reload`、显式授权 `/xrwarp send`。日志 `verification/logs/r18-ci-server-matrix.log`。
+- **跨服与 Redis 安全矩阵**：`bash verification/run-cross-server-matrix.sh` → 三节点受控协议与真实 Redis 冒烟 `Tests run: 2` 全绿；`XRW2-EVIDENCE three-node: A_SUCCESS=1 B_CONNECT=1 HLD=1 RES_OK=1 RES_FAIL=0 audit=SUCCESS early_result=deferred duplicate=settled-once nonholder=rejected timeout=once`；`XRW2-EVIDENCE redis-auth: strong_secret_connected=true hmac_sha256=true plaintext_absent=true forged_rejected=true wrong_key_rejected=true expired_rejected=true replay_rejected=true constant_time_compare=true`；`weak_secret_cases=4 weak_secret_fail_closed=true local_proxy=true`。日志 `verification/logs/r18-cross-server-matrix.log`。
+- **外部数据库冒烟**：`bash verification/run-ci-storage-smoke.sh` → MySQL 8.4.7 与 MariaDB（本地实例 10.11.20；CI `storage-smoke` 作业固定使用 `mysql:8.4`/`mariadb:11.4` service）均 `Tests run: 1` 通过且输出 `XRW2-EVIDENCE real-db: backend=mysql/mariadb schema=OK migration_revision=OK first_join=PENDING+DONE cross_server_audit=SUCCESS`。日志 `verification/logs/r18-storage-smoke.log`。严格 11.4 服务端由入库 `.github/workflows/ci.yml` 的 `storage-smoke` 作业在每次 push/PR 运行，失败即阻断发布。
+- **领地真实矩阵**：`bash verification/run-ci-claim-matrix.sh` → Paper 26.4-71 + WorldGuard 7.0.22 + WorldEdit 7.4.7-beta-01 全部 PASS（provider 可用、区域内拒绝且坐标不变、删区后 RTP 落点变化 23.35 格）。日志 `verification/logs/r18-claim-matrix.log`。其余五个 provider 覆盖边界见 P2-2。
+- **缺参数指引**：`mvn -B -s .mvn/settings.xml -Dxrwarp.real.mysql.exclude=none -Dtest=MySqlRealServerTest test` → 退出码 1，`IllegalStateException: 未提供真实外部数据库参数 -xrwarp.real.db.type：...必需系统属性...示例命令...CI 由 verification/run-ci-storage-smoke.sh 注入全部参数并强制断言真实执行，绝不被跳过。`（`verification/logs/r18-mysql-missing-args.log`）。
+- **本轮可复现 JAR**：`target/XrWarp-2.3.5.jar`，**5,820,794 字节**，SHA-256 `25728a46ec07122c77394dacdb3b2fadbf2c087714999fbbb93bb37d9db07dba`（Maven 3.10.0/JDK21、Maven 3.9.16/JDK21、`./mvnw` 三次构建哈希一致）。
+
+### 满分验收清单 20 项逐项证据（r18）
+
+| # | 检查项 | 可复现命令与证据 | 结论 |
+|---|---|---|---|
+| 1 | pom 可被 Maven 3.9.x/3.10.x 读取，`exec-maven-plugin` 唯一且 execution 完整 | Maven 3.10.0/JDK21、3.9.16/JDK21 `clean verify` 均 `BUILD SUCCESS`（`r18-m310-jdk21-verify.log`、`r18-m3916-jdk21-verify.log`）；`r18-effective-pom.txt` 显示 1 个声明、3 个 execution | PASS |
+| 2 | Wrapper 锁定并校验 Maven 3.9.16 | `./mvnw -v`（`r18-mvnw-version.log`）、全新 HOME 下载（`r18-mvnw-download-test.log`）、`./mvnw -B clean verify`（`r18-mvnw-jdk21-verify.log`） | PASS |
+| 3 | 启动/关服主线程零文件/数据库/网络/经济调用，单次回调 ≤50ms | `clean verify` 中 `MainThreadStorageAffinityTest`、`ArchiveOfflineThreadAffinityTest` 等线程亲和测试全绿（`r18-m310-jdk21-verify.log`） | PASS |
+| 4 | 所有 Vault 经济调用只在主线程/实体线程、同 UUID 并发峰值 1 | `clean verify` 中 Vault 探针与付费 RTP 并发/线程测试全绿（`r18-m310-jdk21-verify.log`） | PASS |
+| 5 | 异步/搜索线程零 Bukkit/第三方 API 调用 | `clean verify` 中异步线程探针测试全绿（`r18-m310-jdk21-verify.log`） | PASS |
+| 6 | 领地查询全带线程归属断言 | `clean verify` 中 provider 线程归属断言测试全绿（`r18-m310-jdk21-verify.log`） | PASS |
+| 7 | 管理命令无阻塞查询（5s 慢档案解析 ≤50ms） | `clean verify` 中管理命令非阻塞测试全绿（`r18-m310-jdk21-verify.log`） | PASS |
+| 8 | 扣费核验严格、SPI 显式且语义明确 | `WithdrawalVerificationStrictTest` 4 项 + `PaidRtpWithdrawUnknownTest` 12 项：未声明 Boolean 按 UNKNOWN、`uncharged`/`recharged`/任意对象 UNKNOWN、显式 charged 才解释、原始值/异常凭据留痕（`r18-m310-jdk21-verify.log`） | PASS |
+| 9 | 终态记录受控人工覆盖与审计 | `PaidRtpTerminalOverrideTest`：授权覆盖写审计、无权限拒绝、REFUNDED 不得再次退款、WAL 持久化（`r18-m310-jdk21-verify.log`） | PASS |
+| 10 | 收费 RTP 恢复可重试/可核验/可清理，journal 子命令与权限 | `PaidRtpRecovery*`、`PaidRtpJournal*`、`AdminCommandJournalTest` 与终态覆盖测试全绿（`r18-m310-jdk21-verify.log`） | PASS |
+| 11 | 已成功传送记录不被误退款（主线程落点核对补写 SUCCESS） | `PaidRtpRecovery*` 成功落点回归测试全绿（`r18-m310-jdk21-verify.log`） | PASS |
+| 12 | 收费日志内存/文件有界、按时间压缩、失败升级与未决完整 | `PaidRtpJournalRetentionTest` 7 项：终态上限/保留期/时间调度/150ms 压缩阻塞下未决追加 ≤3000ms/连续 3 次失败 SEVERE 且 journal/status 可见/恢复清零（`r18-m310-jdk21-verify.log`） | PASS |
+| 13 | Redis 支持 TLS/ACL 且应答校验，错误凭据 fail-closed | `bash verification/run-cross-server-matrix.sh` → `r18-cross-server-matrix.log`（错误密钥/口令/ACL/database/过期/重放均拒绝） | PASS |
+| 14 | 跨服协议不降级（HMAC-SHA256、常量时间、时间窗、nonce） | `r18-cross-server-matrix.log` 中 `hmac_sha256=true constant_time_compare=true expired_rejected=true replay_rejected=true forged_rejected=true wrong_key_rejected=true` | PASS |
+| 15 | 审计写入事务原子性 | `clean verify` 中跨服/存储审计事务测试全绿（`r18-m310-jdk21-verify.log`）；真实数据库 `cross_server_audit=SUCCESS`（`r18-storage-smoke.log`） | PASS |
+| 16 | 权限/补全/限速正确可配置、窗口表硬上界 | `clean verify` 中权限/补全/限速/窗口表测试全绿；无头实服验证未授权 OP 拒绝与显式授权后成功（`r18-m310-jdk21-verify.log`、`r18-ci-server-matrix.log`） | PASS |
+| 17 | 玩家输入不注入颜色码/控制字符 | `clean verify` 中转义测试全绿（`r18-m310-jdk21-verify.log`） | PASS |
+| 18 | 真实服务端/Redis/外部数据库/领地矩阵入 CI，失败阻断发布，覆盖边界明确 | `.github/workflows/ci.yml` 的 `storage-smoke`、`claim-matrix`（仅 WorldGuard 真实矩阵）等作业；其余五 provider 覆盖边界已在 README/VERIFICATION/REMEDIATION_REPORT 明确标注；本地矩阵日志 `r18-ci-server-matrix.log`、`r18-cross-server-matrix.log`、`r18-storage-smoke.log`、`r18-claim-matrix.log` | PASS（覆盖边界如实标注） |
+| 19 | 文档无失效相对路径且历史不回改 | `bash verification/check-doc-paths.sh` → `r18-doc-paths.log`；`DocRelativePathTest` 全绿；历史轮次章节保留不改写 | PASS |
+| 20 | 依赖锁定、许可证、入库二进制可复现 | `-Psecurity clean verify`（`r18-m310-jdk21-security-verify.log`）、`r18-license-verify.log`、`r18-mcdata-sha256.log`、`r18-lgpl-sha256.log`、`r18-tracked-binaries.txt`、`r18-effective-pom.txt` | PASS |
+
+### r18 剩余风险与未验证边界（如实列出）
+
+- **领地插件**：Lands、Towny、GriefPrevention、Residence、RedProtect 无真实插件 CI 矩阵，仅有单元测试（fake/反射）与历史手动记录；插件升级后的真实反射行为仍需人工/后续真实矩阵确认。
+- **WAL 压缩延迟**：进程内无法对操作系统 `fsync`/磁盘挂死提供硬实时上界；已用有界记录、单写线程串行、公开健康指标、连续失败 SEVERE 升级与退避重试兜底，运维需监控 `compactionStatusLine()` 与告警日志。
+- **外部数据库版本**：本地存储冒烟实测为 MySQL 8.4.7 + MariaDB 10.11.20；MariaDB 11.4 的严格矩阵由 GitHub Actions `storage-smoke` service 执行（其结果见 CI 运行记录，不在本地伪造）。
+- **第三方 SPI**：`com.xrwarp:xrwarp:2.3.5` 未发布 Maven Central；第三方需按文档从发布 JAR 本地安装或本地路径引用并保证版本一致，否则恒 `UNKNOWN` 保留未决（安全失败关闭）。
+
 ## 0.0.0-r17 第四轮 2.3.5 仓库 100 分验收整改（2026-12-23 r17）
 
 本轮针对基线 `fed61554f40ea255f8e28b05decb18d67a245e51`（A 级 93.5，0 个 P0 阻断；P2-1~3、P3-1~4）完成一次性最小改动整改。版本保持 2.3.5；公共 API、既有配置键、命令、权限节点与存储结构保持向后兼容（新增配置键均有默认值）；未删除任何现有测试，未跳过任何门禁，未降低 HMAC、时间窗、nonce 或 fail-closed 安全标准；默认套件由 283 增至 **295 tests / 91 个默认测试类**（新增/扩展 12 项回归；另有 `RedisBusRealServerTest` 2 项与 `MySqlRealServerTest` 1 项由矩阵启用）。
