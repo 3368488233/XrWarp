@@ -59,7 +59,38 @@ jobs:
       - name: Run real Paper 26 API signature assertions and headless smoke matrix
         env:
           XRS_BOT_MODULES: ${{ runner.temp }}/xrwarp-bot/node_modules
-        run: bash verification/run-server-matrix.sh
+          XRS_SERVER_MATRIX_MAX_ATTEMPTS: "2"
+        run: |
+          set -euo pipefail
+          max_attempts="${XRS_SERVER_MATRIX_MAX_ATTEMPTS:-2}"
+          if [ "$max_attempts" != "1" ] && [ "$max_attempts" != "2" ]; then
+            echo "XRS_SERVER_MATRIX_MAX_ATTEMPTS 仅允许 1 或 2（有限重试上限）" >&2
+            exit 2
+          fi
+          attempt=1
+          while true; do
+            echo "=== server-matrix attempt ${attempt}/${max_attempts} ==="
+            set +e
+            bash verification/run-server-matrix.sh 2>&1 | tee "/tmp/xrwarp-server-matrix-attempt-${attempt}.log"
+            rc=${PIPESTATUS[0]}
+            set -e
+            echo "server-matrix attempt ${attempt}/${max_attempts} exit=${rc}"
+            if [ "$rc" -eq 0 ]; then
+              echo "server-matrix attempt ${attempt}/${max_attempts}: PASS"
+              exit 0
+            fi
+            if [ "$rc" -eq 75 ] && [ "$attempt" -lt "$max_attempts" ]; then
+              echo "server-matrix attempt ${attempt}: 分类=ENVIRONMENT_PROTOCOL，允许有限重试（最多 ${max_attempts} 次尝试）"
+              attempt=$((attempt + 1))
+              continue
+            fi
+            if [ "$rc" -eq 75 ]; then
+              echo "server-matrix attempt ${attempt}: 分类=ENVIRONMENT_PROTOCOL，重试次数已耗尽（最多 ${max_attempts} 次），阻断发布"
+            else
+              echo "server-matrix attempt ${attempt}: 分类=PLUGIN_ASSERTION，不重试，阻断发布"
+            fi
+            exit "$rc"
+          done
 
       - name: Upload real server matrix logs
         if: always()
