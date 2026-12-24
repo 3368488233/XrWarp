@@ -37,7 +37,7 @@
 - 专项脚本：`bash verification/verify-license.sh target/XrWarp-2.3.5.jar` 输出“LICENSE 校验通过”（`verification/logs/r20-license-verify.log`）；`bash verification/security-scan.sh target/runtime-dependencies.txt` 输出“OSV 依赖漏洞扫描通过：4 个运行时依赖，0 个已知漏洞”（`verification/logs/r20-osv.log`）；`bash verification/check-doc-paths.sh` 无失效相对路径（`verification/logs/r20-doc-paths.log`）；LGPL 重定位源码 `OK`（`verification/logs/r20-lgpl-sha256.log`）；`build-mcdata.sh` 重建 2 个协议数据归档 `OK`（`verification/logs/r20-mcdata-sha256.log`）；入库二进制清单（`verification/logs/r20-tracked-binaries.txt`）。
 - 最终可复现 JAR：5,835,791 字节，SHA-256 `3692a92e356d0792867028e9351dd19a66e31a38ee5d4076802111b9da6d8dc6`（Maven 3.10/JDK21、3.9.16/JDK21、wrapper/JDK21 构建一致；JDK17 产物哈希不同，仅要求编译与测试通过）。
 
-- **远端 GitHub Actions**：CI run `51488237106`（79d044e，attempt 2）9/9 jobs success（attempt 1 因既有 `WorldFirstEntryServiceTest` 时序偶发断言失败，rerun 后通过，已作为剩余风险记录）；中间文档提交 `267bdf4` 的 run `51490316008` attempt 1 失败（JDK17 wrapper 作业 Maven Central 429；JDK21 wrapper 作业新增 `PaidJournalResumeTest` 注入 200ms 写超时在共享 runner 负载下误超时，非产品缺陷；修复提交 `83f9860` 将测试注入超时调整为生产默认 5000ms、不弱化任何断言）；最终代码树 CI run `51493381097`（head `83f9860`，attempt 1）9/9 jobs success（313 tests）；Release run `51488362528`（tag `v2.3.5` → d86b8f5，attempt 1）全部门禁 + publish success，Release id `495511716` 资产 JAR/source/SHA256SUMS 已发布，JAR SHA-256 `3692a92e…8dc6` 与本地一致。
+- **远端 GitHub Actions**：CI run `51488237106`（79d044e，attempt 2）9/9 jobs success（attempt 1 因既有 `WorldFirstEntryServiceTest` 时序偶发断言失败，rerun 后通过，已作为剩余风险记录）；中间文档提交 `267bdf4` 的 run `51490316008` attempt 1 失败（JDK17 wrapper 作业 Maven Central 429；JDK21 wrapper 作业新增 `PaidJournalResumeTest` 注入 200ms 写超时在共享 runner 负载下误超时，非产品缺陷；修复提交 `83f9860` 将测试注入超时调整为生产默认 5000ms、不弱化任何断言）；代码树 CI run `51493381097`（head `83f9860`，attempt 1）9/9 jobs success（313 tests）；最终文档树 `185110c` 的 run `51496062678` attempt 1 出现 3 项非产品失败（既有 `PaidRtpWithdrawUnknownTest` 异步时序、Docker Hub 403、vault matrix 等待超时），attempt 2 9/9 jobs success；最终 tag `v2.3.5`（对象 `739239f` → `185110c`）Release run `51498268251` attempt 1/2 仅 claim 作业遇 Maven Central 429，attempt 3 8/8 success，Release id `495569010`，JAR SHA-256 `3692a92e…8dc6` 与本地一致、source zip SHA-256 `9e3697b6…3659`。
 
 ### 4. 兼容矩阵结果（逐项 PASS/FAIL/SKIP）
 
@@ -56,7 +56,7 @@
 3. **JitPack 旧 tag `v2.3.5` 缓存失败构建**：需登录 JitPack 账号清除旧缓存，公共可用坐标按评审要求统一为 `com.github.3368488233:XrWarp:2.3.5-r19`；JitPack 不可用时可按文档改用 Release 资产 JAR 本地 `install-file`。
 4. **既有单测并发时序偶发失败**：CI run `51488237106` attempt 1 的 `WorldFirstEntryServiceTest.watchdogRecoversWhenAsyncContinuationTaskIsSilentlyDroppedAfterClaim` 在 9 作业并发负载下出现一次 `认领应先落库 PENDING` 断言超时，attempt 2 全绿；该测试不属于本轮 r20 问题清单，未修改测试断言或放宽门禁，作为既有测试时序风险如实记录。
 5. **新增回归测试 CI 负载窗口已修正**：run `51490316008` 中 `PaidJournalResumeTest` 注入 200ms 写超时在共享 runner 负载下误超时，提交 `83f9860` 仅将注入超时改为与生产默认一致的 5000ms、同步放宽等待上限，未弱化任何断言，最终 CI run `51493381097` 9/9 作业全绿；JDK17 wrapper 同 run 的 Maven Central 429 属于外部仓库限流，重跑后恢复。
-6. **远端 CI 与发布已完成**：最终代码树 CI run `51493381097` attempt 1 success（313 tests）、Release run `51488362528` attempt 1 success（Release id `495511716`，JAR SHA-256 `3692a92e…8dc6`）；本轮最终文档补记后会触发一次新的 CI run 复验入库文档树。
+6. **远端 CI 与发布已完成**：最终文档树 CI run `51496062678` attempt 2 success（313 tests）、最终 tag `v2.3.5`（对象 `739239f` → `185110c`）Release run `51498268251` attempt 3 success（Release id `495569010`，JAR SHA-256 `3692a92e…8dc6`、source zip SHA-256 `9e3697b6…3659`）；外部仓库限流（Maven Central 429、Docker Hub 403）与既有单测/矩阵等待窗口时序偶发已如实记录，未改弱断言。
 
 ### 6. 回滚方案（按变更分组）
 

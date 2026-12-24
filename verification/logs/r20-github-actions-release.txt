@@ -9,3 +9,17 @@ Tests / Security / License gate (JDK 17) completed success
 External MySQL 8.4 / MariaDB 11.4 storage smoke gate completed success
 Build and publish release completed success
 Release id 495511716; SHA256SUMS.txt sha256 8cf687b8...; XrWarp-2.3.5.jar 5835791 bytes sha256 3692a92e356d0792867028e9351dd19a66e31a38ee5d4076802111b9da6d8dc6; XrWarp-source-2.3.5.zip 7858978 bytes sha256 4a81dc663799d425fb8353e1296280bc089ee2072c5abae8194c212b81fb3fb3
+
+# GitHub Actions Release run 51498268251（tag v2.3.5 最终对象 739239f -> 提交 185110c，attempt 3，completed success）
+# URL: https://github.com/3368488233/XrWarp/actions/runs/51498268251
+# attempt 1/2：仅 claim matrix 作业 “Build plugin jar” 因 Maven Central 连续返回 429（maven-jar-plugin:3.4.1 / wrapper 下载限流）失败，其余 7 门禁成功；属外部仓库限流，非产品缺陷。
+# attempt 3（rerun-failed-jobs）：8/8 作业全部 success（JDK17/21 gate、server matrix、claim matrix、cross-server matrix、storage smoke、mcdata 复现、Build and publish release）。
+Tests / Security / License gate (JDK 17) completed success
+Tests / Security / License gate (JDK 21) completed success
+Real Paper 26.4 / Folia 26.3 headless server matrix gate completed success
+Real WorldGuard claim provider query matrix gate completed success
+Redis three-node cross-server security matrix gate completed success
+External MySQL 8.4 / MariaDB 11.4 storage smoke gate completed success
+Bundled Minecraft protocol data reproducibility gate completed success
+Build and publish release completed success
+Release id 495569010; SHA256SUMS.txt sha256 d5bb52d41ff1b86c7200363bf92a4eb464c838c607d2874910a17e3885fa76fa; XrWarp-2.3.5.jar 5835791 bytes sha256 3692a92e356d0792867028e9351dd19a66e31a38ee5d4076802111b9da6d8dc6; XrWarp-source-2.3.5.zip 7892187 bytes sha256 9e3697b6089ee24dfd2acf1f33c4d5520550f428a206da28c74816fe88343659（三资产下载 sha256sum -c 2 项 OK、release digest 与本地一致）

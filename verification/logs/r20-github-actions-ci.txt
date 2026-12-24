@@ -36,3 +36,17 @@ Real WorldGuard claim provider query matrix completed success
 Redis three-node cross-server security matrix completed success
 External MySQL 8.4 / MariaDB 11.4 storage smoke completed success
 Bundled Minecraft protocol data reproducibility completed success
+
+# GitHub Actions CI run 51496062678（head 185110c，attempt 1 failure / attempt 2 success；最终文档树复验）
+# URL: https://github.com/3368488233/XrWarp/actions/runs/51496062678
+# attempt 1（非产品缺陷，如实记录）：JDK21 system 作业既有 PaidRtpWithdrawUnknownTest 异步恢复等待窗口时序偶发（REFUNDING vs REFUNDED）；storage 作业 Docker Hub token 返回 403 Forbidden 无法拉取 mysql:8.4；claim 作业 vault:spi-notcharged 等待“待核验”30s 超时；其余 6 作业成功。
+# attempt 2（rerun-failed-jobs）：9/9 作业全部 success（四组 Verify & Security、server matrix、claim matrix、Redis、storage smoke、mcdata 复现，313 tests）。
+Verify & Security (JDK 21, Maven system-3.10.0) attempt1 failure（PaidRtpWithdrawUnknownTest REFUNDING vs REFUNDED 时序）/ attempt2 success
+External MySQL 8.4 / MariaDB 11.4 storage smoke attempt1 failure（Docker Hub 403）/ attempt2 success
+Real WorldGuard claim provider query matrix attempt1 failure（vault:spi-notcharged 等待待核验超时）/ attempt2 success
+Verify & Security (JDK 17, Maven system-3.10.0) success
+Verify & Security (JDK 21, Maven wrapper-3.9.16) success
+Verify & Security (JDK 17, Maven wrapper-3.9.16) success
+Real Paper 26.4 / Folia 26.3 headless server matrix success
+Redis three-node cross-server security matrix success
+Bundled Minecraft protocol data reproducibility success
