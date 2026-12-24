@@ -15,7 +15,7 @@
 - `r20-vault-matrix.log`：真实 Paper 26.4-71 + Vault 1.7.3 + EssentialsX 2.22.1 与独立 PluginClassLoader 第三方 SPI 提供者四场景全部 PASS。
 - `r20-cross-server-matrix.log`：共享库三节点、Redis HMAC-SHA256/时间窗/nonce/认证加固/真实 Redis PubSub 全部 PASS。
 - `r20-storage-smoke.log`：MySQL 8.4.7 与 MariaDB 11.4.14 真实外部数据库建表迁移、首登 `PENDING+DONE`、跨服审计 `SUCCESS` 全部 PASS。
-- `r20-github-actions-ci.txt`：GitHub Actions CI run `51488237106`（79d044e，attempt 2）9/9 jobs success；如实记录 attempt 1 既有 `WorldFirstEntryServiceTest` 时序失败与 rerun 结果。
+- `r20-github-actions-ci.txt`：GitHub Actions CI 最终代码树 run `51493381097`（83f9860，attempt 1）9/9 jobs success（313 tests）；如实记录 `51490316008`（267bdf4）attempt 1 的 JDK17 wrapper Maven Central 429 与新增 `PaidJournalResumeTest` 200ms 注入写超时在 CI 负载下误超时（提交 `83f9860` 调整为 5000ms 注入窗口、不弱化断言），以及 `51488237106`（79d044e，attempt 2）attempt 1 既有 `WorldFirstEntryServiceTest` 时序失败与 rerun 结果。
 - `r20-github-actions-release.txt`：Release run `51488362528`（tag `v2.3.5` → d86b8f5）7 门禁 + publish success，Release id `495511716` 资产哈希（JAR `3692a92e…8dc6`）。
 - 外部边界（未伪装为 PASS）：Lands 授权 JAR 因商业许可不公开分发，公开 CI 不覆盖；OS 内核阻塞 `fsync` 线程不可强杀（提供可配置超时与 `journal resume` 受控恢复）；JitPack 旧 `v2.3.5` 缓存需登录清理。
 

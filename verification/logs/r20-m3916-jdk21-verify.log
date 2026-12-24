@@ -1,4 +1,4 @@
-# XrWarp 2.3.5 r20 构建摘要：Maven 3.9.16 + JDK21
+# XrWarp 2.3.5 r20 构建摘要：Maven 3.9.16 + JDK21（测试源码含 83f9860）
 # 命令：JAVA_HOME=/home/user/tools/jdk-21.0.13+9 /home/user/tools/apache-maven-3.9.16/bin/mvn -B -s .mvn/settings.xml clean verify
 # 结果：BUILD SUCCESS；313 tests / 0 failures / 0 errors / 0 skipped；JAR SHA-256 3692a92e356d0792867028e9351dd19a66e31a38ee5d4076802111b9da6d8dc6
 [INFO] Tests run: 313, Failures: 0, Errors: 0, Skipped: 0
@@ -7,4 +7,5 @@ LICENSE 校验通过：/home/user/Doubao/chats/38453971317871106/XrWarp/target/X
 OSV 依赖漏洞扫描通过：4 个运行时依赖，0 个已知漏洞
 [INFO] BugInstance size is 0
 [INFO] BUILD SUCCESS
-[INFO] Total time:  03:32 min
+[INFO] Total time:  03:42 min
+exit_code=0

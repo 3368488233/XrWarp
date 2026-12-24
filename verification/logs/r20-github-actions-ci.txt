@@ -10,3 +10,29 @@ Bundled Minecraft protocol data reproducibility completed success
 External MySQL 8.4 / MariaDB 11.4 storage smoke completed success
 Verify & Security (JDK 21, Maven system-3.10.0) completed success
 Real WorldGuard claim provider query matrix completed success
+
+# GitHub Actions CI run 51490316008（head 267bdf4，attempt 1，completed failure；非产品缺陷，已如实记录）
+# URL: https://github.com/3368488233/XrWarp/actions/runs/51490316008
+# 说明：9 个作业中 2 个失败：JDK17 wrapper 作业 Maven Central 返回 429 无法下载 maven-clean-plugin:3.2.0；JDK21 wrapper 作业新增 PaidJournalResumeTest 注入 200ms 写超时在共享 runner 负载下误超时；其余 7 作业成功。随后的测试窗口修复提交 83f9860 重新触发完整 CI 并 attempt 1 全绿（见下）。
+Verify & Security (JDK 17, Maven wrapper-3.9.16) completed failure（Maven Central 429: maven-clean-plugin:3.2.0 pom）
+Verify & Security (JDK 21, Maven wrapper-3.9.16) completed failure（PaidJournalResumeTest 注入写超时 200ms 在 CI 负载下 TimeoutException）
+Real WorldGuard claim provider query matrix completed success
+Real Paper 26.4 / Folia 26.3 headless server matrix completed success
+Bundled Minecraft protocol data reproducibility completed success
+External MySQL 8.4 / MariaDB 11.4 storage smoke completed success
+Verify & Security (JDK 17, Maven system-3.10.0) completed success
+Verify & Security (JDK 21, Maven system-3.10.0) completed success
+Redis three-node cross-server security matrix completed success
+
+# GitHub Actions CI run 51493381097（head 83f9860，attempt 1，completed success；最终代码树）
+# URL: https://github.com/3368488233/XrWarp/actions/runs/51493381097
+# 说明：PaidJournalResumeTest 写超时窗口由 200ms 调整为与生产默认一致的 5000ms（不弱化断言），同一提交 9/9 作业 attempt 1 全绿（313 tests）。
+Verify & Security (JDK 17, Maven wrapper-3.9.16) completed success
+Verify & Security (JDK 21, Maven wrapper-3.9.16) completed success
+Verify & Security (JDK 17, Maven system-3.10.0) completed success
+Verify & Security (JDK 21, Maven system-3.10.0) completed success
+Real Paper 26.4 / Folia 26.3 headless server matrix completed success
+Real WorldGuard claim provider query matrix completed success
+Redis three-node cross-server security matrix completed success
+External MySQL 8.4 / MariaDB 11.4 storage smoke completed success
+Bundled Minecraft protocol data reproducibility completed success
