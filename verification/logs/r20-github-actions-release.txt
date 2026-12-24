@@ -1,0 +1,11 @@
+# GitHub Actions Release run 51488362528（tag v2.3.5 -> d86b8f5，attempt 1，completed success）
+# URL: https://github.com/3368488233/XrWarp/actions/runs/51488362528
+Redis three-node cross-server security matrix gate completed success
+Real WorldGuard claim provider query matrix gate completed success
+Tests / Security / License gate (JDK 21) completed success
+Real Paper 26.4 / Folia 26.3 headless server matrix gate completed success
+Bundled Minecraft protocol data reproducibility gate completed success
+Tests / Security / License gate (JDK 17) completed success
+External MySQL 8.4 / MariaDB 11.4 storage smoke gate completed success
+Build and publish release completed success
+Release id 495511716; SHA256SUMS.txt sha256 8cf687b8...; XrWarp-2.3.5.jar 5835791 bytes sha256 3692a92e356d0792867028e9351dd19a66e31a38ee5d4076802111b9da6d8dc6; XrWarp-source-2.3.5.zip 7858978 bytes sha256 4a81dc663799d425fb8353e1296280bc089ee2072c5abae8194c212b81fb3fb3

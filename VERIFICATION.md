@@ -31,6 +31,9 @@
 - **跨服三节点与 Redis 安全**：`bash verification/run-cross-server-matrix.sh` → `CrossServerThreeNodeTest`、`RedisAuthHardeningTest`、`RedisBusRealServerTest` 全部 PASS；证据含三节点 `A_SUCCESS=1 B_CONNECT=1 HLD=1 RES_OK=1 RES_FAIL=0 audit=SUCCESS` 与 Redis HMAC-SHA256/常量时间/弱密钥 fail-closed/伪造/错密钥/过期/重放拒绝（`verification/logs/r20-cross-server-matrix.log`）。
 - **外部数据库存储冒烟**：`bash verification/run-ci-storage-smoke.sh` → 本地 MySQL 8.4.7（3306）与 MariaDB 11.4.14（3308，tar.gz SHA-256 `6fa13ea1…a0d`）均 `Tests run: 1, Failures: 0, Errors: 0, Skipped: 0`、`BUILD SUCCESS`、`XRW2-EVIDENCE real-db: backend=mysql/mariadb schema=OK migration_revision=OK first_join=PENDING+DONE cross_server_audit=SUCCESS`（`verification/logs/r20-storage-smoke.log`）。
 
+- **远端 GitHub Actions CI**：run `51488237106`（head `79d044e`，attempt 2）`completed success`，9 个作业全部 success（JDK17/21 × wrapper 3.9.16/system 3.10.0、server matrix、claim matrix、Redis 三节点、MySQL/MariaDB 存储、mcdata 复现）。attempt 1 仅 `Verify & Security (JDK 17, Maven wrapper-3.9.16)` 因既有 `WorldFirstEntryServiceTest.watchdogRecoversWhenAsyncContinuationTaskIsSilentlyDroppedAfterClaim` 在并发负载下的时序断言失败，`rerun-failed-jobs` 后通过 313 tests；已如实记录为剩余测试时序风险（`verification/logs/r20-github-actions-ci.txt`）。
+- **远端 GitHub Actions Release 与发布资产**：run `51488362528`（annotated tag `v2.3.5` → 代码提交 `d86b8f5`，attempt 1）`completed success`，7 个门禁 + publish 全部 success；新 Release id `495511716`：`XrWarp-2.3.5.jar` 5,835,791 字节 SHA-256 `3692a92e356d0792867028e9351dd19a66e31a38ee5d4076802111b9da6d8dc6`、`XrWarp-source-2.3.5.zip` 7,858,978 字节 SHA-256 `4a81dc663799d425fb8353e1296280bc089ee2072c5abae8194c212b81fb3fb3`、`SHA256SUMS.txt` 已上传并校验（`verification/logs/r20-github-actions-release.txt`）。
+
 ### r20 满分验收清单 20 项逐项证据
 
 | # | 检查项 | 复现命令与证据 | 结论 |

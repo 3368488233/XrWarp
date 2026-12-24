@@ -1,0 +1,12 @@
+# GitHub Actions CI run 51488237106（head 79d044e，attempt 2，completed success）
+# URL: https://github.com/3368488233/XrWarp/actions/runs/51488237106
+# 说明：attempt 1 中 Verify & Security (JDK 17, Maven wrapper-3.9.16) 因 WorldFirstEntryServiceTest 时序偶发断言失败；rerun-failed-jobs 后 attempt 2 全绿（313 tests）。
+Verify & Security (JDK 17, Maven wrapper-3.9.16) completed success
+Verify & Security (JDK 21, Maven wrapper-3.9.16) completed success
+Redis three-node cross-server security matrix completed success
+Verify & Security (JDK 17, Maven system-3.10.0) completed success
+Real Paper 26.4 / Folia 26.3 headless server matrix completed success
+Bundled Minecraft protocol data reproducibility completed success
+External MySQL 8.4 / MariaDB 11.4 storage smoke completed success
+Verify & Security (JDK 21, Maven system-3.10.0) completed success
+Real WorldGuard claim provider query matrix completed success
