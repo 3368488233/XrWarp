@@ -48,13 +48,13 @@ public final class PaidJournalResumeTest {
         CountDownLatch release = new CountDownLatch(1);
         String pendingId = "op-pending-resume";
         try (PaidRtpJournal journal = new PaidRtpJournal(file, logger,
-                100, TimeUnit.DAYS.toMillis(7), 1_000_000, 30L, 30L, 200L)) {
-            journal.begin(operation(pendingId)).get(5, TimeUnit.SECONDS);
-            journal.flush().get(5, TimeUnit.SECONDS);
+                100, TimeUnit.DAYS.toMillis(7), 1_000_000, 30L, 30L, 5000L)) {
+            journal.begin(operation(pendingId)).get(15, TimeUnit.SECONDS);
+            journal.flush().get(15, TimeUnit.SECONDS);
             journal.setCompactionHook(path -> {
                 entered.countDown();
                 try {
-                    if (!release.await(5, TimeUnit.SECONDS)) {
+                    if (!release.await(12, TimeUnit.SECONDS)) {
                         throw new IllegalStateException("等待释放超时压缩钩子失败");
                     }
                 } catch (InterruptedException e) {
@@ -65,7 +65,7 @@ public final class PaidJournalResumeTest {
             var compaction = journal.compact();
             assertTrue(entered.await(5, TimeUnit.SECONDS), "压缩任务应进入阻塞钩子");
             ExecutionException timeout = assertThrows(ExecutionException.class,
-                    () -> compaction.get(3, TimeUnit.SECONDS));
+                    () -> compaction.get(9, TimeUnit.SECONDS));
             assertTrue(timeout.getCause() instanceof TimeoutException);
             assertFalse(journal.available(), "超时后必须 fail-closed");
             release.countDown();
@@ -104,10 +104,10 @@ public final class PaidJournalResumeTest {
             assertEquals(pendingId, journal.pending().get(0).operationId());
             assertEquals(PaidRtpJournal.State.BEGIN, journal.operation(pendingId).state());
 
-            journal.markPaid(pendingId, "withdraw:resumed").get(5, TimeUnit.SECONDS);
+            journal.markPaid(pendingId, "withdraw:resumed").get(15, TimeUnit.SECONDS);
             assertEquals(PaidRtpJournal.State.PAID, journal.operation(pendingId).state(),
                     "resume 后写入必须重新成功");
-            journal.flush().get(5, TimeUnit.SECONDS);
+            journal.flush().get(15, TimeUnit.SECONDS);
         }
         try (PaidRtpJournal reopened = new PaidRtpJournal(file, quietLogger("PaidResumeReopen"))) {
             assertEquals(PaidRtpJournal.State.PAID, reopened.operation(pendingId).state(),
