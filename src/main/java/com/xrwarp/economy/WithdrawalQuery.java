@@ -13,8 +13,9 @@ package com.xrwarp.economy;
  * <p>类加载器与依赖要求：第三方 Vault 经济提供者必须让自身的 PluginClassLoader 能看见
  * XrWarp 定义的这个接口（在其 plugin.yml 声明 {@code depend: [XrWarp]} 或
  * {@code softdepend: [XrWarp]}）。编译期以 provided 依赖引用公共 JitPack 坐标
- * {@code com.github.3368488233:XrWarp:v2.3.5}（或与服务器实际运行版本一致的发布 JAR，
- * 详见 README）。若提供者声明 {@code depend: [XrWarp]}，它会在 XrWarp 之后启用并注册
+ * {@code com.github.3368488233:XrWarp:2.3.5-r19}（版本需与运行中插件一致；若 JitPack
+ * 不可用可改用 Release 资产 JAR 本地 {@code install-file}，详见 README）。若提供者声明
+ * {@code depend: [XrWarp]}，它会在 XrWarp 之后启用并注册
  * Vault 经济服务；XrWarp 会监听 {@code ServiceRegisterEvent} 并在启动完成时重试定位，
  * 自动识别该提供者，无需手工 reload。不要把接口复制到提供者自身 JAR 中——同名不同
  * 类加载器的接口无法通过 {@code instanceof}，核验将恒为 UNKNOWN 并保留未决，不会自动

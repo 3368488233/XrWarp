@@ -30,6 +30,9 @@ import java.util.concurrent.TimeUnit;
 
 /** 管理命令：reload / status / providers / pool / network / clear / doctor / rtpstats / check / journal。 */
 public final class AdminCommand implements CommandExecutor, TabCompleter {
+    /** 终态覆盖/用法提示必须重复声明的资金语义，防止运维误以为自动退款。 */
+    private static final String JOURNAL_OVERRIDE_NO_FUNDS =
+            "本操作只修正记录状态与审计，不执行任何扣费或退款；如需退款请由管理员在 economy 侧手工完成";
 
     /** 根命令补全列表，供空数组和一级参数共用。 */
     private static final List<String> ROOT_COMMANDS =
@@ -57,8 +60,9 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
             Messages.sendMsg(sender, "command.admin-usage",
                     "&b/xrwarpadmin reload|status|providers|pool|network|clear <玩家>"
                             + "|doctor|rtpstats|check <世界> <x> <z> [minY maxY]|migrate"
-                            + "|journal [list|resolve <操作编号> <success|refunded|failed> <核验说明>"
-                            + "|override <操作编号> <success|refunded|failed> <核验说明>]");
+                            + "|journal [list|resume|resolve <操作编号> <success|refunded|failed> <核验说明>"
+                            + "|override <操作编号> <success|refunded|failed> <核验说明>]；"
+                            + JOURNAL_OVERRIDE_NO_FUNDS);
             return true;
         }
         switch (args[0].toLowerCase(Locale.ROOT)) {
@@ -92,11 +96,15 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
             listJournal(sender, journal);
             return;
         }
+        if (args.length == 2 && args[1].equalsIgnoreCase("resume")) {
+            resumeJournal(sender, journal);
+            return;
+        }
         boolean override = args[1].equalsIgnoreCase("override");
         boolean resolve = args[1].equalsIgnoreCase("resolve");
         if (!override && !resolve) {
             Messages.sendError(sender, "admin.journal-usage",
-                    "用法：/xrwarpadmin journal [list|resolve <操作编号> <success|refunded|failed> <核验说明>"
+                    "用法：/xrwarpadmin journal [list|resume|resolve <操作编号> <success|refunded|failed> <核验说明>"
                             + "|override <操作编号> <success|refunded|failed> <核验说明>]");
             return;
         }
@@ -104,7 +112,8 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
             Messages.sendError(sender, override ? "admin.journal-override-usage"
                             : "admin.journal-resolve-usage",
                     override
-                            ? "用法：/xrwarpadmin journal override <操作编号> <success|refunded|failed> <核验说明>"
+                            ? "用法：/xrwarpadmin journal override <操作编号> <success|refunded|failed> <核验说明>。"
+                                    + JOURNAL_OVERRIDE_NO_FUNDS
                             : "用法：/xrwarpadmin journal resolve <操作编号> <success|refunded|failed> <核验说明>");
             return;
         }
@@ -137,12 +146,6 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
         PaidRtpJournal.Operation before = journal.operation(operationId);
         PaidRtpJournal.State oldState = before == null ? null : before.state();
         final String actor = sender.getName() == null ? "unknown" : sender.getName();
-        if (override && before != null && oldState == PaidRtpJournal.State.REFUNDED
-                && finalTarget == PaidRtpJournal.State.REFUNDED) {
-            Messages.sendError(sender, "admin.journal-override-refunded",
-                    "已 REFUNDED 的记录不得再次退款/再次标记 REFUNDED");
-            return;
-        }
         CompletableFuture<PaidRtpJournal.Operation> future;
         TeleportService teleport = plugin.teleportService();
         if (teleport != null) {
@@ -166,7 +169,8 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
             }
             if (override) {
                 reply(sender, Messages.okKey("admin.journal-overridden",
-                        "已由 {operator} 审计覆盖收费记录 {id}：状态={old}->{state}，凭据={credential}",
+                        "已由 {operator} 审计覆盖收费记录 {id}：状态={old}->{state}，凭据={credential}。"
+                                + JOURNAL_OVERRIDE_NO_FUNDS,
                         "operator", actor, "id", operationId,
                         "old", String.valueOf(oldState),
                         "state", String.valueOf(operation.state()),
@@ -178,6 +182,20 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
                         "credential", operation.credential()));
             }
         });
+    }
+
+    /** 磁盘恢复后受控解除 WAL fail-closed；仅管理员/控制台/RCON 可达，审计由日志类写入。 */
+    private void resumeJournal(CommandSender sender, PaidRtpJournal journal) {
+        String actor = sender.getName() == null ? "unknown" : sender.getName();
+        boolean changed = journal.resumeAfterFailure(actor);
+        if (changed) {
+            Messages.sendOk(sender, "admin.journal-resume-success",
+                    "已恢复收费 RTP 操作日志可用状态（操作者={operator}）；未决记录完整保留，请继续核验未决记录；"
+                            + "本命令仅解除 fail-closed，不自动重试", "operator", actor);
+        } else {
+            Messages.sendOk(sender, "admin.journal-resume-already",
+                    "收费 RTP 操作日志当前已可用，已记录人工恢复审计（操作者={operator}）", "operator", actor);
+        }
     }
 
     private void listJournal(CommandSender sender, PaidRtpJournal journal) {
@@ -571,7 +589,7 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
         }
         if (args[0].equalsIgnoreCase("journal")) {
             if (args.length == 2) {
-                return filter(List.of("list", "resolve", "override"), args[1]);
+                return filter(List.of("list", "resume", "resolve", "override"), args[1]);
             }
             if (args.length == 3 && args[1].equalsIgnoreCase("resolve")) {
                 List<String> ids = new ArrayList<>();

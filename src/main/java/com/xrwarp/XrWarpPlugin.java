@@ -231,8 +231,11 @@ public final class XrWarpPlugin extends JavaPlugin {
             // P0-1/P0-2：启动 IO 线程只做纯文件加载，绝不调用 Vault 经济 API；
             // 未决收费记录恢复由 TeleportService 在主线程/实体线程调度核验与退款。
             AnimationRecovery preparedRecovery = AnimationRecovery.createOnIo(this, scheduler);
+            long journalWriteTimeoutMillis = com.xrwarp.config.PaidJournalConfig.parse(
+                    snapshot.cfg(), new java.util.ArrayList<>());
             PaidRtpJournal preparedJournal = PaidRtpJournal.openOnIo(
-                    getDataFolder().toPath().resolve("paid-rtp-journal.tsv"), getLogger());
+                    getDataFolder().toPath().resolve("paid-rtp-journal.tsv"), getLogger(),
+                    journalWriteTimeoutMillis);
             FirstJoinService.CmiConflict cmiConflict = FirstJoinService.probeCmiConflict(
                     this, cmiInstalledAtEnable);
             StartupIoPreparation ioPreparation = new StartupIoPreparation(

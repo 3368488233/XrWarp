@@ -132,7 +132,7 @@ resolve_lands() {
   if [ -z "$LANDS_JAR" ] && [ -f "/home/user/tools/server26/plugins/Lands-9.3.0.jar" ]; then
     LANDS_JAR="/home/user/tools/server26/plugins/Lands-9.3.0.jar"
   fi
-  if [ -z "$LANDS_JAR" ]; then
+  if [ -z "$LANDS_JAR" ] || [ ! -f "$LANDS_JAR" ]; then
     return 1
   fi
   local expected="bde7ee1922d777a79777fd44d4444743c0284d84519c5dfd276158d2dd39fd8a1eb081d1cbcc7dcf0d7c49ac655e353bdb769190cdda790acaec7a9751f4684a"
@@ -224,7 +224,11 @@ run_provider() {
     lands)
       plugin_display="Lands"; plugin_name="Lands"; created_id="TestLand"
       if ! resolve_lands; then
-        echo "[claim:lands] SKIP 需用户授权 JAR（设置 XRS_LANDS_JAR 或以已授权本地 JAR 运行）" | tee -a "$SUMMARY"
+        if [ "${XRS_REQUIRE_LANDS:-0}" = "1" ]; then
+          echo "[claim:lands] FAIL 私有门禁要求 Lands 授权 JAR，但未找到/校验失败（设置 XRS_LANDS_JAR）" | tee -a "$SUMMARY" >&2
+          return 1
+        fi
+        echo "[claim:lands] SKIP 需用户授权 JAR（设置 XRS_LANDS_JAR 或以已授权本地 JAR 运行；公开 CI 不覆盖）" | tee -a "$SUMMARY"
         echo "SKIP provider=lands reason=licensed_jar_unavailable" >> "$LOG_ROOT/skipped.txt"
         SKIPPED_PROVIDERS="${SKIPPED_PROVIDERS:+$SKIPPED_PROVIDERS }lands"
         return 0

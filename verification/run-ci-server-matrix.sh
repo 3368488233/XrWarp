@@ -2,6 +2,8 @@
 # CI/无头环境真实服务端矩阵：官方固定校验和 Paper 26.4-71 + Folia 26.3-31。
 # 每个服务端执行：插件加载、真实 Paper API 签名校验、OP 无权限拒绝、控制台/RCON 命令、
 # 首次进服落点、/xrwarp RTP 落点坐标变化、显式授权后 /xrwarp send 跨服提交。
+# 失败时显式分类：机器人协议解析/环境异常返回 75（由 CI 有限重试，最多 2 次尝试）；
+# 插件断言或真实功能失败返回 1（永不重试，最终仍阻断发布）。
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
@@ -447,6 +449,11 @@ PY
   echo "[${label}] 全部烟测项 PASS；日志 ${LOG_ROOT}/${slug}/" | tee -a "$SUMMARY"
 }
 
+# 失败分类交由独立脚本执行：仅协议/环境异常退出 75，插件断言失败退出 1。
+classify_failure() {
+  bash "$ROOT/verification/classify-server-matrix-failure.sh" "$LOG_ROOT" "$WORK_ROOT" "$SUMMARY"
+}
+
 FAILED=0
 run_one "Paper-26.4" "$PAPER_JAR" "26.4" || FAILED=1
 if [ "$FAILED" = "0" ]; then
@@ -454,6 +461,9 @@ if [ "$FAILED" = "0" ]; then
 fi
 if [ "$FAILED" != "0" ]; then
   echo "CI 服务端矩阵存在失败项；日志目录：${LOG_ROOT}" | tee -a "$SUMMARY" >&2
-  exit 1
+  rc=0
+  classify_failure || rc=$?
+  echo "CI 服务端矩阵失败分类退出码=${rc}（75=环境/协议可重试，1=插件断言不重试）；日志目录：${LOG_ROOT}" | tee -a "$SUMMARY" >&2
+  exit "$rc"
 fi
 echo "CI 服务端矩阵全部 PASS（Paper 26.4-71 + Folia 26.3-31）；日志目录：${LOG_ROOT}" | tee -a "$SUMMARY"
