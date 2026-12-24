@@ -1,0 +1,11 @@
+# XrWarp 2.3.5 r20 构建摘要：Maven 3.10.0 + JDK21 + -Psecurity
+# 命令：JAVA_HOME=/home/user/tools/jdk-21.0.13+9 mvn -B -s .mvn/settings.xml -Psecurity clean verify
+# 结果：BUILD SUCCESS；313 tests / 0 failures / 0 errors / 0 skipped；SpotBugs Medium 0；JAR SHA-256 3692a92e356d0792867028e9351dd19a66e31a38ee5d4076802111b9da6d8dc6
+[INFO] Tests run: 313, Failures: 0, Errors: 0, Skipped: 0
+[INFO] All coverage checks have been met.
+LICENSE 校验通过：/home/user/Doubao/chats/38453971317871106/XrWarp/target/XrWarp-2.3.5.jar
+OSV 依赖漏洞扫描通过：4 个运行时依赖，0 个已知漏洞
+SECURITY 严格档附加门禁通过：运行时依赖 4 项与 dependency-lock 冻结一致，0 个 SNAPSHOT，7 个入库二进制 SHA-256 校验通过（含 2 个协议数据归档）
+[INFO] BugInstance size is 0
+[INFO] BUILD SUCCESS
+[INFO] Total time:  03:40 min

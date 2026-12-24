@@ -4,6 +4,91 @@
 
 整改提交：首轮 `6e72d6cea7c5664f8c52237de40955dce22cf190`；真机复验追加修复 `30e3357`（Redis 订阅空闲读超时、跨服审计终态回写、MySQL/领地/真实代理证据）；发布门禁修复 `7b016d02e5793a612c86e47121ad467045d0f2b0`（`verify-license.sh` 在 `pipefail` 下 `grep -q` 管道 SIGPIPE 偶发失败）；tag `v2.3.1` 指向 `7b016d0`；最终 Release id `486741870`、run `50110763627` 与下载校验记录见第 8 节，原始日志见 `verification/logs/github-actions-release-20261218.txt`。 2.3.2 发布后的 CI 加固通过用户已登录的 GitHub 网页会话落地到 main：`05e289e`（`release.yml`）与 `d665f37`（`ci.yml`），加固 CI run `50203440732` 在 JDK17/21 实际执行 `mvn -B -Psecurity verify` 成功；首轮 `v2.3.2` tag 与 Release id `487265375` 为历史记录；2026-12-18 第二轮 P2/P3 整改后已按发布流程重建 tag 并重发 Release。
 
+## 0.0.0-r20（2026-12-24，r20 第七轮 100 分整改：P2-1~4、P3-1~3）
+
+**基线**：`main` 提交 `ec5f1e9`（r19 已完成发布）；本轮版本保持 `2.3.5`，不新增外部依赖、不删除/跳过测试、不放宽门禁。**结果**：默认套件 **313 tests / 97 个默认测试类**（+10 项），全部本地门禁与兼容矩阵通过，如实保留 Lands 授权 JAR 不可公开分发、OS 内核阻塞 `fsync` 线程不可强杀、JitPack 旧 `v2.3.5` 缓存需登录清理三项外部边界，不宣称不可达外部条件为已验证。
+
+### 1. 变更摘要（按问题项）
+
+- **P2-1 终态人工覆盖资金语义**：`messages.yml` 的 `journal-overridden`、`journal-override-usage`、`command.admin-usage`、`AdminCommand` 成功/用法提示、README 收费 RTP 章节与 VERIFICATION P2-1 条目统一写明：本操作只修正记录状态与审计，不执行任何扣费或退款；如需退款请由管理员在 economy 侧手工完成。`AdminCommand.overrideJournalOperation` 不再自行仅对 `REFUNDED -> REFUNDED` 早退，由 `PaidRtpJournal.overrideTerminal` 统一判定并写 WARNING 拒绝审计，避免重复/不一致。未改变自动退款逻辑（仍不自动退款）。影响面：管理员 override 提示文案、拒绝审计与消息文件；无 API/权限/配置键变更。
+- **P2-2 防重复退款两步绕过**：`PaidRtpJournal.Operation` 新增 `everRefunded` 组件（保留 13/12/11 参数旧构造兼容调用方）；`PaidRtpJournalCodec` 升级 16 列（第 16 列 `true/false`），向后兼容读取旧 11/12/15 列，缺失标记按 `false` 处理并保留原始状态；迁移到 `REFUNDED` 或从 `REFUNDED` 离开均置 `everRefunded=true`；`PaidRtpJournalStateMachine.duplicateRefund` 拒绝当前 `REFUNDED` 或 `everRefunded` 记录再设为 `REFUNDED`（覆盖 `REFUNDED -> FAILED -> REFUNDED`），WARNING 审计记录操作者/时间/操作 id/原状态/目标状态/说明/拒绝原因，异常文案含“曾进入 REFUNDED，不得再次退款/再次标记 REFUNDED”。旧 `REFUNDED -> REFUNDED` 拒绝逻辑未放宽。影响面：WAL 新写 16 列、旧格式兼容读、覆盖拒绝审计；无有效数据丢失。
+- **P2-3 JitPack 公共坐标统一**：`src/main/resources/config.yml` 注释与 `WithdrawalQuery.java` Javadoc 统一改为 `com.github.3368488233:XrWarp:2.3.5-r19`，并注明“版本需与运行中插件一致；若 JitPack 不可用可改用 Release 资产 JAR 本地 install-file”；新增 `JitPackCoordinateConsistencyTest` 扫描除 `.git/`、`target/`、历史 `verification/logs/` 外所有仓库文本，断言 `com.github.3368488233:XrWarp:*` 坐标一致且禁止 `XrWarp:v2.3.5`。影响面：仅配置注释、Javadoc 与测试；历史日志未回改。
+- **P2-4 WAL 写超时可配置与 fail-closed 恢复**：新增 `PaidJournalConfig` 解析 `economy.paid-journal.write-timeout-seconds`（整数秒 1~120，默认 5，越界/非整数/非数字/布尔回退 5000ms 并 WARNING）；`XrConfig` 增加字段/getter（行数控制在 800 门禁内），`XrWarpPlugin` 启动 IO 阶段用实测毫秒调用新增 `PaidRtpJournal.openOnIo(Path, Logger, long)`（保留旧 `openOnIo(Path, Logger)` 委托默认 5000ms）；`config.yml` 新增带中文说明的默认键。新增 `/xrwarpadmin journal resume`（仅 `xrwarp.admin`/控制台/RCON；沿用管理命令整体权限门槛），`resumeAfterFailure(operator)` 置 `available=true`、记录最近恢复操作者/时间、写 INFO 人工恢复审计（含操作者/时间/原状态/未决记录数）、完整保留未决记录；不自动无限重试。健康告警提示运维执行 `journal resume`。影响面：新增配置键与管理子命令，默认行为不变。
+- **P3-1 `PaidRtpJournal` 拆分**：拆出 `PaidRtpJournalStateMachine`（状态迁移/重复退款判定）、`PaidRtpJournalStorage`（读/写/原子压缩/追加）、`PaidRtpJournalHealth`（超时/fail-closed/恢复/压缩健康观测）、`PaidRtpJournalCompactionScheduler`（调度/退避）、`PaidRtpJournalTerminalIndex`（终态索引/保留窗口淘汰）；主类保留全部既有公共方法/字段/构造与包级测试钩子并委托，行为不变。`PaidRtpJournal.java` 796 → **637 行**（≤640，门禁 80%），`ArchitectureGuardTest.MAX_ANY=800` 未改动。影响面：同包类拆分，公共 API/行为兼容。
+- **P3-2 server-matrix 有限重试与失败分类**：新增 `verification/classify-server-matrix-failure.sh`：对机器人 `declare_commands`/协议大小异常、连接/启动超时等环境异常返回 75（`ENVIRONMENT_PROTOCOL`）；插件断言失败或无协议异常证据返回 1（`PLUGIN_ASSERTION`）；结果写 `failure-classification.txt` 与 summary。`verification/run-ci-server-matrix.sh` 失败时调用分类器并以其退出码退出；`.github/workflows/ci.yml` 与 `release.yml` 的 server-matrix 步骤使用 `XRS_SERVER_MATRIX_MAX_ATTEMPTS` 循环（仅允许 1/2，本次 2），逐次输出 attempt 结果，仅 rc=75 且 attempt<2 重试，插件失败不重试，耗尽/失败仍 `exit "$rc"` 阻断。`ServerMatrixRetryGuardTest` 3 项执行真实分类脚本并扫描 workflow 上限/重试条件/阻断。影响面：CI/Release 工作流与矩阵脚本；不掩盖真实失败。
+- **P3-3 Lands 覆盖边界**：README/VERIFICATION/REMEDIATION/CHANGELOG 明确 **Lands 覆盖边界：公开 CI 不覆盖、需授权 JAR 手工/私有 CI 门禁**；公开 CI/默认缺授权 JAR 保持诚实 `SKIP provider=lands reason=licensed_jar_unavailable` 写 `skipped.txt`/summary，不伪装 PASS；`run-ci-claim-matrix.sh` 新增 `XRS_REQUIRE_LANDS=1` 私有门禁开关（缺失/校验失败直接返回 1），并提供可执行私有门禁命令（见 VERIFICATION P3-3 行）。影响面：文档与脚本开关（默认 0 保持公开 CI SKIP）；授权 JAR 不公开分发。
+
+### 2. 修改文件列表
+
+- 新增源码：`src/main/java/com/xrwarp/config/PaidJournalConfig.java`、`src/main/java/com/xrwarp/module/PaidRtpJournalStateMachine.java`、`src/main/java/com/xrwarp/module/PaidRtpJournalStorage.java`、`src/main/java/com/xrwarp/module/PaidRtpJournalHealth.java`、`src/main/java/com/xrwarp/module/PaidRtpJournalCompactionScheduler.java`、`src/main/java/com/xrwarp/module/PaidRtpJournalTerminalIndex.java`。
+- 修改源码/资源：`src/main/java/com/xrwarp/module/PaidRtpJournal.java`（637 行、委托拆分、resume/openOnIo 重载/审计）、`src/main/java/com/xrwarp/module/PaidRtpJournalCodec.java`（16 列 `everRefunded` + 旧格式兼容）、`src/main/java/com/xrwarp/config/XrConfig.java`（读取写超时）、`src/main/java/com/xrwarp/XrWarpPlugin.java`（注入写超时）、`src/main/java/com/xrwarp/command/AdminCommand.java`（override 语义提示、`journal resume`、补全）、`src/main/java/com/xrwarp/economy/WithdrawalQuery.java`（Javadoc 坐标）、`src/main/resources/config.yml`（写超时键与 JitPack 坐标注释）、`src/main/resources/messages.yml`（override 语义与 resume 消息）。
+- 测试：修改 `src/test/java/com/xrwarp/command/PaidRtpTerminalOverrideTest.java`；新增 `src/test/java/com/xrwarp/config/PaidJournalConfigTest.java`、`src/test/java/com/xrwarp/module/PaidJournalResumeTest.java`、`src/test/java/com/xrwarp/JitPackCoordinateConsistencyTest.java`、`src/test/java/com/xrwarp/ServerMatrixRetryGuardTest.java`。
+- 脚本/工作流：修改 `verification/run-ci-server-matrix.sh`、`verification/run-ci-claim-matrix.sh`、`.github/workflows/ci.yml`、`.github/workflows/release.yml`；新增 `verification/classify-server-matrix-failure.sh`。
+- 文档/日志：`README.md`、`CHANGELOG.md`、`VERIFICATION.md`、`REMEDIATION_REPORT.md`、`verification/logs/README.md`；新增 `verification/logs/r20-*`（见第 3/4 节与 logs README）。
+- 未修改：`pom.xml`、`.mvn/`、`mvnw`、`ArchitectureGuardTest` 阈值、依赖锁与 NOTICE（无新依赖）、历史 `verification/logs/r19-*`。
+
+### 3. 构建/测试/静态检查/安全扫描摘要
+
+- `mvn -B -s .mvn/settings.xml clean verify`（Maven 3.10.0，`JAVA_HOME=/home/user/tools/jdk-21.0.13+9`）：**313 tests / 0 failures / 0 errors / 0 skipped**，`BUILD SUCCESS`；JaCoCo 全门槛通过；SpotBugs 0；OSV 4 个运行时依赖 0 漏洞；LICENSE 校验通过；日志 `verification/logs/r20-m310-jdk21-verify.log`。
+- `mvn -B -s .mvn/settings.xml clean verify`（Maven 3.10.0，JDK17）：313 tests，`BUILD SUCCESS`；JDK17 javac 产出的 JAR SHA-256 为 `27e2d797e05f83b6b2963d849842336cd28a42e4737c80a2d5aa160ce88064da`（与 JDK21 字节码不同，发布/复现哈希以 JDK21 为准）；日志 `verification/logs/r20-m310-jdk17-verify.log`。
+- `mvn -B -s .mvn/settings.xml clean verify`（Maven 3.9.16，JDK21）：313 tests，`BUILD SUCCESS`，JAR 哈希一致；日志 `verification/logs/r20-m3916-jdk21-verify.log`；effective-pom `verification/logs/r20-effective-pom.txt` 显示 `exec-maven-plugin` 唯一声明 1 次且 3 个 execution 齐全。
+- `./mvnw -v` / `./mvnw -B clean verify`（JDK21）：Maven 3.9.16，313 tests，`BUILD SUCCESS`；wrapper 下载校验保持 SHA-512/SHA-256；日志 `verification/logs/r20-mvnw-version.log`、`verification/logs/r20-mvnw-jdk21-verify.log`。
+- `mvn -B -s .mvn/settings.xml -Psecurity clean verify`（JDK21）：313 tests，SpotBugs 0，输出“SECURITY 严格档附加门禁通过：运行时依赖 4 项与 dependency-lock 冻结一致，0 个 SNAPSHOT，7 个入库二进制 SHA-256 校验通过（含 2 个协议数据归档）”，`BUILD SUCCESS`；日志 `verification/logs/r20-m310-jdk21-security-verify.log`。
+- 专项脚本：`bash verification/verify-license.sh target/XrWarp-2.3.5.jar` 输出“LICENSE 校验通过”（`verification/logs/r20-license-verify.log`）；`bash verification/security-scan.sh target/runtime-dependencies.txt` 输出“OSV 依赖漏洞扫描通过：4 个运行时依赖，0 个已知漏洞”（`verification/logs/r20-osv.log`）；`bash verification/check-doc-paths.sh` 无失效相对路径（`verification/logs/r20-doc-paths.log`）；LGPL 重定位源码 `OK`（`verification/logs/r20-lgpl-sha256.log`）；`build-mcdata.sh` 重建 2 个协议数据归档 `OK`（`verification/logs/r20-mcdata-sha256.log`）；入库二进制清单（`verification/logs/r20-tracked-binaries.txt`）。
+- 最终可复现 JAR：5,835,791 字节，SHA-256 `3692a92e356d0792867028e9351dd19a66e31a38ee5d4076802111b9da6d8dc6`（Maven 3.10/JDK21、3.9.16/JDK21、wrapper/JDK21 构建一致；JDK17 产物哈希不同，仅要求编译与测试通过）。
+
+### 4. 兼容矩阵结果（逐项 PASS/FAIL/SKIP）
+
+| 矩阵 | 环境 | 结果 | 日志 |
+|---|---|---|---|
+| 真实服务端矩阵 | Paper 26.4-71 + Folia 26.3-31（固定 SHA-256），机器人进服/权限/首登/RTP/控制台/RCON/send | **PASS** | `verification/logs/r20-ci-server-matrix.log` |
+| 六领地插件矩阵 | WorldGuard 7.0.22(+WorldEdit 7.4.7-beta-01)、Towny 0.103.2.0、GriefPrevention 16.18.8、Residence 6.0.4.2(+CMILib 1.6.1.5)、RedProtect 8.1.4、Lands 9.3.0（本地合法授权 JAR SHA-512） | **6/6 PASS**（本机实跑）；公开 CI 五公开插件 PASS、Lands 诚实 **SKIP**（`licensed_jar_unavailable`，外部许可边界） | `verification/logs/r20-claim-matrix.log`、`r20-lands-boundary.log` |
+| 第三方 Vault 提供者矩阵 | Paper 26.4-71 + Vault 1.7.3 + EssentialsX 2.22.1 + 独立 PluginClassLoader SPI 提供者 4 场景 | **PASS**（essentials/spi-true/spi-notcharged/spi-unknown） | `verification/logs/r20-vault-matrix.log` |
+| 跨服三节点 + Redis 安全 | 三节点共享库/Redis HMAC-SHA256/错误密钥/弱密钥/伪造/重放/过期 | **PASS** | `verification/logs/r20-cross-server-matrix.log` |
+| 外部数据库存储冒烟 | MySQL 8.4.7 (3306) + MariaDB 11.4.14 (3308) | **PASS/PASS**（建表迁移、首登 PENDING+DONE、跨服审计 SUCCESS） | `verification/logs/r20-storage-smoke.log` |
+
+### 5. 剩余风险与外部边界（如实列出）
+
+1. **Lands 商业授权 JAR 不可公开分发**：公开 CI 不覆盖 Lands，保持诚实 SKIP；本机以合法授权 JAR 实跑六插件全 PASS，私有/手工门禁需用 `XRS_REQUIRE_LANDS=1` 强制阻断缺失。
+2. **OS 内核阻塞 `fsync` 线程不可强制终止**：写超时已可通过 `economy.paid-journal.write-timeout-seconds` 调整（1~120 秒），超时触发 fail-closed 不假装成功；磁盘恢复后由管理员执行 `/xrwarpadmin journal resume` 受控恢复并保留未决记录，不提供自动无限重试。
+3. **JitPack 旧 tag `v2.3.5` 缓存失败构建**：需登录 JitPack 账号清除旧缓存，公共可用坐标按评审要求统一为 `com.github.3368488233:XrWarp:2.3.5-r19`；JitPack 不可用时可按文档改用 Release 资产 JAR 本地 `install-file`。
+4. **本轮未执行新的远端 GitHub Actions run 前不宣称远端 CI 结果**；本地构建/矩阵日志由当前入库源码真实产生，推送后以 GitHub Actions 触发结果为准（见本轮提交后 Actions）。
+
+### 6. 回滚方案（按变更分组）
+
+- 基线安全点：`ec5f1e9`（r19 文档提交）。
+- **整组回滚**：`git revert <r20代码提交>`（恢复源码/测试/脚本/workflow），再 `git revert <r20文档提交>`（恢复文档与日志）；或 `git checkout ec5f1e9 -- <下列分组文件>` 生成反向补丁并重新跑 `mvn -B -s .mvn/settings.xml clean verify`。
+- **A. P2-1/P2-2（override 语义与两步防绕过）**：`src/main/java/com/xrwarp/module/PaidRtpJournal.java`、`PaidRtpJournalCodec.java`、`PaidRtpJournalStateMachine.java`、`AdminCommand.java`、`src/main/resources/messages.yml`、`src/test/java/com/xrwarp/command/PaidRtpTerminalOverrideTest.java` 及对应文档措辞。回滚后 WAL 仍能读取 16 列吗？旧代码只识别 ≤15 列，故本组与 P2-4 拆分需一起回滚并保留日志备份；不建议单独回滚数据格式组。
+- **B. P2-3（JitPack 坐标）**：`src/main/resources/config.yml`、`src/main/java/com/xrwarp/economy/WithdrawalQuery.java`、`src/test/java/com/xrwarp/JitPackCoordinateConsistencyTest.java`、文档坐标说明；可独立回退，不影响行为。
+- **C. P2-4/P3-1（WAL 超时配置、resume 与拆分）**：`PaidJournalConfig.java`、`XrConfig.java`、`XrWarpPlugin.java`、`PaidRtpJournal.java`、`PaidRtpJournalStorage.java`、`PaidRtpJournalHealth.java`、`PaidRtpJournalCompactionScheduler.java`、`PaidRtpJournalTerminalIndex.java`、`config.yml`、`messages.yml`、`AdminCommand.java`、`PaidJournalConfigTest.java`、`PaidJournalResumeTest.java`；与 A 组共享 WAL/命令文件，回滚顺序应先回滚调用方再回退类拆分。
+- **D. P3-2（矩阵有限重试/分类）**：`verification/classify-server-matrix-failure.sh`、`verification/run-ci-server-matrix.sh`、`.github/workflows/ci.yml`、`.github/workflows/release.yml`、`src/test/java/com/xrwarp/ServerMatrixRetryGuardTest.java`；可单独 revert，恢复后 CI 单次尝试（原偶发协议失败风险回归）。
+- **E. P3-3（Lands 边界）**：`verification/run-ci-claim-matrix.sh` 的 `XRS_REQUIRE_LANDS`/提示改动与 README/VERIFICATION/REMEDIATION/CHANGELOG 文档；可单独回退，默认公开 CI SKIP 行为不变。
+
+### 7. 满分验收清单 20 项逐项证据
+
+| # | 检查项 | 复现命令 | 日志/证据路径 | 结论 |
+|---|---|---|---|---|
+| 1 | Maven 3.9.x/3.10.x 可读 pom、`exec-maven-plugin` 唯一含全部 execution | `mvn -B -s .mvn/settings.xml clean verify`（3.10.0/3.9.16）+ `help:effective-pom` | `verification/logs/r20-m310-jdk21-verify.log`、`r20-m3916-jdk21-verify.log`、`r20-effective-pom.txt` | PASS |
+| 2 | Wrapper 锁定并校验 Maven 3.9.16 | `./mvnw -v`、`./mvnw -B clean verify` | `verification/logs/r20-mvnw-version.log`、`r20-mvnw-jdk21-verify.log` | PASS |
+| 3 | 启动/关服主线程零 IO/DB/网络/经济调用，<=50ms | `mvn -B -s .mvn/settings.xml clean verify` | `verification/logs/r20-m310-jdk21-verify.log` | PASS |
+| 4 | Vault 调用只在线程亲和位置、并发峰值 1 | 同上 + Vault 矩阵 | `r20-m310-jdk21-verify.log`、`r20-vault-matrix.log` | PASS |
+| 5 | 异步/搜索线程零 Bukkit/第三方 API | 同上 | `r20-m310-jdk21-verify.log` | PASS |
+| 6 | 领地查询（含 WorldGuard）线程归属断言 | 同上 + 六插件矩阵 | `r20-m310-jdk21-verify.log`、`r20-claim-matrix.log` | PASS |
+| 7 | 管理命令无阻塞（5s 慢解析主线程 <=50ms） | 同上 | `r20-m310-jdk21-verify.log` | PASS |
+| 8 | 扣费核验严格/SPI 显式/Boolean 语义声明 | 同上 + Vault SPI 四场景 | `r20-m310-jdk21-verify.log`、`r20-vault-matrix.log` | PASS |
+| 9 | 自动终结前凭据留痕 | 同上 | `r20-m310-jdk21-verify.log` | PASS |
+| 10 | 终态覆盖语义四处一致且不移动资金、有测试断言 | 同上；`PaidRtpTerminalOverrideTest` | `r20-m310-jdk21-verify.log` | PASS |
+| 11 | 防重复退款两步绕过拒绝并写审计、旧 WAL 可加载 | 同上 | `r20-m310-jdk21-verify.log` | PASS |
+| 12 | WAL 超时配置生效/越界回退、resume 受控恢复/权限/未决完整 | 同上 | `r20-m310-jdk21-verify.log` | PASS |
+| 13 | 收费 RTP 恢复可重试/核验/清理，journal 子命令有权限 | 同上 + Vault 矩阵 | `r20-m310-jdk21-verify.log`、`r20-vault-matrix.log` | PASS |
+| 14 | 已成功传送记录不误退款 | 同上 | `r20-m310-jdk21-verify.log` | PASS |
+| 15 | 收费日志有界、按时间压缩、失败退避升级 SEVERE、未决完整 | 同上 | `r20-m310-jdk21-verify.log` | PASS |
+| 16 | Redis TLS/ACL 与应答校验，错误凭据 fail-closed | 同上 + 跨服矩阵 | `r20-m310-jdk21-verify.log`、`r20-cross-server-matrix.log` | PASS |
+| 17 | 跨服协议安全不降级（HMAC/常量时间/时间窗/nonce） | 同上 | `r20-cross-server-matrix.log` | PASS |
+| 18 | 审计写入事务原子性 | 同上 + 存储冒烟 | `r20-m310-jdk21-verify.log`、`r20-storage-smoke.log` | PASS |
+| 19 | 权限/补全/限速/窗口表硬上界 | 同上 + 真实服务端矩阵 | `r20-m310-jdk21-verify.log`、`r20-ci-server-matrix.log` | PASS |
+| 20 | 文档坐标/边界/无死链/历史不回改，`PaidRtpJournal`<=640 | `clean verify` + `bash verification/check-doc-paths.sh`；`wc -l src/main/java/com/xrwarp/module/PaidRtpJournal.java`=637 | `r20-doc-paths.log`、`r20-claim-matrix.log`、`r20-lands-boundary.log` | PASS |
+
 ## 0.0.0-r19（2026-12-23，r19 剩余边界收敛整改）
 
 对象：`https://github.com/3368488233/XrWarp` 默认分支 `main`，基线 `5f1e5c6db3801afb18b272836b0e5e374ea370c2`（r18 文档提交，版本保持 `2.3.5`）。本轮一次性消除 r18 如实列出的剩余边界：WAL 调用方硬上界、六领地真实矩阵、第三方 Vault 提供者真实矩阵、SPI 公共 Maven 仓库、本地 MariaDB 11.4 实测；未删除/跳过测试，未降低安全标准，公共 API/配置键/命令/权限向后兼容。

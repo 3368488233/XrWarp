@@ -1,0 +1,17 @@
+# 命令：bash verification/build-mcdata.sh && sha256sum -c verification/mcdata/SHA256SUMS
+下载固定上游包：minecraft-data@3.119.0 https://registry.npmjs.org/minecraft-data/-/minecraft-data-3.119.0.tgz
+SHA-512 校验通过：minecraft-data@3.119.0
+下载固定上游包：mineflayer@4.39.0 https://registry.npmjs.org/mineflayer/-/mineflayer-4.39.0.tgz
+SHA-512 校验通过：mineflayer@4.39.0
+下载固定上游包：minecraft-protocol@1.68.0 https://registry.npmjs.org/minecraft-protocol/-/minecraft-protocol-1.68.0.tgz
+SHA-512 校验通过：minecraft-protocol@1.68.0
+下载固定上游包：prismarine-chunk@1.41.0 https://registry.npmjs.org/prismarine-chunk/-/prismarine-chunk-1.41.0.tgz
+SHA-512 校验通过：prismarine-chunk@1.41.0
+下载固定上游包：prismarine-physics@1.11.1 https://registry.npmjs.org/prismarine-physics/-/prismarine-physics-1.11.1.tgz
+SHA-512 校验通过：prismarine-physics@1.11.1
+协议归档重建完成：
+68e4994c12f4e8f9cd19c6738e729d7f748fc669384d93090284edbb7bb6ef76  /home/user/Doubao/chats/38453971317871106/XrWarp/verification/mcdata/minecraft-data-pc-26.3-26.4.tar.gz
+421197ad38849fd9676baacc75306bc8fe97f9047a048d847fc3d138ad56058a  /home/user/Doubao/chats/38453971317871106/XrWarp/verification/mcdata/bot-protocol-26.3-26.4-overlay.tar.gz
+verification/mcdata/minecraft-data-pc-26.3-26.4.tar.gz: OK
+verification/mcdata/bot-protocol-26.3-26.4-overlay.tar.gz: OK
+exit_code=0

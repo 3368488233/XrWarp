@@ -1,0 +1,46 @@
+# XrWarp 2.3.5 r20 真实服务端矩阵摘要（Paper 26.4-71 + Folia 26.3-31）
+# 复现命令：XRS_MATRIX_JAVA=/home/user/tools/jdk-25.0.5+8/bin/java XRS_NODE_BIN=/home/user/tools/node-v26.13.1/bin/node XRS_BOT_MODULES=/home/user/tools/bot/node_modules bash verification/run-ci-server-matrix.sh
+# XrWarp JAR SHA-256：3692a92e356d0792867028e9351dd19a66e31a38ee5d4076802111b9da6d8dc6
+# 说明：失败分类脚本仅协议/环境异常返回 75（CI 最多 2 次尝试），插件断言失败返回 1 不重试。
+XrWarp 2.3.5 CI 无头服务端矩阵开始；工作目录 /tmp/xrwarp-ci-matrix.GlhfqB
+下载固定版本服务端：Paper 26.4-71 https://fill-data.papermc.io/v1/objects/78efd34434bddbce82c796b2a5829ecebe1a7ef96260ecb66d380e0da5c69ddd/paper-26.4-71.jar
+SHA-256 校验通过：Paper 26.4-71 78efd34434bddbce82c796b2a5829ecebe1a7ef96260ecb66d380e0da5c69ddd
+下载固定版本服务端：Folia 26.3-31 https://fill-data.papermc.io/v1/objects/c6c4db65d72cad13f3c6b3ebb994298c787db4b71e849ce44153876b349a086e/folia-26.3-31.jar
+SHA-256 校验通过：Folia 26.3-31 c6c4db65d72cad13f3c6b3ebb994298c787db4b71e849ce44153876b349a086e
+== [API] 真实 Paper 26.4 内嵌 API 签名断言 ==
+使用内嵌 paper-api：META-INF/libraries/io/papermc/paper/paper-api/26.4.build.71-alpha/paper-api-26.4.build.71-alpha.jar
+PASS io.papermc.paper.event.player.AsyncPlayerSpawnLocationEvent
+PASS io.papermc.paper.connection.PlayerConfigurationConnection
+PASS com.destroystokyo.paper.profile.PlayerProfile
+Paper 26.x 真实 API 签名断言通过
+===== [Paper-26.4] 启动真实服务端 (mc=26.4, port=38357, rcon=56445, player=CiPaper264) =====
+[Paper-26.4] PASS 插件加载/启用：[09:16:24 INFO]: [XrWarp] Enabling XrWarp v2.3.5
+[Paper-26.4] 机器人环境：v26.13.1 / /home/user/tools/bot/node_modules
+[Paper-26.4] PASS 机器人进服 CiPaper264
+[Paper-26.4] PASS 首次进服落点：01:16:45 MSG [XrWarp] 你已在新世界安家，这里就是你的出生点。
+[Paper-26.4] PASS 首次进服坐标：-45.50 -60.00 8.50（非默认出生点，位于矩阵范围）
+[Paper-26.4] PASS 未显式授权 OP 的 /xrwarpadmin 拒绝
+[Paper-26.4] PASS 未显式授权 OP 的 /xrwarp send 拒绝
+[Paper-26.4] PASS 命令可见性（/xrwarp 用法提示）
+RTP 坐标变化距离=24.33
+[Paper-26.4] PASS RTP 落点坐标变化：before=[-45.50 -60.00 8.50] after=[-49.50 -60.00 32.50]
+[Paper-26.4] PASS 控制台/RCON 执行 xrwarpadmin status
+[Paper-26.4] PASS 控制台执行 xrwarpadmin reload：[09:17:01 INFO]: [XrWarp] 配置、点池、领地 provider、跨服通道已重载；storage 段修改需要重启
+[Paper-26.4] PASS 显式授权后 /xrwarp send 提交：01:17:03 MSG [XrWarp] 已把 CiPaper264 提交传送到 server-2
+[Paper-26.4] 全部烟测项 PASS；日志 /home/user/Doubao/chats/38453971317871106/XrWarp/verification/logs/ci-server-matrix-20261224-091501/Paper-26.4-/
+===== [Folia-26.3] 启动真实服务端 (mc=26.3, port=50879, rcon=55641, player=CiFolia263) =====
+[Folia-26.3] PASS 插件加载/启用：[09:17:25 INFO]: [XrWarp] Enabling XrWarp v2.3.5
+[Folia-26.3] 机器人环境：v26.13.1 / /home/user/tools/bot/node_modules
+[Folia-26.3] PASS 机器人进服 CiFolia263
+[Folia-26.3] PASS 首次进服落点：01:17:42 MSG [XrWarp] 你已在新世界安家，这里就是你的出生点。
+[Folia-26.3] PASS 首次进服坐标：23.50 -60.00 59.50（非默认出生点，位于矩阵范围）
+[Folia-26.3] PASS 未显式授权 OP 的 /xrwarpadmin 拒绝
+[Folia-26.3] PASS 未显式授权 OP 的 /xrwarp send 拒绝
+[Folia-26.3] PASS 命令可见性（/xrwarp 用法提示）
+RTP 坐标变化距离=29.83
+[Folia-26.3] PASS RTP 落点坐标变化：before=[23.50 -60.00 59.50] after=[52.50 -60.00 52.50]
+[Folia-26.3] PASS 控制台/RCON 执行 xrwarpadmin status
+[Folia-26.3] PASS 控制台执行 xrwarpadmin reload：[09:17:52 INFO]: [XrWarp] 配置、点池、领地 provider、跨服通道已重载；storage 段修改需要重启
+[Folia-26.3] PASS 显式授权后 /xrwarp send 提交：01:17:54 MSG [XrWarp] 已把 CiFolia263 提交传送到 server-2
+[Folia-26.3] 全部烟测项 PASS；日志 /home/user/Doubao/chats/38453971317871106/XrWarp/verification/logs/ci-server-matrix-20261224-091501/Folia-26.3-/
+CI 服务端矩阵全部 PASS（Paper 26.4-71 + Folia 26.3-31）；日志目录：/home/user/Doubao/chats/38453971317871106/XrWarp/verification/logs/ci-server-matrix-20261224-091501

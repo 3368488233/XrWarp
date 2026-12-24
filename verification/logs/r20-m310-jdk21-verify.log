@@ -1,0 +1,12 @@
+# XrWarp 2.3.5 r20 构建摘要：Maven 3.10.0 + JDK21（最终入库树 clean verify）
+# 命令：JAVA_HOME=/home/user/tools/jdk-21.0.13+9 mvn -B -s .mvn/settings.xml clean verify
+# 结果：BUILD SUCCESS；313 tests / 0 failures / 0 errors / 0 skipped；JaCoCo/SpotBugs 0/OSV/LICENSE/DocRelativePath/ArchitectureGuard 全通过；日志无 "must be unique"
+# 产物：target/XrWarp-2.3.5.jar 5,835,791 字节 SHA-256 3692a92e356d0792867028e9351dd19a66e31a38ee5d4076802111b9da6d8dc6（Maven 3.10/JDK21、3.9.16/JDK21、wrapper/JDK21 一致）
+[INFO] Tests run: 313, Failures: 0, Errors: 0, Skipped: 0
+[INFO] All coverage checks have been met.
+LICENSE 校验通过：/home/user/Doubao/chats/38453971317871106/XrWarp/target/XrWarp-2.3.5.jar
+OSV 依赖漏洞扫描通过：4 个运行时依赖，0 个已知漏洞
+[INFO] BugInstance size is 0
+[INFO] BUILD SUCCESS
+[INFO] Total time:  03:40 min
+exit_code=0

@@ -1,0 +1,21 @@
+# XrWarp 2.3.5 r20 真实第三方 Vault 提供者矩阵摘要（Vault 1.7.3 + EssentialsX 2.22.1 + 独立 PluginClassLoader SPI 提供者）
+# 复现命令：bash verification/run-ci-vault-matrix.sh
+# XrWarp JAR SHA-256：3692a92e356d0792867028e9351dd19a66e31a38ee5d4076802111b9da6d8dc6
+Note: /home/user/Doubao/chats/38453971317871106/XrWarp/verification/vault-matrix-plugin/src/vaultmatrix/VaultMatrixProviderPlugin.java uses or overrides a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+[vault:essentials] eco give: $1,000 added to ClaimBot account. New balance: $1,000 
+[vault:essentials] balance before: Balance of ClaimBot: $1000 
+[vault:essentials] PASS 真实 EssentialsX + Vault 提供者已加载并完成余额发放
+[vault:essentials] balance after: Balance of ClaimBot: $900 
+[vault:essentials] PASS 真实 EssentialsX 扣费 100 且 WAL 写入 SUCCESS（余额 1000 -> 900）
+[vault:essentials] PASS 余额 50 时 /xrwarp rtp 被拒绝且余额保持 50
+[vault:spi-true-bool-charged-refund] PASS 第三方 Vault 提供者独立类加载器加载成功且 instanceof WithdrawalQuery=true
+[vault:spi-true-bool-charged-refund] PASS 扣费后抛异常 -> XrWarp 记录 BEGIN 未决并提示操作编号（余额 900）
+[vault:spi-true-bool-charged-refund] PASS SPI 恢复闭环：query=true -> state=REFUNDED，余额=1000.0
+[vault:spi-notcharged-enum-failed] PASS 第三方 Vault 提供者独立类加载器加载成功且 instanceof WithdrawalQuery=true
+[vault:spi-notcharged-enum-failed] PASS 扣费后抛异常 -> XrWarp 记录 BEGIN 未决并提示操作编号（余额 900）
+[vault:spi-notcharged-enum-failed] PASS SPI 恢复闭环：query=not_charged -> state=FAILED，余额=900.0
+[vault:spi-unknown-retain-pending] PASS 第三方 Vault 提供者独立类加载器加载成功且 instanceof WithdrawalQuery=true
+[vault:spi-unknown-retain-pending] PASS 扣费后抛异常 -> XrWarp 记录 BEGIN 未决并提示操作编号（余额 900）
+[vault:spi-unknown-retain-pending] PASS SPI 恢复闭环：query=unknown -> state=BEGIN，余额=900.0
+真实第三方 Vault 提供者矩阵 PASS（cases=essentials spi-true spi-notcharged spi-unknown）；日志目录：/home/user/Doubao/chats/38453971317871106/XrWarp/verification/logs/ci-claim-matrix-20261224-091807/vault-matrix

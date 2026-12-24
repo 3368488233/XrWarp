@@ -1,6 +1,21 @@
-# 验证日志归档说明（r19）
+# 验证日志归档说明（r20）
 
 自 2026-12-23 第二轮仓库 100 分整改（r15）起，本目录只保留**可由入库源码与声明命令复现的摘要级门禁/矩阵记录**（结论、测试数、门禁结果、时间与产物哈希）；r17 按 P3-4 进一步把 r15/r16 的 10 个约 83 KB 完整构建日志压缩为摘要级记录，目录体积约 248 KB（<500 KB）。更早的 `r14-*`、`r13-*`、`r12-*` 等旧日志及服务端逐会话原始日志已从 main 移除，需要追溯时使用 `git show <历史提交>:verification/logs/...`；每轮 CI 的完整构建、surefire/JaCoCo、真实服务端/机器人、存储冒烟与领地矩阵日志通过 `.github/workflows/ci.yml` 与 `release.yml` 的 artifact 上传，不入库原始大日志。
+
+## 本轮门禁与矩阵日志（2026-12-24 r20）
+
+- `r20-m310-jdk21-verify.log`：Maven 3.10.0 + JDK21 `mvn -B -s .mvn/settings.xml clean verify`，**313 tests** / 0 failures / 0 errors / 0 skipped，JaCoCo、SpotBugs 0、OSV、LICENSE、文档路径与 `ArchitectureGuardTest`（`PaidRtpJournal` 637 行）全部通过，BUILD SUCCESS。
+- `r20-m310-jdk17-verify.log`：Maven 3.10.0 + JDK17 同一命令，313 tests，BUILD SUCCESS；JDK17 javac 产出的 JAR SHA-256 为 `27e2d797e05f83b6b2963d849842336cd28a42e4737c80a2d5aa160ce88064da`（与 JDK21 字节码不同，发布/复现哈希以 JDK21 为准）。
+- `r20-m3916-jdk21-verify.log`：Maven 3.9.16 + JDK21 同一命令，313 tests，BUILD SUCCESS；`r20-effective-pom.txt`：`exec-maven-plugin` 唯一声明 1 次，executions 为 `verify-shaded-license, osv-vulnerability-scan, security-frozen-dependencies`。
+- `r20-mvnw-version.log`、`r20-mvnw-jdk21-verify.log`：`./mvnw -v` 与 `./mvnw -B clean verify` 实际 Maven 3.9.16，313 tests，BUILD SUCCESS。
+- `r20-m310-jdk21-security-verify.log`：`-Psecurity clean verify`，输出“SECURITY 严格档附加门禁通过：运行时依赖 4 项与 dependency-lock 冻结一致，0 个 SNAPSHOT，7 个入库二进制 SHA-256 校验通过（含 2 个协议数据归档）”，SpotBugs 0，313 tests，BUILD SUCCESS。
+- `r20-license-verify.log`、`r20-osv.log`、`r20-lgpl-sha256.log`、`r20-mcdata-sha256.log`、`r20-tracked-binaries.txt`、`r20-doc-paths.log`：LICENSE 校验通过；OSV 4 个运行时依赖 0 漏洞；LGPL 重定位源码 OK；协议数据归档重建 OK；文档路径无失效引用。
+- `r20-ci-server-matrix.log`：真实服务端矩阵 Paper 26.4-71 + Folia 26.3-31 全部 PASS；`classify-server-matrix-failure.sh` 分类为 75（协议/环境，仅可重试一次）与 1（插件断言失败，不重试）并保留 attempt 日志。
+- `r20-claim-matrix.log`：默认 all 矩阵在本地授权 Lands 9.3.0 + 五个公开领地插件与 Vault/SPI 真实环境全部 PASS；`r20-lands-boundary.log` 记录公开 CI 缺授权 JAR 诚实 SKIP 退出 0 与 `XRS_REQUIRE_LANDS=1` 私有门禁缺失阻断退出 1。
+- `r20-vault-matrix.log`：真实 Paper 26.4-71 + Vault 1.7.3 + EssentialsX 2.22.1 与独立 PluginClassLoader 第三方 SPI 提供者四场景全部 PASS。
+- `r20-cross-server-matrix.log`：共享库三节点、Redis HMAC-SHA256/时间窗/nonce/认证加固/真实 Redis PubSub 全部 PASS。
+- `r20-storage-smoke.log`：MySQL 8.4.7 与 MariaDB 11.4.14 真实外部数据库建表迁移、首登 `PENDING+DONE`、跨服审计 `SUCCESS` 全部 PASS。
+- 外部边界（未伪装为 PASS）：Lands 授权 JAR 因商业许可不公开分发，公开 CI 不覆盖；OS 内核阻塞 `fsync` 线程不可强杀（提供可配置超时与 `journal resume` 受控恢复）；JitPack 旧 `v2.3.5` 缓存需登录清理。
 
 ## 本轮门禁与矩阵日志（2026-12-23 r19）
 

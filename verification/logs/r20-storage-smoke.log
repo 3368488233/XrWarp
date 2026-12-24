@@ -1,0 +1,14 @@
+# XrWarp 2.3.5 r20 本地真实外部数据库存储冒烟摘要
+# 环境：MySQL 8.4.7 (127.0.0.1:3306) 与 MariaDB 11.4.14 (127.0.0.1:3308，mariadb-11.4.14-linux-systemd-x86_64.tar.gz 359,741,460 字节，SHA-256 6fa13ea11d07a53ae4795c8c3736dc5aa99c2ef22ece754cff07363dc1faba0d)
+# 复现命令：JAVA_HOME=<jdk21> MVN=<maven3.10> XRS_REAL_MYSQL_PORT=3306 XRS_REAL_MARIADB_PORT=3308 XRS_REAL_DB_PASSWORD=test bash verification/run-ci-storage-smoke.sh
+== [storage] 真实 mysql 存储冒烟（127.0.0.1:3306）==
+XRW2-EVIDENCE real-db: backend=mysql schema=OK migration_revision=OK first_join=PENDING+DONE cross_server_audit=SUCCESS
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.271 s -- in com.xrwarp.store.MySqlRealServerTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+== [storage] 真实 mariadb 存储冒烟（127.0.0.1:3308）==
+XRW2-EVIDENCE real-db: backend=mariadb schema=OK migration_revision=OK first_join=PENDING+DONE cross_server_audit=SUCCESS
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.303 s -- in com.xrwarp.store.MySqlRealServerTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+外部 MySQL/MariaDB 存储冒烟 PASS；日志：/tmp/r20-storage-smoke-raw.log

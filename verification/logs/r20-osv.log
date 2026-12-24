@@ -1,0 +1,7 @@
+# 命令：bash verification/security-scan.sh target/runtime-dependencies.txt
+OSV com.zaxxer:HikariCP:5.1.0: 0 个漏洞
+OSV com.h2database:h2:2.3.232: 0 个漏洞
+OSV com.mysql:mysql-connector-j:8.4.0: 0 个漏洞
+OSV org.mariadb.jdbc:mariadb-java-client:3.5.11: 0 个漏洞
+OSV 依赖漏洞扫描通过：4 个运行时依赖，0 个已知漏洞
+exit_code=0

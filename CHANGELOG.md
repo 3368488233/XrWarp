@@ -1,5 +1,16 @@
 # 版本变更记录
 
+## 2.3.5 — 2026-12-24 第七轮 100 分验收整改（r20：P2-1~4、P3-1~3）
+
+- **P2-1 终态人工覆盖资金语义显式化**：`/xrwarpadmin journal override` 明确“本操作只修正记录状态与审计，不执行任何扣费或退款；如需退款请由管理员在 economy 侧手工完成”；`messages.yml` 的 `journal-overridden`、`journal-override-usage`、`command.admin-usage` 与 `AdminCommand` 成功提示、README/VERIFICATION 使用统一措辞；`AdminCommand` 移除与日志层重复的 `REFUNDED -> REFUNDED` 早退以统一写拒绝审计。`PaidRtpTerminalOverrideTest` 断言成功提示语义片段。
+- **P2-2 防重复退款两步绕过**：WAL 升级 16 列并持久化 `everRefunded` 标记，兼容读取旧 11/12/15 列（缺失按未退款处理并保留原始状态）；`PaidRtpJournalStateMachine` 拒绝当前 `REFUNDED` 或曾进入 `REFUNDED` 的记录再次覆盖为 `REFUNDED`（含 `REFUNDED -> FAILED -> REFUNDED`），写 WARNING 拒绝审计含原因；测试覆盖两步序列拒绝与旧 WAL 加载。
+- **P2-3 JitPack 公共坐标统一**：`config.yml` 注释与 `WithdrawalQuery` Javadoc 统一为 `com.github.3368488233:XrWarp:2.3.5-r19`，注明版本与运行中插件一致及 Release 资产 JAR 本地 `install-file` 回退；新增 `JitPackCoordinateConsistencyTest` 扫描全仓坐标一致。
+- **P2-4 WAL 写超时可配置与 fail-closed 受控恢复**：新增 `economy.paid-journal.write-timeout-seconds`（整数 1~120，默认 5，越界/非法回退默认并 WARNING），`PaidJournalConfig`/`XrConfig`/`XrWarpPlugin`/`PaidRtpJournal.openOnIo(Path, Logger, long)` 注入；新增 `/xrwarpadmin journal resume`（仅 `xrwarp.admin`/控制台/RCON）解除 fail-closed、保留全部未决记录并写人工恢复审计，不提供自动无限重试；`PaidJournalConfigTest` 2 项与 `PaidJournalResumeTest` 2 项覆盖配置/越界回退/无权限拒绝/恢复与未决完整/超时注入。
+- **P3-1 `PaidRtpJournal` 拆分**：抽取 `PaidRtpJournalStateMachine`、`PaidRtpJournalStorage`、`PaidRtpJournalHealth`、`PaidRtpJournalCompactionScheduler`、`PaidRtpJournalTerminalIndex`，行为/公开 API 兼容；`PaidRtpJournal.java` 796→**637 行**（≤640），`ArchitectureGuardTest` 800 行阈值未改动。
+- **P3-2 服务端矩阵有限重试与失败分类**：新增 `verification/classify-server-matrix-failure.sh`（协议/环境异常退出 75，插件断言或无证据退出 1）；`run-ci-server-matrix.sh` 调用分类器；`.github/workflows/ci.yml` 与 `release.yml` server-matrix 步骤最多 2 次尝试、仅 rc=75 允许一次重试、插件失败/耗尽仍阻断；`ServerMatrixRetryGuardTest` 3 项验证。
+- **P3-3 Lands 覆盖边界文档化**：明确 Lands 为“公开 CI 不覆盖、需授权 JAR 手工/私有 CI 门禁”，公开 CI 保持诚实 `SKIP provider=lands reason=licensed_jar_unavailable`；`run-ci-claim-matrix.sh` 增加 `XRS_REQUIRE_LANDS=1` 私有门禁缺失即失败并给出可执行命令；本地授权 JAR 六插件实跑全 PASS。
+- **本轮门禁**：默认套件 **313 tests / 97 个默认测试类**（+10）；Maven 3.10.0 JDK21/JDK17、Maven 3.9.16 JDK21、`./mvnw`（3.9.16）、`-Psecurity` 全部 BUILD SUCCESS；JAR 5,835,791 字节 SHA-256 `3692a92e356d0792867028e9351dd19a66e31a38ee5d4076802111b9da6d8dc6`；真实 Paper 26.4-71 + Folia 26.3-31、六领地插件、Vault 四场景、MySQL 8.4.7 + MariaDB 11.4.14、Redis 三节点矩阵全部 PASS。详见 `VERIFICATION.md` 第 0.0.0-r20 节与 `verification/logs/README.md`。
+
 ## 2.3.5 — 2026-12-23 第六轮整改（r19：消除 r18 剩余边界）
 
 - **WAL 调用方硬超时上界与 fail-closed**：`PaidRtpJournal` 新增 `DEFAULT_WRITE_TIMEOUT_MILLIS = 5000` 与包级超时构造参数；`enqueueAppend`/`flush`/`compact` 全部经 `CompletableFuture.orTimeout` 限制在 5000ms 内完成；超时触发 `onWriteTimeout`：`available=false`、首次中文 `SEVERE` 告警（含“超时”与“fail-closed”）并计数后续 WARNING，此后 `begin`/`recordVerificationEvidence`/`resolveManually`/`overrideTerminal`/`transition`/`enqueueAppend`/`flush`/`compact` 立即抛 `IOException` 且不修改内存状态；`compactionStatusLine()` 追加写入超时次数、最近超时时间与上界。扩展 `PaidRtpJournalRetentionTest` 至 8 项，新增 `stalledWalWriteTimesOutAtHardBoundAndFailsClosed`（200ms 超时 + 阻塞压缩钩子模拟磁盘挂死，断言调用方 150–2000ms 超时、状态行与 SEVERE 告警、后续写入被拒且内存不变）。JVM 无法强制取消内核 `fsync` 线程，但其为 daemon，调用方业务 Future 与后续写入均有界并失败关闭。

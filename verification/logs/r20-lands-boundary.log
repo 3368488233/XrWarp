@@ -1,0 +1,11 @@
+# XrWarp 2.3.5 r20 Lands 覆盖边界验证（公开 CI 诚实 SKIP + 私有门禁强制阻断）
+# 复现命令：
+# 公开无授权 JAR：XRS_CLAIM_PROVIDERS=lands XRS_RUN_VAULT_MATRIX=0 XRS_LANDS_JAR=/nonexistent/Lands-9.3.0.jar XRS_XRWARP_JAR=target/XrWarp-2.3.5.jar bash verification/run-ci-claim-matrix.sh
+# 私有强制门禁：XRS_CLAIM_PROVIDERS=lands XRS_RUN_VAULT_MATRIX=0 XRS_REQUIRE_LANDS=1 XRS_LANDS_JAR=/nonexistent/Lands-9.3.0.jar XRS_XRWARP_JAR=target/XrWarp-2.3.5.jar bash verification/run-ci-claim-matrix.sh
+--- 公开/默认（无 XRS_REQUIRE_LANDS）：退出码 0，诚实 SKIP ---
+复用已校验：Paper 26.4-71
+[claim:lands] SKIP 需用户授权 JAR（设置 XRS_LANDS_JAR 或以已授权本地 JAR 运行；公开 CI 不覆盖）
+真实领地插件查询矩阵完成：executed=；skipped=lands（reason=licensed_jar_unavailable，见 skipped.txt）；日志目录：/tmp/r20-lands-skip-log
+--- 私有门禁（XRS_REQUIRE_LANDS=1）：退出码 1，缺失授权 JAR 阻断 ---
+复用已校验：Paper 26.4-71
+[claim:lands] FAIL 私有门禁要求 Lands 授权 JAR，但未找到/校验失败（设置 XRS_LANDS_JAR）
